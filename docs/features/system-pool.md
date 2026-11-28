@@ -187,6 +187,10 @@ candidate earned for a project could not be read off the project. Older pools ke
   failure marks only that person `failed`. Retrying never duplicates enrollments or memberships.
 - Reminders stop at send time when work is handed in, the candidate exits or is decided, or the
   pool closes. Invitation reminders reissue the link (only its hash is stored).
+- **Only an accepted applicant is auto-added from an intake**, in either shape of round. A settled
+  level is not permission to join; it only chooses the work. See
+  [intake-and-assessments.md](intake-and-assessments.md) for the three gated entry points and what
+  now triggers the join.
 
 ## The round as a clan (`Clan.kind = 'pool'`)
 

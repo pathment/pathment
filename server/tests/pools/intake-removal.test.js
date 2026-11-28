@@ -40,8 +40,10 @@ beforeEach(async () => {
   ctx = { admin, program, cohort, pool };
 });
 
+// Accepted: only an accepted applicant is auto-added to a round, and removal
+// is about somebody who already got in.
 const apply = (email, level = 'beginner') => models.Application.create({
-  cohortId: ctx.cohort.id, email, firstName: 'Ada', lastName: 'L', level, status: 'pending', source: 'public_link', responses: {},
+  cohortId: ctx.cohort.id, email, firstName: 'Ada', lastName: 'L', level, status: 'accepted', source: 'public_link', responses: {},
 });
 
 async function activate(email) {

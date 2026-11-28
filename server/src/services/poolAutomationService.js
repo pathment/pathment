@@ -60,6 +60,10 @@ class PoolAutomationService {
    * cohort. Idempotent: someone already in a pool is skipped by importMembers.
    */
   async onApplication(application) {
+    // Nobody joins a round before somebody has said yes. This used to run on
+    // every application, so an applicant still reading "under review" was
+    // invited by email and handed a level's work within seconds of applying.
+    if (application.status !== 'accepted') return;
     const pools = await this.poolsForCohort(application.cohortId);
     for (const pool of pools) {
       // eslint-disable-next-line no-await-in-loop
@@ -79,8 +83,10 @@ class PoolAutomationService {
    * not "only the ones after now".
    */
   async backfillCohort(pool, cohortId) {
+    // Accepted only, for the same reason as `onApplication`: attaching an
+    // intake must not sweep in everybody who has merely applied to it.
     const applications = await models.Application.findAll({
-      where: { cohortId, status: { [Op.notIn]: ['withdrawn', 'rejected', 'removed'] } },
+      where: { cohortId, status: 'accepted' },
       attributes: ['id', 'email', 'firstName', 'lastName', 'level'],
     });
     if (!applications.length) return { added: 0 };
@@ -190,6 +196,15 @@ class PoolAutomationService {
       return { placed: false, reason: application.status };
     }
 
+    /*
+     * Acceptance is the decision; the level only chooses the work once that
+     * decision is made. Both are required and they are not the same gate:
+     * the automatic review settles a level in seconds, and reading that as
+     * permission to join is how an unreviewed applicant came to be invited,
+     * given work and emailed before anybody had looked at them.
+     */
+    if (application.status !== 'accepted') return { placed: false, reason: 'not_accepted' };
+
     const cohort = await models.Cohort.findByPk(application.cohortId, { attributes: ['id', 'poolClanId'] });
     if (!cohort?.poolClanId) return { placed: false, reason: 'no_round_attached' };
     if (!application.levelConfirmedAt) return { placed: false, reason: 'level_not_confirmed' };
@@ -228,6 +243,42 @@ class PoolAutomationService {
   }
 
   /** The application's level → every undecided pool member made from it. */
+  /**
+   * A human has just settled this applicant's level.
+   *
+   * Two things follow: anywhere they already sit re-aims its work at the new
+   * level, and — if they have been accepted and were only waiting on a level —
+   * the round their intake feeds takes them now.
+   */
+  async afterLevelSettled(applicationId) {
+    await safely('level follows', () => this.syncLevelFromApplication(applicationId));
+    return safely('place once the level is settled', () => this.placeIntoPoolClan(applicationId));
+  }
+
+  /**
+   * Place every accepted applicant for this account into the round its intake
+   * feeds.
+   *
+   * Acceptance comes first and the account second — being accepted is what
+   * emails them the invitation — so placement has to catch up at the moment
+   * the account appears rather than at the moment the decision was made.
+   */
+  async placeAcceptedForUser(userId) {
+    const user = await models.User.findByPk(userId, { attributes: ['id', 'email'] });
+    if (!user?.email) return { placed: 0 };
+    const applications = await models.Application.findAll({
+      where: { email: user.email.trim().toLowerCase(), status: 'accepted' },
+      attributes: ['id'],
+    });
+    let placed = 0;
+    for (const application of applications) {
+      // eslint-disable-next-line no-await-in-loop
+      const out = await safely('place an accepted applicant', () => this.placeIntoPoolClan(application.id));
+      if (out?.placed) placed += 1;
+    }
+    return { placed };
+  }
+
   async syncLevelFromApplication(applicationId) {
     const application = await models.Application.findByPk(applicationId, { attributes: ['id', 'level'] });
     if (!application) return;

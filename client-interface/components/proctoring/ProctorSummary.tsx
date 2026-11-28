@@ -1,6 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import { AlertTriangle, Camera, Eye, Loader2, Monitor, RotateCcw, Trash2 } from 'lucide-react';
+import { ImageLightbox } from '@/components/shared/ImageLightbox';
 import type { ProctorSnapshot } from '@/lib/proctoring/types';
 
 /**
@@ -83,20 +85,45 @@ export function SourceBadge({ source }: { source?: 'camera' | 'screen' }) {
   );
 }
 
-/** A row of snapshot thumbnails; each opens full size in a new tab. */
+/**
+ * A row of snapshot thumbnails, opening in the viewer the rest of the product
+ * uses for an image.
+ *
+ * These used to be plain links to the Cloudinary URL, which threw the reviewer
+ * out of the application into a raw image on another origin and gave them no
+ * way back or forward. The lightbox keeps them on the page and steps through
+ * the attempt, which is how a proctor log is actually read.
+ */
 export function SnapshotStrip({ snapshots, size = 'md' }: { snapshots: ProctorSnapshot[]; size?: 'sm' | 'md' }) {
   const box = size === 'sm' ? 'w-16 h-11' : 'w-20 h-14';
+  const [openAt, setOpenAt] = useState<number | null>(null);
+  const label = (s: ProctorSnapshot) => `${s.source === 'screen' ? 'Screen' : 'Webcam'} · ${new Date(s.at).toLocaleTimeString()}`;
+  const current = openAt === null ? null : snapshots[openAt];
+
   return (
     <div className="flex gap-1.5 overflow-x-auto pb-1">
       {snapshots.map((s, i) => (
-        <a key={`${s.url}-${i}`} href={s.url} target="_blank" rel="noreferrer"
-          title={`${s.source === 'screen' ? 'Screen' : 'Webcam'} · ${new Date(s.at).toLocaleTimeString()} — open full size`}
-          className="relative shrink-0 rounded-lg overflow-hidden border border-slate-200 hover:ring-2 hover:ring-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500">
+        <button key={`${s.url}-${i}`} type="button" onClick={() => setOpenAt(i)}
+          title={`${label(s)} — open full size`}
+          className="relative shrink-0 overflow-hidden rounded-lg border border-slate-200 hover:ring-2 hover:ring-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={s.url} alt="" className={`${box} object-cover`} />
+          <img src={s.url} alt={label(s)} className={`${box} object-cover`} />
           <SourceBadge source={s.source} />
-        </a>
+        </button>
       ))}
+
+      {current && (
+        <ImageLightbox
+          open
+          onOpenChange={(v) => { if (!v) setOpenAt(null); }}
+          file={{ id: openAt as number, fileName: label(current), fileUrl: current.url, fileType: 'image/jpeg' }}
+          positionLabel={`${(openAt as number) + 1} / ${snapshots.length}`}
+          canPrev={(openAt as number) > 0}
+          canNext={(openAt as number) < snapshots.length - 1}
+          onPrev={() => setOpenAt((i) => Math.max(0, (i ?? 0) - 1))}
+          onNext={() => setOpenAt((i) => Math.min(snapshots.length - 1, (i ?? 0) + 1))}
+        />
+      )}
     </div>
   );
 }

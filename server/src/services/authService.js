@@ -194,6 +194,10 @@ class AuthService {
         await require('./poolMemberService').afterActivation(result.poolMemberIds)
           .catch((e) => console.warn('pool activation follow-up failed:', e.message));
       }
+      // An applicant accepted before they had an account joins the round their
+      // intake feeds now that they do.
+      await require('./poolAutomationService').placeAcceptedForUser(actor.id)
+        .catch((e) => console.warn('round placement after invite failed:', e.message));
       return result;
     });
   }
@@ -427,6 +431,9 @@ class AuthService {
       await require('./poolMemberService').afterActivation(activatedPoolMemberIds)
         .catch((e) => console.warn('pool activation follow-up failed:', e.message));
     }
+    // And join the selection round of any intake that already accepted them.
+    await require('./poolAutomationService').placeAcceptedForUser(result.user.id)
+      .catch((e) => console.warn('round placement after register failed:', e.message));
 
     const userResponse = result.user.toJSON();
     delete userResponse.passwordHash;

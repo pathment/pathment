@@ -265,7 +265,7 @@ const confirmApplicationLevel = catchAsync(async (req, res) => {
   if (!current) throw new NotFoundError('Application not found');
   const level = req.body?.level !== undefined ? req.body.level : current.level;
   const application = await levelRecommendationService.confirmLevel(req.params.id, level, req.user.id);
-  await require('../services/poolAutomationService').syncLevelFromApplication(application.id).catch(() => {});
+  await require('../services/poolAutomationService').afterLevelSettled(application.id).catch(() => {});
   res.status(200).json(successResponse('Level confirmed', { application }));
 });
 

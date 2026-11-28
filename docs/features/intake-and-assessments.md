@@ -47,6 +47,22 @@ placement. See migration 031/043.
   is skipped when the evidence behind the last run is unchanged (`levelEvidence.fingerprint`) — a
   re-rolled level swaps the candidate's level-targeted pool work and emails them about it.
 - The standalone Assessments library lets you reuse an assessment across cohorts.
+- **Acceptance is what lets somebody into a selection round.** Not a settled level: the automatic
+  review settles one within seconds of the form being submitted, and reading that as permission is
+  how an applicant still marked `under_review` came to be invited by email, given a level's work
+  and emailed about that too, before a human had looked at them. `poolAutomationService` requires
+  `status === 'accepted'` in all three entry points — `onApplication` (old pools), `backfillCohort`
+  and `placeIntoPoolClan` (round-as-a-clan). The level is still required alongside it, because the
+  level is what chooses the work.
+- Accepting therefore has to *do* the joining: `applicationService.acceptApplication` runs
+  `processApplication(..., { review: false })`, registration runs
+  `poolAutomationService.placeAcceptedForUser` (acceptance emails an invitation, so the account
+  usually arrives second), and confirming a level runs `afterLevelSettled` for the accepted
+  applicant who was only waiting on one.
+- **Holding a paper is not the same as having been told about it.** `issueAssessment` must not
+  return early on `assignedAssessmentId`: the status page assigns one lazily, so an applicant who
+  opened the link in their "application received" email beat the pipeline to it and was never sent
+  the assessment at all. The atomic `assessmentInvitedAt` claim is what makes the send run once.
 
 ## Proctoring
 

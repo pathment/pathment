@@ -738,7 +738,13 @@ class PublicIntakeService {
     });
     if (!application || !application.cohort) return null;
     if (['withdrawn', 'removed', 'rejected'].includes(application.status)) return null;
-    if (application.assignedAssessmentId) return application.assignedAssessmentId;
+    /*
+     * Deliberately NOT `if (assignedAssessmentId) return`. Holding a paper is
+     * not the same as having been told about it: the status page assigns one
+     * lazily, so an applicant who opened the link in their "application
+     * received" email beat this pipeline to it and was then never sent the
+     * assessment at all. The atomic claim below is what makes this run once.
+     */
 
     const cohort = application.cohort;
     const assessmentId = await assessmentService.ensureAssignedAssessment(application, cohort);

@@ -113,18 +113,36 @@ describe('the review', () => {
   });
 });
 
-describe('apply → reviewed → in the pool at that level', () => {
-  it('reviews first, so they join the pool at the REVIEWED level, not the one they picked', async () => {
+describe('apply → reviewed → accepted → in the pool at that level', () => {
+  /*
+   * The review runs on every application; joining waits for a human. These
+   * used to assert that applying was enough, which is the behaviour that put
+   * an applicant still reading "under review" into a round with work.
+   */
+  it('reviews an applicant without putting them in anything', async () => {
     const application = await apply();
     await automation.processApplication(application.id, { review: true });
     expect((await application.reload()).level).toBe('senior');
+    expect(await memberOf()).toBeNull();
+  });
+
+  it('joins at the REVIEWED level, not the one they picked, once accepted', async () => {
+    const application = await apply();
+    await automation.processApplication(application.id, { review: true });
+    await application.update({ status: 'accepted' });
+
+    await automation.processApplication(application.id, { review: false });
+
     expect((await memberOf()).level).toBe('senior');
   });
 
   it('with the automatic review off, they join at their own level and nothing is reviewed', async () => {
     await levelRecommendationService.setAutomation(ctx.cohort.id, { autoReview: false });
     const application = await apply();
+    await application.update({ status: 'accepted' });
+
     await automation.processApplication(application.id, { review: true });
+
     expect(groqService.generateText).not.toHaveBeenCalled();
     expect((await memberOf()).level).toBe('beginner');
   });

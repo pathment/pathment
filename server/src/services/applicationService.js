@@ -367,6 +367,18 @@ class ApplicationService {
       inviteId: invite.id,
     });
 
+    /*
+     * Accepting is what lets somebody into the selection round their intake
+     * feeds — nothing before it does. Best-effort and after the decision is
+     * recorded: a round that cannot take them must not undo an acceptance the
+     * admin has already been told about.
+     */
+    const automation = require('./poolAutomationService');
+    await automation.safely(
+      'join the round after accept',
+      () => automation.processApplication(app.id, { review: false }),
+    );
+
     // Whether they were already on the platform decides which email they got,
     // so the admin's result says it rather than leaving them to guess.
     return { application: app, invite, existingAccount: Boolean(existingUser) };

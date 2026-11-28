@@ -40,8 +40,14 @@ beforeEach(async () => {
   ctx = { admin, program, cohort, pool };
 });
 
-const apply = (email, level) => models.Application.create({
-  cohortId: ctx.cohort.id, email, firstName: 'Ada', lastName: 'L', level, status: 'pending', source: 'public_link', responses: {},
+/*
+ * Accepted, because only an accepted applicant is auto-added to a round —
+ * applying is not a decision. The gate itself is proven in
+ * `only-accepted-enter-a-round.test.js`; these tests are about what happens
+ * after somebody has said yes.
+ */
+const apply = (email, level, status = 'accepted') => models.Application.create({
+  cohortId: ctx.cohort.id, email, firstName: 'Ada', lastName: 'L', level, status, source: 'public_link', responses: {},
 });
 
 /** Accept the pool invitation the way a candidate would. */
@@ -69,6 +75,11 @@ describe('intake → pool', () => {
     await apply('early@test.com', 'senior');
     await automation.backfillCohort(ctx.pool, ctx.cohort.id);
     expect(await models.PoolMember.count({ where: { poolId: ctx.pool.id, email: 'early@test.com' } })).toBe(1);
+  });
+
+  it('leaves an applicant nobody has accepted where they are', async () => {
+    await automation.onApplication(await apply('waiting@test.com', 'beginner', 'under_review'));
+    expect(await models.PoolMember.count({ where: { poolId: ctx.pool.id } })).toBe(0);
   });
 
   it('ignores intakes the pool did not opt in to', async () => {

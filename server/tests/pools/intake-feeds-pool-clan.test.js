@@ -8,8 +8,10 @@
  * cohort's `poolClanId` — one round per intake, named on the intake itself,
  * rather than a list of cohort ids buried in the round's settings.
  *
- * Confirmation is the gate. The paper goes out on the review's answer so
- * nobody is blocked, but nobody is PLACED on an unexamined level — with one
+ * Two gates, and they are not the same. ACCEPTANCE decides whether somebody
+ * is in the round at all; CONFIRMATION of their level decides what they are
+ * given once they are. The paper goes out on the review's answer so nobody is
+ * blocked waiting, but nobody is placed on an unexamined level — with one
  * exception that earns its keep: when the review lands on the same level the
  * applicant chose for themselves, two independent judgements already agree and
  * there is nothing for a human to adjudicate. Only disagreements queue.
@@ -64,9 +66,14 @@ async function intakeWithRound() {
   return { clan, cohort };
 }
 
-const applicant = (cohort, level) => models.Application.create({
+/*
+ * Accepted by default: acceptance is what lets somebody into a round at all,
+ * and these tests are about what the LEVEL then decides. The acceptance gate
+ * itself is proven in `only-accepted-enter-a-round.test.js`.
+ */
+const applicant = (cohort, level, status = 'accepted') => models.Application.create({
   cohortId: cohort.id, email: 'ada@test.com', firstName: 'Ada', lastName: 'L',
-  level, selfSelectedLevel: level, levelSource: 'self', status: 'pending', source: 'public_link', responses: {},
+  level, selfSelectedLevel: level, levelSource: 'self', status, source: 'public_link', responses: {},
 });
 
 const workTitles = async (userId) => {
@@ -120,7 +127,7 @@ describe('a level both sides agree on needs nobody', () => {
   });
 });
 
-describe('a confirmed applicant lands in the round at their level', () => {
+describe('an accepted applicant lands in the round at their confirmed level', () => {
   it('joins, and gets that level\'s work and no other', async () => {
     verdict = 'false';
     const { clan, cohort } = await intakeWithRound();

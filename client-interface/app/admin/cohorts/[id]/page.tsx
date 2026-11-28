@@ -24,6 +24,7 @@ import { AddToPoolButton } from '@/components/admin/pools/AddToPoolButton';
 import { LevelCriteriaEditor } from '@/components/admin/LevelCriteriaEditor';
 import { IntakeAutomationPanel } from '@/components/admin/IntakeAutomationPanel';
 import { Drawer } from '@/components/shared/Drawer';
+import { SelectMenu, type SelectOption } from '@/components/shared/SelectMenu';
 import { RemoveFromIntakePanel } from '@/components/admin/RemoveFromIntakePanel';
 import { CodeEditor } from '@/components/shared/CodeEditor';
 import { ProctorSummary } from '@/components/proctoring/ProctorSummary';
@@ -153,10 +154,12 @@ function fullName(a: Application) {
 }
 
 function ApplicationDrawer({
-  app, onClose, onUpdate, onAccept, onReject, levelLabel, onRemoved, onUpdated,
+  app, onClose, onUpdate, onAccept, onReject, levels, levelLabel, onRemoved, onUpdated,
 }: {
   app: Application;
   onClose: () => void;
+  /** Every level this intake offers, so the placement panel can set any of them. */
+  levels: { key: string; label: string }[];
   /** After a change made here (e.g. the assessment was sent), so the list reloads. */
   onUpdated?: () => void;
   /** After the applicant was taken out of the intake. */
@@ -383,7 +386,7 @@ function ApplicationDrawer({
 
           {/* Level placement — evidence-backed, with the proof for each criterion */}
           {app.levelEvidence && (
-            <LevelEvidencePanel app={app} levelLabel={levelLabel} onApplied={onClose} />
+            <LevelEvidencePanel app={app} levels={levels} levelLabel={levelLabel} onApplied={onClose} />
           )}
 
           {/* Assessment submission */}
@@ -871,101 +874,131 @@ function ApplyFormPreview({ description, fields, levels, hasAssessment, required
 }
 
 /** Read-only view of an applicant's assessment answers + manual grading. */
-/** Shows WHY a level was recommended: each criterion with the applicant's own
- *  words as proof, plus a one-click apply. */
-function LevelEvidencePanel({ app, levelLabel, onApplied }: { app: Application; levelLabel: (k: string) => string; onApplied: () => void }) {
+/**
+ * Where this applicant is placed, and why.
+ *
+ * The level is the admin's to set: the review's answer is the default, not the
+ * only option, so this is a list of every level the intake has rather than two
+ * buttons offering the two the machine happened to consider. The reasoning
+ * underneath is one line — what settled it — with the per-criterion evidence
+ * folded away, because an admin deciding at speed needs the answer, not the
+ * working.
+ */
+function LevelEvidencePanel({ app, levels, levelLabel, onApplied }: {
+  app: Application; levels: { key: string; label: string }[]; levelLabel: (k: string) => string; onApplied: () => void;
+}) {
   const ev = app.levelEvidence;
+  const confirmed = Boolean(app.levelConfirmedAt);
+  const suggested = app.recommendedLevel || app.level || '';
+  const [picked, setPicked] = useState(suggested);
   const [busy, setBusy] = useState(false);
+  const [showWorking, setShowWorking] = useState(false);
+  useEffect(() => { setPicked(app.recommendedLevel || app.level || ''); }, [app.recommendedLevel, app.level]);
   if (!ev) return null;
-  const differs = app.recommendedLevel && app.recommendedLevel !== app.level;
+
   const mark = (v: boolean | null) => (v === true ? '✓' : v === false ? '✗' : '?');
   const tone = (v: boolean | null) => (v === true ? 'text-emerald-600' : v === false ? 'text-rose-500' : 'text-slate-400');
+  const criteria = Object.entries(ev.criteria || {});
+  const met = criteria.filter(([, c]) => c.verdict === true).length;
+  const differs = Boolean(app.recommendedLevel && ev.selfSelected && app.recommendedLevel !== ev.selfSelected);
+  const options: SelectOption[] = (levels.length ? levels : [{ key: app.level || '', label: levelLabel(app.level || '') }])
+    .filter((l) => l.key)
+    .map((l) => ({
+      value: l.key,
+      label: l.label || l.key,
+      meta: l.key === app.recommendedLevel ? 'Suggested' : l.key === ev.selfSelected ? 'They picked' : undefined,
+    }));
 
-  const confirmed = Boolean(app.levelConfirmedAt);
-
-  const apply = async () => {
+  /** Settle it at whatever the admin chose — the suggestion unless they moved it. */
+  const settle = async () => {
     setBusy(true);
-    // Applying the recommendation IS a human settling it, so it confirms too.
-    try { await applicationApi.applyLevel(app.id); toast.success('Level applied and confirmed'); onApplied(); }
-    catch { toast.error('Could not apply the level'); }
-    finally { setBusy(false); }
-  };
-
-  /** Keep the level they already hold, and settle it. */
-  const keep = async () => {
-    setBusy(true);
-    try { await applicationApi.confirmLevel(app.id); toast.success('Level confirmed'); onApplied(); }
-    catch { toast.error('Could not confirm the level'); }
-    finally { setBusy(false); }
+    try {
+      await applicationApi.confirmLevel(app.id, picked || undefined);
+      toast.success(`Placed at ${levelLabel(picked) || picked}`);
+      onApplied();
+    } catch (e) {
+      toast.error(extractApiErrorMessage(e, 'Could not set the level'));
+    } finally { setBusy(false); }
   };
 
   return (
-    <div className={`rounded-xl border p-4 ${differs ? 'border-amber-200 bg-amber-50/60 dark:bg-amber-500/10' : 'border-slate-200'}`}>
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-medium text-slate-800">Level placement</p>
-          <p className="mt-0.5 text-xs text-slate-600">
-            They picked <strong>{levelLabel(ev.selfSelected || '') || ev.selfSelected || '—'}</strong>
-            {' · '}evidence suggests <strong>{levelLabel(app.recommendedLevel || '') || app.recommendedLevel}</strong>
-            {differs ? ' ⚠' : ' ✓'}
-          </p>
-        </div>
-        {/* Settling the level is what placement and level-based work wait for.
-            Either take the evidence's answer, or keep the one they hold. */}
-        {!confirmed && (
-          <div className="flex shrink-0 items-center gap-1.5">
-            {differs && (
-              <button onClick={apply} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50">
-                {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Use {levelLabel(app.recommendedLevel || '') || app.recommendedLevel}
-              </button>
-            )}
-            <button onClick={keep} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-              {busy && !differs && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              Confirm {levelLabel(app.level || '') || app.level || 'no level'}
-            </button>
-          </div>
-        )}
+    <div className={`rounded-xl border p-4 ${confirmed ? 'border-slate-200' : 'border-amber-200 bg-amber-50/60 dark:bg-amber-500/10'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-slate-800">Level placement</p>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${confirmed
+          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+          : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200'}`}>
+          {confirmed ? 'Settled' : 'Waiting on you'}
+        </span>
       </div>
 
-      <p className="mt-2 text-xs">
-        {confirmed ? (
-          <span className="text-emerald-700">
-            Confirmed{app.levelConfirmedAt ? ` on ${new Date(app.levelConfirmedAt).toLocaleDateString()}` : ''} · placement can proceed
-          </span>
-        ) : (
-          <span className="text-amber-800">
-            Not confirmed yet — they have their paper, but nothing places them until somebody settles the level.
-          </span>
-        )}
+      {/* The whole decision in one line. */}
+      <p className="mt-1 text-xs text-slate-600">
+        They picked <strong>{levelLabel(ev.selfSelected || '') || ev.selfSelected || '—'}</strong>
+        {app.recommendedLevel && <> · the review says <strong>{levelLabel(app.recommendedLevel)}</strong>{differs ? ', which is different' : ', the same'}</>}
+        {confirmed && <> · placed at <strong>{levelLabel(app.level || '') || app.level}</strong></>}
       </p>
 
-      {app.levelChangedAfterAssessment && (
-        <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs text-rose-800">
-          The level moved after this applicant had already sat their assessment, so their score belongs to a paper
-          written for a different level. Read the submission before trusting the score, or send them the right paper.
+      {/* Any level, with the review's answer already chosen. */}
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <div className="min-w-44 flex-1">
+          <label className="mb-1 block text-[11px] font-medium text-slate-500">Place them at</label>
+          <SelectMenu value={picked} onChange={setPicked} options={options} ariaLabel="Level" searchable={false} />
+        </div>
+        <button
+          onClick={settle}
+          disabled={busy || !picked || (confirmed && picked === app.level)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+        >
+          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {confirmed ? 'Move them' : 'Confirm'}
+        </button>
+      </div>
+      {!confirmed && (
+        <p className="mt-1.5 text-[11px] text-amber-800">
+          Nothing is given to them until this is settled — the level chooses their work.
         </p>
       )}
 
+      {/* Why, in a sentence. The working is behind a toggle. */}
+      {ev.reason && <p className="mt-3 text-xs text-slate-700">{ev.reason}</p>}
+      {criteria.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowWorking((v) => !v)}
+          aria-expanded={showWorking}
+          className="mt-2 text-[11px] font-medium text-brand-700 hover:text-brand-800"
+        >
+          {showWorking ? 'Hide the evidence' : `Show the evidence (${met} of ${criteria.length} met)`}
+        </button>
+      )}
+      {showWorking && (
+        <div className="mt-2 space-y-1.5 border-t border-slate-200 pt-2">
+          {ev.coherence && <p className="text-xs text-amber-700">⚠ {ev.coherence}</p>}
+          {criteria.map(([key, c]) => (
+            <div key={key} className="text-xs">
+              <span className={`font-semibold ${tone(c.verdict)}`}>{mark(c.verdict)}</span>{' '}
+              <span className="text-slate-700">{key.replace(/_/g, ' ')}</span>
+              {c.quote && <p className="ml-4 mt-0.5 italic text-slate-500">&ldquo;{c.quote}&rdquo;</p>}
+              {!c.quote && c.note && <p className="ml-4 mt-0.5 text-slate-400">{c.note}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Things that are wrong rather than merely informative stay in plain sight. */}
+      {app.levelChangedAfterAssessment && (
+        <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs text-rose-800">
+          The level moved after they sat their assessment, so their score belongs to a paper written for a different
+          level. Read the submission before trusting the score, or send them the right paper.
+        </p>
+      )}
       {ev.evidenceThin && (
         <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
-          None of your {ev.criteriaCount ?? 0} criteria could be judged from what this applicant was asked — so this is a
-          fallback placement, not a finding. Either the form/assessment doesn&apos;t ask about them, or the criteria need
-          rewording (Admissions settings → Level criteria).
+          None of your {ev.criteriaCount ?? 0} criteria could be judged from what this applicant was asked, so this is a
+          fallback placement rather than a finding (Admissions settings → Level criteria).
         </p>
       )}
-      {ev.reason && <p className="mt-2 text-xs text-slate-700">{ev.reason}</p>}
-      {ev.coherence && <p className="mt-1 text-xs text-amber-700">⚠ {ev.coherence}</p>}
-
-      <div className="mt-3 space-y-1.5">
-        {Object.entries(ev.criteria || {}).map(([key, c]) => (
-          <div key={key} className="text-xs">
-            <span className={`font-semibold ${tone(c.verdict)}`}>{mark(c.verdict)}</span>{' '}
-            <span className="text-slate-700">{key.replace(/_/g, ' ')}</span>
-            {c.quote && <p className="ml-4 mt-0.5 text-slate-500 italic">&ldquo;{c.quote}&rdquo;</p>}
-            {!c.quote && c.note && <p className="ml-4 mt-0.5 text-slate-400">{c.note}</p>}
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -1866,6 +1899,7 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
           onUpdate={updateApplication}
           onAccept={acceptApplication}
           onReject={rejectApplication}
+          levels={(cohort?.levels || []) as { key: string; label: string }[]}
           levelLabel={levelLabel}
           onRemoved={() => { void refetch(); }}
           onUpdated={() => { void refetch(); }}
