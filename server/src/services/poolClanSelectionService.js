@@ -159,7 +159,7 @@ class PoolClanSelectionService {
     const members = await models.PoolMember.findAll({
       where: { clanId },
       include: [
-        { model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'email'] },
+        { model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'email', 'profilePictureUrl'] },
         { model: models.Clan, as: 'placedClan', attributes: ['id', 'name'] },
       ],
       order: [['rank', 'ASC'], ['createdAt', 'ASC']],
@@ -194,6 +194,9 @@ class PoolClanSelectionService {
         userId: member.userId,
         name: models.PoolMember.displayName(member),
         email: member.email,
+        // Their photo. A candidate list is a list of people, and shows them
+        // the way every other person list in the product does.
+        avatarUrl: member.user?.profilePictureUrl || null,
         level: member.level || null,
         joinedAt: member.createdAt,
         decision: member.decision,
@@ -227,7 +230,7 @@ class PoolClanSelectionService {
 
     const members = await models.PoolMember.findAll({
       where: { clanId, ...STILL_RUNNING },
-      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName'] }],
+      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] }],
     });
     const userIds = members.map((m) => m.userId).filter(Boolean);
 
@@ -308,6 +311,7 @@ class PoolClanSelectionService {
         userId: member.userId,
         name: models.PoolMember.displayName(member),
         email: member.email,
+        avatarUrl: member.user?.profilePictureUrl || null,
         level: member.level || null,
         activated: Boolean(member.userId),
         decision: member.decision,
@@ -396,7 +400,7 @@ class PoolClanSelectionService {
     const members = entries.length ? await models.PoolMember.findAll({
       where: { id: { [Op.in]: entries.map((e) => e.poolMemberId) } },
       attributes: ['id', 'email', 'userId', 'decision', 'level', 'details'],
-      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName'] }],
+      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] }],
     }) : [];
     const memberById = new Map(members.map((m) => [m.id, m]));
     return {

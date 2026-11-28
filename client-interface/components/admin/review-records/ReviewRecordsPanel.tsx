@@ -15,6 +15,7 @@ import { Drawer } from '@/components/shared/Drawer';
 import { Avatar } from '@/components/shared/Avatar';
 import { adminApi } from '@/lib/services/admin-api';
 import { mentorApi } from '@/lib/services/mentor-api';
+import { personOptions, type PersonLike } from '@/components/shared/Person';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -36,7 +37,7 @@ const presetFrom = (days: number) => { const d = new Date(); d.setDate(d.getDate
  * the route it used to own redirects there.
  */
 export function ReviewRecordsPanel() {
-  const [mentors, setMentors] = useState<{ id: string; name: string }[]>([]);
+  const [mentors, setMentors] = useState<PersonLike[]>([]);
   const [programId, setProgramId] = useState('');
   const [clanId, setClanId] = useState('');
   const [mentorId, setMentorId] = useState('');
@@ -54,9 +55,10 @@ export function ReviewRecordsPanel() {
 
   // Filter option lists.
   useEffect(() => {
-    mentorApi.getAll().then((r: any) => {
-      const list = (r.data?.mentors || r.data || []) as any[];
-      setMentors(list.map((m) => ({ id: m.id, name: `${m.firstName || ''} ${m.lastName || ''}`.trim() || m.name || m.email })));
+    // Kept whole rather than flattened to {id,name}: the photo and the email
+    // are what tell two mentors of the same name apart in the filter.
+    mentorApi.getAll({ limit: 100 }).then((r: any) => {
+      setMentors((r.data?.mentors || r.data || []) as PersonLike[]);
     }).catch(() => setMentors([]));
   }, []);
 
@@ -87,7 +89,7 @@ export function ReviewRecordsPanel() {
     finally { setDetailLoading(false); }
   };
 
-  const mentorOptions = useMemo(() => [{ value: '', label: 'All mentors' }, ...mentors.map((m) => ({ value: m.id, label: m.name }))], [mentors]);
+  const mentorOptions = useMemo(() => personOptions(mentors, { empty: 'All mentors' }), [mentors]);
   const hasFilters = programId || clanId || mentorId || from || to;
   // Roster entries across the sessions in view, and how many have no attendance marked.
   const totalEntries = useMemo(() => sessions.reduce((sum, s) => sum + s.total, 0), [sessions]);

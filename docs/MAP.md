@@ -71,6 +71,7 @@ here — see **Known documentation drift**.
 | Proctoring (quizzes, interviews) | `server/src/proctoring/` | `server/src/proctoring/README.md` |
 | Profile, skills, settings | `server/src/routes/{profile,skills}.js` | [features/profile-skills-settings.md](features/profile-skills-settings.md) |
 | Data model (all domains) | `server/src/models/` | [DATABASE.md](DATABASE.md) |
+| Showing a person (UI convention) | `client-interface/components/shared/{Avatar,Person,SelectMenu}.tsx` | [frontend/showing-a-person.md](frontend/showing-a-person.md) |
 
 ## Entry points
 

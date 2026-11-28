@@ -22,8 +22,8 @@ import {
   StatsCard,
   PageHeader,
   SearchAndFilterBar,
-  AvatarWithInitials,
 } from '@/components/admin/ui';
+import { Person } from '@/components/shared/Person';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -61,14 +61,7 @@ const columns: DataTableColumn<MentorListItem>[] = [
     label: 'Mentor',
     render: (_, row) => (
       <div className="flex items-center gap-2">
-        <AvatarWithInitials
-          firstName={row.firstName}
-          lastName={row.lastName}
-          email={row.email}
-          src={row.profilePictureUrl}
-          href={`/admin/mentors/${row.id}`}
-          colorClass="bg-purple-100 text-purple-700"
-        />
+        <Person person={row} href={`/admin/mentors/${row.id}`} size="md" />
         {row.status === 'suspended' && (
           <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[11px] font-medium dark:bg-amber-500/10 dark:text-amber-300">Suspended</span>
         )}

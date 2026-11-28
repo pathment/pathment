@@ -177,6 +177,8 @@ export interface ScoreRow {
   memberId: string;
   name: string;
   email: string;
+  /** Their profile photo, so a score row shows a person and not just a name. */
+  avatarUrl?: string | null;
   rank: number;
   total: number;
   possible: number;

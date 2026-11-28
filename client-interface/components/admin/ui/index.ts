@@ -11,7 +11,6 @@ export type { FilterConfig, ActiveChip } from './SearchAndFilterBar';
 
 export { ProgressBar } from './ProgressBar';
 
-export { AvatarWithInitials } from './AvatarWithInitials';
 
 export { ConfirmDialog } from './ConfirmDialog';
 

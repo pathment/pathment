@@ -60,12 +60,6 @@ export function ErrorNote({ children }: { children: React.ReactNode }) {
   return <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{children}</p>;
 }
 
-/** Initials for a display name such as "Bilal Ahmed" (falls back to the email). */
-export const nameParts = (name?: string | null, email?: string | null) => {
-  const parts = (name || email || '').trim().split(/\s+/);
-  return { firstName: parts[0] || '', lastName: parts.length > 1 ? parts[parts.length - 1] : '' };
-};
-
 export const POOL_STATUS: Record<PoolStatus, { label: string; cls: string }> = {
   draft: { label: 'Draft', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
   open: { label: 'Open', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },

@@ -4,12 +4,12 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { CheckCircle2, ExternalLink, Loader2, Search, TriangleAlert, UsersRound } from 'lucide-react';
-import { AvatarWithInitials } from '@/components/admin/ui';
+import { Person } from '@/components/shared/Person';
 import { workspacePath } from '@/lib/services/workspace-scope';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { roundApi, type RoundCandidate, type RoundDetail } from '@/lib/services/round-api';
 import { RoundCandidateDrawer } from './RoundCandidateDrawer';
-import { Chip, DECISION, EmptyState, PanelHeader, field, nameParts, panel, pts } from '@/components/admin/pools/poolUi';
+import { Chip, DECISION, EmptyState, PanelHeader, field, panel, pts } from '@/components/admin/pools/poolUi';
 
 /**
  * Who is in the round, and what each of them is waiting on.
@@ -158,11 +158,7 @@ export function RoundCandidates({ data, onChange, canAssign, canReview }: {
                   disabled={!c.userId}
                   className="flex min-w-48 flex-1 items-center gap-2.5 rounded-lg text-left transition-opacity hover:opacity-80 disabled:cursor-default"
                 >
-                  <AvatarWithInitials {...nameParts(c.name, c.email)} email={c.email} size="sm" colorClass="bg-brand-100 text-brand-700" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900">{c.name || c.email}</p>
-                    <p className="truncate text-xs text-muted-foreground">{c.email}</p>
-                  </div>
+                  <Person person={{ name: c.name, email: c.email, avatarUrl: c.avatarUrl }} size="sm" fallback={c.email} />
                 </button>
 
                 {canAssign && c.userId ? (

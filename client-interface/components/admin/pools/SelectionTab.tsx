@@ -8,13 +8,13 @@ import {
 } from 'lucide-react';
 import { useApiQuery } from '@/lib/query';
 import { useConfirm } from '@/lib/context/ConfirmContext';
-import { AvatarWithInitials } from '@/components/admin/ui';
+import { Person } from '@/components/shared/Person';
 import type { Blocker, ScoredWork } from '@/lib/services/pool-api';
 import type { SelectionApi } from '@/lib/services/round-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { ClanStatusBadge } from '@/components/shared/ClanStatusBadge';
 import {
-  Chip, DECISION, EmptyState, Spinner, WORK_SCORE, card, field, nameParts, panel, primaryBtn, pts, secondaryBtn,
+  Chip, DECISION, EmptyState, Spinner, WORK_SCORE, card, field, panel, primaryBtn, pts, secondaryBtn,
 } from './poolUi';
 
 /**
@@ -42,6 +42,7 @@ interface Row {
   memberId: string;
   name: string;
   email: string;
+  avatarUrl?: string | null;
   rank: number;
   total: number;
   possible: number;
@@ -523,7 +524,7 @@ export function SelectionTab({ round, api, onChange, canSelect, canPlace }: {
                       aria-expanded={open}
                       className="flex min-w-48 flex-1 items-center gap-2 text-left"
                     >
-                      <AvatarWithInitials {...nameParts(r.name, r.email)} email={r.email} size="sm" colorClass="bg-brand-100 text-brand-700" />
+                      <Person person={{ name: r.name, email: r.email, avatarUrl: r.avatarUrl }} size="sm" />
                       <ChevronRight className={`h-4 w-4 shrink-0 text-slate-300 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
                     </button>
 

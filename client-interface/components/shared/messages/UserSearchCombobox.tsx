@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Avatar } from '@/components/shared/Avatar';
+import { Person } from '@/components/shared/Person';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, Search, UserPlus } from 'lucide-react';
 
@@ -115,8 +115,6 @@ export default function UserSearchCombobox({ onSelect }: UserSearchComboboxProps
 
                 <CommandGroup>
                   {results.map((user) => {
-                    const fullName = `${user.firstName} ${user.lastName}`.trim();
-
                     return (
                       <CommandItem
                         key={user.id}
@@ -124,27 +122,22 @@ export default function UserSearchCombobox({ onSelect }: UserSearchComboboxProps
                         onSelect={() => handleSelect(user)}
                         className="flex items-center gap-3 px-2 py-2.5 cursor-pointer"
                       >
-                        {/* Avatar */}
-                        {/* Shared Avatar — see ChatWindow: next/image throws
-                            in render for an unconfigured host. */}
-                        <Avatar name={fullName} src={user.profilePictureUrl} size="sm" className="shrink-0" />
-
-                        {/* Name + email */}
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-foreground truncate">
-                            {fullName || 'Unknown'}
-                          </p>
-                          <p className="text-xs text-muted-foreground truncate">{user.email}</p>
-                        </div>
-
-                        {/* Role badge */}
-                        <span
-                          className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded ${
-                            ROLE_COLORS[user.role] || 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {user.role}
-                        </span>
+                        {/* Photo, name, email and the role, the one way. */}
+                        <Person
+                          person={user}
+                          size="sm"
+                          fallback="Unknown"
+                          className="flex-1"
+                          meta={(
+                            <span
+                              className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded ${
+                                ROLE_COLORS[user.role] || 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {user.role}
+                            </span>
+                          )}
+                        />
                       </CommandItem>
                     );
                   })}

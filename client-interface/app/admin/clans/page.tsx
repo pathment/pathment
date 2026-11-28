@@ -11,6 +11,7 @@ import { ClanAvatarEditor } from '@/components/shared/ClanAvatarEditor';
 import { ClanAvatar } from '@/components/shared/ClanAvatar';
 import { ClanStatusBadge, CLAN_STATUS_HINT } from '@/components/shared/ClanStatusBadge';
 import { Avatar } from '@/components/shared/Avatar';
+import { personOptions } from '@/components/shared/Person';
 import { CoMentorPermissionsDrawer } from '@/components/shared/CoMentorPermissionsDrawer';
 import { ReassignClanModal } from '@/components/admin/ReassignClanModal';
 import { ClanLevelsField } from '@/components/admin/ClanLevelsField';
@@ -71,10 +72,7 @@ function CreateClanDrawer({ programs, mentors, onClose, onCreated }: {
     () => programs.map((p: any) => ({ value: p.id, label: p.name })),
     [programs]
   );
-  const mentorOpts = useMemo<SelectOption[]>(
-    () => mentors.map((m) => ({ value: m.id, label: `${m.firstName} ${m.lastName}`.trim() })),
-    [mentors]
-  );
+  const mentorOpts = useMemo<SelectOption[]>(() => personOptions(mentors), [mentors]);
 
   return (
     <Drawer
@@ -310,7 +308,7 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
                   <div className="col-span-2">
                     <label className="block text-xs font-medium text-slate-500 mb-1">Lead mentor</label>
                     <SelectMenu value={details.leadMentorId} onChange={(v) => setDetails((d) => ({ ...d, leadMentorId: v }))}
-                      options={mentors.map((m) => ({ value: m.id, label: `${m.firstName} ${m.lastName}`.trim() }))} placeholder="No lead mentor" ariaLabel="Lead mentor" />
+                      options={personOptions(mentors)} placeholder="No lead mentor" ariaLabel="Lead mentor" />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-500 mb-1">Capacity</label>
@@ -599,7 +597,9 @@ function AdminClansInner() {
 
   useEffect(() => {
     programsApi.getAll().then((r: any) => setPrograms(Array.isArray(r?.data) ? r.data : (r?.data?.programs ?? []))).catch(() => {});
-    mentorApi.getAll().then((r: any) => setMentors(r?.data?.mentors ?? [])).catch(() => {});
+    // Without a limit the directory returns its first page of twenty, so the
+    // twenty-first mentor onwards could never be made a clan's lead.
+    mentorApi.getAll({ limit: 100 }).then((r: any) => setMentors(r?.data?.mentors ?? [])).catch(() => {});
     menteeApi.getAll().then((r: any) => setMentees(r?.data?.mentees ?? [])).catch(() => {});
   }, []);
 

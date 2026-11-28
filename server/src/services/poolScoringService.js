@@ -72,7 +72,7 @@ class PoolScoringService {
     const workItems = poolService.workItems(pool).filter((w) => !w.cancelledAt);
     const members = await models.PoolMember.findAll({
       where: { poolId, [Op.or]: [{ decision: null }, { decision: { [Op.notIn]: ['withdrawn', 'disqualified'] } }] },
-      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName'] }],
+      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] }],
     });
     // Scoring must read targeting exactly as handing work out does, or someone
     // is ranked against work that never reached them.
@@ -163,6 +163,7 @@ class PoolScoringService {
         memberId: member.id,
         name: models.PoolMember.displayName(member),
         email: member.email,
+        avatarUrl: member.user?.profilePictureUrl || null,
         activated: Boolean(member.userId),
         decision: member.decision,
         createdAt: member.createdAt,

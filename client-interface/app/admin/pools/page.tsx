@@ -11,6 +11,7 @@ import { EntityCard, entityCardSecondaryBtn, formatDateRange } from '@/component
 import { Drawer } from '@/components/shared/Drawer';
 import { qk, useApiQuery } from '@/lib/query';
 import { usePermissions } from '@/lib/hooks/usePermissions';
+import { SelectMenu, personOptions, type PersonLike } from '@/components/shared';
 import { poolApi, type Pool } from '@/lib/services/pool-api';
 import { roundApi, type RoundSummary } from '@/lib/services/round-api';
 import { mentorApi } from '@/lib/services/mentor-api';
@@ -34,9 +35,17 @@ function CreateRoundDrawer({ onClose }: { onClose: () => void }) {
     queryKey: ['pools', 'options', form.programId || 'none'],
     queryFn: () => poolApi.options(form.programId || undefined),
   });
+  /*
+   * The mentor list is paged server-side, so the first fifty arrive and the
+   * search box inside the menu goes back for the rest. `getAll()` with no
+   * arguments returned twenty, which silently hid every mentor after the
+   * twentieth from the only screen that picks one.
+   */
+  const [mentorSearch, setMentorSearch] = useState('');
   const { data: mentors } = useApiQuery({
-    queryKey: ['mentors', 'all'],
-    queryFn: () => mentorApi.getAll().then((r: { data?: { mentors?: { id: string; firstName: string; lastName: string }[] } }) => r?.data?.mentors ?? []),
+    queryKey: qk.admin.mentorList(1, 50, mentorSearch),
+    queryFn: () => mentorApi.getAll({ search: mentorSearch || undefined, limit: 50 })
+      .then((r: { data?: { mentors?: PersonLike[] } }) => r?.data?.mentors ?? []),
   });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -95,11 +104,16 @@ function CreateRoundDrawer({ onClose }: { onClose: () => void }) {
           <textarea id="round-desc" value={form.description} onChange={set('description')} rows={2} className={field} />
         </div>
         <div>
-          <label className={label} htmlFor="round-lead">Lead mentor</label>
-          <select id="round-lead" value={form.leadMentorId} onChange={set('leadMentorId')} className={field}>
-            <option value="">Choose later</option>
-            {(mentors || []).map((m) => <option key={m.id} value={m.id}>{`${m.firstName} ${m.lastName}`.trim()}</option>)}
-          </select>
+          <span className={label}>Lead mentor</span>
+          <SelectMenu
+            value={form.leadMentorId}
+            onChange={(v) => setForm((f) => ({ ...f, leadMentorId: v }))}
+            options={personOptions(mentors, { empty: 'Choose later' })}
+            onSearch={setMentorSearch}
+            searchable
+            placeholder="Choose later"
+            ariaLabel="Lead mentor"
+          />
           <p className="mt-1 text-xs text-muted-foreground">Whoever reviews the work candidates hand in. You can add more mentors from the clan.</p>
         </div>
         <div>

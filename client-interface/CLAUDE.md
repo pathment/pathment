@@ -29,6 +29,14 @@ Let a thrown component hit the nearest `error.tsx` rather than white-screening.
 accent. **Never hardcode `indigo-*`.** Dark mode works through the `--color-slate-*`
 overrides under `.dark`; do not special-case it per component.
 
+## Showing a person
+
+Wherever a person appears — list, table, drawer or dropdown — show the photo, the name
+and one line of detail. `Person` renders one, `personOptions` + `SelectMenu` choose one;
+both are in `components/shared/`. Never pick a person from a native `<select>`, and
+never hand-roll avatar + name + email again:
+[`../docs/frontend/showing-a-person.md`](../docs/frontend/showing-a-person.md).
+
 ## Workspace URLs
 
 Public URLs are `/w/<workspace>/…`; `proxy.ts` rewrites them onto the route tree. Do not

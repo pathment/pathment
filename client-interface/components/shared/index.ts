@@ -36,3 +36,12 @@ export { default as DuplicateWarnModal } from './DuplicateWarnModal';
 export { OpenSourceOrgPicker } from './OpenSourceOrgPicker';
 export { OpenSourceOrgAvatar, getOrgAvatarUrl } from './OpenSourceOrgAvatar';
 
+
+export { Person, personName, personPhoto, personOptions } from './Person';
+export type { PersonLike, PersonProps } from './Person';
+
+export { Avatar } from './Avatar';
+export type { AvatarProps, AvatarSize } from './Avatar';
+
+export { SelectMenu } from './SelectMenu';
+export type { SelectOption } from './SelectMenu';

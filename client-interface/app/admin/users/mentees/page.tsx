@@ -26,8 +26,8 @@ import {
   StatsCard,
   PageHeader,
   SearchAndFilterBar,
-  AvatarWithInitials,
 } from '@/components/admin/ui';
+import { Person } from '@/components/shared/Person';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -269,15 +269,7 @@ export default function AdminMenteesListPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                     {/* Column 1: Profile info */}
                     <div className="sm:col-span-5 flex items-center gap-3 min-w-0">
-                      <AvatarWithInitials
-                        avatarOnly
-                        firstName={row.firstName}
-                        lastName={row.lastName}
-                        email={row.email}
-                        src={row.profilePictureUrl}
-                        href={`/admin/mentees/${row.id}`}
-                        colorClass="bg-brand-100 text-brand-700 w-10 h-10 shadow-inner shrink-0"
-                      />
+                      <Person person={row} href={`/admin/mentees/${row.id}`} size="md" avatarOnly />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <Link href={`/admin/mentees/${row.id}`} className="font-semibold text-slate-800 text-sm truncate hover:text-brand-700 hover:underline">{name}</Link>

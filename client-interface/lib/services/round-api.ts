@@ -60,6 +60,8 @@ export interface RoundCandidate {
   userId: string | null;
   name: string;
   email: string;
+  /** Their profile photo. Null while they are only invited and have no account. */
+  avatarUrl?: string | null;
   level: string | null;
   joinedAt: string;
   decision: 'selected' | 'waitlisted' | 'not_selected' | 'withdrawn' | 'disqualified' | null;

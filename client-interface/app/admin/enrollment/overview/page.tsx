@@ -19,13 +19,13 @@ import { DataTable, DataTableColumn } from '@/components/shared/DataTable';
 import { TablePagination } from '@/components/shared/TablePagination';
 import {
   StatusBadge,
-  AvatarWithInitials,
   ProgressBar,
   StatsCard,
   PageHeader,
   SearchAndFilterBar,
   ConfirmDialog,
 } from '@/components/admin/ui';
+import { Person } from '@/components/shared/Person';
 import { useEnrollmentList, Enrollment } from '@/lib/hooks/admin/useEnrollmentList';
 import { enrollmentApi } from '@/lib/services/enrollment-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
@@ -157,7 +157,7 @@ const columns: DataTableColumn<Enrollment>[] = [
     key: 'mentee',
     label: 'Mentee',
     render: (_, row) => (
-      <AvatarWithInitials firstName={row.mentee?.firstName} lastName={row.mentee?.lastName} email={row.mentee?.email} src={row.mentee?.profilePictureUrl} href={row.mentee?.id ? `/admin/mentees/${row.mentee.id}` : undefined} />
+      <Person person={row.mentee} href={row.mentee?.id ? `/admin/mentees/${row.mentee.id}` : undefined} size="md" />
     ),
   },
   {
@@ -170,7 +170,7 @@ const columns: DataTableColumn<Enrollment>[] = [
       const viaClan = !row.matches?.[0]?.mentor && !!row.clan?.leadMentor;
       return mentor ? (
         <div className="flex items-center gap-1.5">
-          <AvatarWithInitials firstName={mentor.firstName} lastName={mentor.lastName} email={mentor.email} src={mentor.profilePictureUrl} href={mentor.id ? `/admin/mentors/${mentor.id}` : undefined} colorClass="bg-purple-100 text-purple-700" />
+          <Person person={mentor} href={mentor.id ? `/admin/mentors/${mentor.id}` : undefined} size="md" />
           {viaClan && <span className="text-[10px] text-slate-400 rounded-full bg-slate-100 px-1.5 py-0.5 shrink-0" title="Assigned via the clan's lead mentor">via clan</span>}
         </div>
       ) : (
