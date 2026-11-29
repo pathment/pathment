@@ -982,7 +982,9 @@ class CertificateService {
   async evaluateBatchMentees(template, batchItems, adminUserId) {
     if (!batchItems || batchItems.length === 0) return [];
 
-    const ai = await groqService._resolve('certificates', adminUserId);
+    // Issuing certificates is admin work; a program admin holds the grant for
+    // it and so may use the workspace key.
+    const ai = await groqService._resolve('certificates', adminUserId, { orgKey: true });
     if (!ai.enabled) {
       throw new ValidationError(
         'AI is not configured. Add a provider key in Settings → AI Connections and route it to "certificates".'

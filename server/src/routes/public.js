@@ -27,6 +27,9 @@ router.get('/programs/:id', publicController.getProgram);
 router.get('/cohorts/:slug', publicController.getCohort);
 router.post('/cohorts/:slug/apply', publicIntakeLimiter, publicController.apply);
 router.post('/cohorts/:slug/resume', publicIntakeLimiter, publicController.resume);
+// Email only: for somebody whose link stopped working and who has no idea
+// which intake they applied to.
+router.post('/apply/resend-link', publicIntakeLimiter, publicController.resendLink);
 
 // Applicant status + assessment (magic-link token)
 router.get('/applications/:token', publicController.getStatus);

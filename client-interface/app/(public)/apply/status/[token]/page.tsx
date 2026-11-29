@@ -95,6 +95,8 @@ export default function ApplicationStatusPage() {
   const [form, setForm] = useState<Record<string, string>>({});
   const [savingInfo, setSavingInfo] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [recoverEmail, setRecoverEmail] = useState('');
+  const [recovering, setRecovering] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
 
   const load = useCallback(() => {
@@ -163,10 +165,48 @@ export default function ApplicationStatusPage() {
   if (loading) return <div className="py-24 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-brand-600" /></div>;
 
   if (error || !data) {
+    // A dead link used to be the end of the road: the only thing on this page
+    // was "Browse programs", and the resume path refused anyone already
+    // accepted. Their application is still there — send them back into it.
     return (
-      <div className="max-w-xl mx-auto px-4 py-20 text-center">
+      <div className="mx-auto max-w-md px-4 py-20 text-center">
         <p className="text-slate-600">{error || 'Application not found.'}</p>
-        <Link href="/programs" className="mt-4 inline-flex items-center gap-1 text-brand-700 font-medium"><ArrowLeft className="w-4 h-4" /> Browse programs</Link>
+        <div className="mt-6 rounded-2xl border border-slate-200 p-5 text-left">
+          <p className="text-sm font-medium text-slate-900">Get a new link</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Enter the email you applied with and we will send you a fresh link to your application.
+          </p>
+          <form
+            className="mt-3 flex flex-col gap-2 sm:flex-row"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!recoverEmail.trim()) return;
+              setRecovering(true);
+              try {
+                const out = await publicApi.resendLink(recoverEmail.trim());
+                toast.success(out.message);
+              } catch (err) {
+                toast.error(extractApiErrorMessage(err, 'Could not send the link'));
+              } finally { setRecovering(false); }
+            }}
+          >
+            <input
+              type="email"
+              value={recoverEmail}
+              onChange={(e) => setRecoverEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+            <button
+              type="submit"
+              disabled={recovering || !recoverEmail.trim()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            >
+              {recovering && <Loader2 className="h-4 w-4 animate-spin" />} Send it
+            </button>
+          </form>
+        </div>
+        <Link href="/programs" className="mt-6 inline-flex items-center gap-1 text-brand-700 font-medium"><ArrowLeft className="w-4 h-4" /> Browse programs</Link>
       </div>
     );
   }

@@ -26,7 +26,7 @@ class GroqService {
    * (personal routing → org routing → any org key) and falls back to the env
    * config. Returns { enabled, client, model }.
    */
-  async _resolve(feature = null, userId = null) {
+  async _resolve(feature = null, userId = null, { orgKey = false } = {}) {
     let cfg = null;
     let isMentorCaller = false;
     try {
@@ -41,11 +41,11 @@ class GroqService {
           }
         }
       }
-      cfg = await aiConnectionService.resolveActiveConfig(feature, userId);
+      cfg = await aiConnectionService.resolveActiveConfig(feature, userId, { orgKey });
     } catch (e) {
       console.error('[AI] connection resolve failed:', e.message);
     }
-    if (!cfg && config.ai.apiKey && !isMentorCaller && await require('./organizationService').isDefaultWorkspace()) {
+    if (!cfg && config.ai.apiKey && (orgKey || !isMentorCaller) && await require('./organizationService').isDefaultWorkspace()) {
       cfg = { apiKey: config.ai.apiKey, baseURL: config.ai.baseURL, model: config.ai.model, provider: config.ai.provider };
     }
     if (!cfg) return { enabled: false };
@@ -657,10 +657,15 @@ Output as JSON:
    * (routed per the mentor/admin's BYO key) and returns the model's text.
    * Throws a friendly error when no AI connection is configured.
    */
-  async generateText({ system, prompt, feature = 'summary', userId = null, temperature = 0.6, maxTokens = 700 }) {
-    const ai = await this._resolve(feature, userId);
+  async generateText({ system, prompt, feature = 'summary', userId = null, temperature = 0.6, maxTokens = 700, orgKey = false }) {
+    const ai = await this._resolve(feature, userId, { orgKey });
     if (!ai.enabled) {
-      throw new ValidationError('AI is not configured. Add a provider key in Settings → AI Connections.');
+      // Say which key is missing and who can add it. "Check Settings → AI
+      // Connections" sent a program admin to a page where they can only add a
+      // personal key, which is not what this run needed.
+      throw new ValidationError(orgKey
+        ? 'No workspace AI key is connected. An owner or admin adds one in Settings → AI Connections.'
+        : 'You have no AI key of your own yet. Add one in Settings → AI Connections.');
     }
     const response = await ai.client.chat.completions.create({
       model: ai.model,

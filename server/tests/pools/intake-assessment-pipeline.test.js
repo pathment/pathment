@@ -133,9 +133,14 @@ describe('the pipeline', () => {
     expect(status.assessment).toMatchObject({ title: 'Senior test', proctored: true, enforceTimeLimit: true });
     expect(pipeline.stageOf(await app.reload())).toBe('opened');
 
-    // Re-sending gives a new link; the old one stops working.
+    /*
+     * Re-sending gives a new link and the old one KEEPS WORKING. It used to
+     * die, which is how an applicant who clicked the link in their first
+     * email landed on "This link is not valid" with no way back in.
+     */
     await pipeline.sendInvites(ctx.cohort.id, [app.id], ctx.admin);
-    await expect(publicIntake.getApplicationStatus(token)).rejects.toThrow(/not valid/);
+    await expect(publicIntake.getApplicationStatus(token)).resolves.toBeTruthy();
+    await expect(publicIntake.getApplicationStatus(tokenFor('sam@test.com'))).resolves.toBeTruthy();
     expect((await app.reload()).assessmentInviteCount).toBe(2);
   });
 

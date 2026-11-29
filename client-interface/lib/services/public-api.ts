@@ -115,6 +115,10 @@ export const publicApi = {
 
   /** "Already applied? Continue" — re-issue the magic link by email (privacy-safe;
    *  the response is generic whether or not an application exists). */
+  /** "My link stopped working" — knows only the email, not which intake. */
+  resendLink: (email: string) =>
+    apiClient.post<any>('/public/apply/resend-link', { email }).then((r) => r.data as { ok: boolean; message: string }),
+
   resume: (slug: string, email: string) =>
     apiClient.post<any>(`/public/cohorts/${encodeURIComponent(slug)}/resume`, { email }).then((r) => r.data as { ok: boolean; message: string }),
 

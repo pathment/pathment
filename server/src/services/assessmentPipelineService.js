@@ -114,12 +114,16 @@ class AssessmentPipelineService {
         continue;
       }
 
-      // A fresh private link each time: the newest email's link is the one that works.
-      const rawToken = generateRandomToken();
+      /*
+       * A fresh private link for this email — and the last few still work.
+       * This used to overwrite the application's one token hash, which killed
+       * the link in their "Application received" email the moment the
+       * assessment went out.
+       */
+      // eslint-disable-next-line no-await-in-loop
+      const rawToken = await publicIntakeService.issueAccessToken(app);
       // eslint-disable-next-line no-await-in-loop
       await app.update({
-        accessTokenHash: hashToken(rawToken),
-        accessTokenExpiresAt: new Date(Date.now() + ACCESS_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000),
         assessmentInvitedAt: new Date(),
         assessmentInviteCount: (app.assessmentInviteCount || 0) + 1,
         status: ['pending', 'under_review', 'waitlisted'].includes(app.status) && !done ? 'assessment_sent' : app.status,

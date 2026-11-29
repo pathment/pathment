@@ -436,6 +436,9 @@ class AssessmentService {
     const raw = await groqService.generateText({
       feature: 'assessment',
       userId: graderId,
+      // Admin-scoped work: the route has already checked they may grade this
+      // intake, so the workspace key is theirs to use.
+      orgKey: true,
       temperature: 0.2,
       maxTokens: Math.min(2000, 160 * (blocks.length + 1) + 200),
       system: [

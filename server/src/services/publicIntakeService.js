@@ -11,6 +11,9 @@ const { uploadToCloudinary } = require('../utils/cloudinaryUpload');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ACCESS_TOKEN_TTL_DAYS = 60;
+// How many of an applicant's recent links keep working. Enough to cover the
+// apply email, the assessment email and a resend; not an unbounded keyring.
+const ACCESS_TOKENS_KEPT = 5;
 // A timed attempt's answers still land this long after the clock runs out (the
 // browser auto-submits at zero; this absorbs a slow network).
 const TIMED_GRACE_MS = 90 * 1000;
@@ -171,10 +174,6 @@ class PublicIntakeService {
       level = null;
     }
 
-    const rawToken = generateRandomToken();
-    const accessTokenHash = hashToken(rawToken);
-    const accessTokenExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
-
     const fields = {
       firstName: data.firstName || null,
       lastName: data.lastName || null,
@@ -188,8 +187,6 @@ class PublicIntakeService {
       programPreference: data.programPreference || cohort.program?.name || null,
       source: 'public_link',
       responses: data.responses && typeof data.responses === 'object' ? data.responses : {},
-      accessTokenHash,
-      accessTokenExpiresAt
     };
 
     let application = await models.Application.findOne({ where: { cohortId: cohort.id, email } });
@@ -204,6 +201,9 @@ class PublicIntakeService {
     } else {
       application = await models.Application.create({ cohortId: cohort.id, email, status: 'pending', ...fields });
     }
+    // Their link. Issued through the one helper, so a re-application keeps the
+    // link they were already sent working alongside this one.
+    const rawToken = await this.issueAccessToken(application);
 
     /*
      * Which paper they sit depends on their LEVEL, and on an intake that
@@ -258,11 +258,41 @@ class PublicIntakeService {
   }
 
   // ── Status / assessment (magic link) ──────────────────────────────────────────
+
+  /**
+   * Issue a private link for this application, WITHOUT killing the last few.
+   *
+   * Every send used to overwrite the single `access_token_hash`, so the link
+   * in the applicant's "Application received" email stopped working the moment
+   * the assessment email went out — and the resume path refused anyone already
+   * accepted, so there was no way back in. Only a hash is stored, so an older
+   * link cannot be re-sent: it has to stay valid. The recent ones do, capped,
+   * and each new link extends the one expiry they share.
+   */
+  async issueAccessToken(application) {
+    const rawToken = generateRandomToken();
+    const hash = hashToken(rawToken);
+    const kept = Array.isArray(application.accessTokenHashes) ? application.accessTokenHashes : [];
+    await application.update({
+      accessTokenHash: hash,
+      accessTokenHashes: [hash, ...kept.filter((h) => h && h !== hash)].slice(0, ACCESS_TOKENS_KEPT),
+      accessTokenExpiresAt: new Date(Date.now() + ACCESS_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000),
+    });
+    return rawToken;
+  }
+
   async _findByAccessToken(rawToken) {
     if (!rawToken) throw new ValidationError('Missing access token');
     const accessTokenHash = hashToken(rawToken);
     const application = await models.Application.findOne({
-      where: { accessTokenHash },
+      // Any of the recent links, not only the newest. `access_token_hash` is
+      // still read so a row that predates migration 165 keeps working.
+      where: {
+        [Op.or]: [
+          { accessTokenHash },
+          { accessTokenHashes: { [Op.contains]: [accessTokenHash] } },
+        ],
+      },
       include: [{ model: models.Cohort, as: 'cohort', include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }] }]
     });
     if (!application) throw new NotFoundError('This link is not valid');
@@ -814,6 +844,35 @@ class PublicIntakeService {
    * Privacy-safe: the response is identical whether or not an application exists,
    * and we only ever email the link to the address on file (no data leaked inline).
    */
+  /**
+   * "My link stopped working" — send a fresh one, knowing only the email.
+   *
+   * The slug version of this assumes the applicant knows which intake they
+   * applied to, which the person staring at "This link is not valid" does
+   * not. Same privacy shape: the answer never says whether an application
+   * exists, and the link only ever goes to the address on file.
+   */
+  async resendLinkByEmail(rawEmail) {
+    const email = String(rawEmail || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) throw new ValidationError('A valid email is required');
+    const generic = { ok: true, message: 'If an application exists for that email, we\'ve sent a link to continue.' };
+
+    const application = await models.Application.findOne({
+      where: { email, status: { [Op.ne]: 'removed' } },
+      include: [{ model: models.Cohort, as: 'cohort', include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }] }],
+      order: [['createdAt', 'DESC']],
+    });
+    if (!application?.cohort) return generic;
+
+    const rawToken = await this.issueAccessToken(application);
+    const requiresAssessment = Boolean(application.assignedAssessmentId && application.cohort.assessmentRequired);
+    await this._sendApplicationEmail(
+      email, application.cohort, this.buildStatusUrl(rawToken),
+      requiresAssessment, Boolean(application.assignedAssessmentId),
+    ).catch(() => {});
+    return generic;
+  }
+
   async resumeByEmail(slug, rawEmail) {
     const email = String(rawEmail || '').trim().toLowerCase();
     if (!EMAIL_RE.test(email)) throw new ValidationError('A valid email is required');
@@ -827,14 +886,16 @@ class PublicIntakeService {
     });
     if (!cohort) return generic;
 
+    /*
+     * An ACCEPTED applicant can still come back. They were refused here, which
+     * is how somebody whose link had been replaced ended up with no way into
+     * their own application at all: the page said the link was not valid and
+     * the only door back was shut. Removed is still removed.
+     */
     const application = await models.Application.findOne({ where: { cohortId: cohort.id, email } });
-    if (!application || ['accepted', 'rejected', 'removed'].includes(application.status)) return generic;
+    if (!application || ['removed'].includes(application.status)) return generic;
 
-    const rawToken = generateRandomToken();
-    await application.update({
-      accessTokenHash: hashToken(rawToken),
-      accessTokenExpiresAt: new Date(Date.now() + ACCESS_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000)
-    });
+    const rawToken = await this.issueAccessToken(application);
     const requiresAssessment = Boolean(application.assignedAssessmentId && cohort.assessmentRequired);
     await this._sendApplicationEmail(email, cohort, this.buildStatusUrl(rawToken), requiresAssessment, !!application.assignedAssessmentId).catch(() => {});
     return generic;

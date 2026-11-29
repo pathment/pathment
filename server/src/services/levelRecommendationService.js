@@ -388,6 +388,8 @@ class LevelRecommendationService {
     const raw = await groqService.generateText({
       feature: 'assessment',
       userId: actorId,
+      // Reviewing an intake is admin work, whoever holds the grant.
+      orgKey: true,
       temperature: 0.1,
       maxTokens: Math.min(2000, 220 * allCriteria.length + 300),
       system: [

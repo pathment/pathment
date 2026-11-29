@@ -31,6 +31,11 @@ const resume = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('Resume link sent', result));
 });
 
+const resendLink = catchAsync(async (req, res) => {
+  const result = await publicIntakeService.resendLinkByEmail(req.body?.email);
+  res.status(200).json(successResponse(result.message, result));
+});
+
 // ─── Status / assessment (magic link) ────────────────────────────────────────
 const getStatus = catchAsync(async (req, res) => {
   const status = await publicIntakeService.getApplicationStatus(req.params.token);
@@ -116,6 +121,7 @@ module.exports = {
   getCohort,
   apply,
   resume,
+  resendLink,
   getStatus,
   submitAssessment,
   startAssessment,

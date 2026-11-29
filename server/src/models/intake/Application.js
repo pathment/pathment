@@ -167,6 +167,20 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.DATE,
       field: 'access_token_expires_at'
     },
+    /*
+     * The recent links, newest first (migration 165).
+     *
+     * Only a hash is stored, so a link that has been replaced cannot be
+     * re-sent — it has to be remembered. Every send used to overwrite the one
+     * column, which killed the link in the applicant's previous email. Any
+     * hash in here opens the application, until the row's single expiry.
+     */
+    accessTokenHashes: {
+      type: DataTypes.JSONB,
+      allowNull: false,
+      defaultValue: [],
+      field: 'access_token_hashes'
+    },
     assessmentSubmittedAt: {
       type: DataTypes.DATE,
       field: 'assessment_submitted_at'

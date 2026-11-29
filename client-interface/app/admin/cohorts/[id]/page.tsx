@@ -1016,7 +1016,10 @@ function AssessmentSubmissionView({ assessment, submission, onChanged }: { asses
   const runAi = async () => {
     setAiBusy('grade');
     try { await applicationApi.aiGradeSubmission(submission.id); toast.success('AI scored — review the suggestions'); onChanged?.(); }
-    catch { toast.error('AI scoring failed — check Settings → AI Connections'); }
+    // Show what the server actually said. "Check Settings → AI Connections"
+    // told a program admin to fix it on a page that only takes a personal key,
+    // which was never what this run needed.
+    catch (e) { toast.error(extractApiErrorMessage(e, 'AI scoring failed')); }
     finally { setAiBusy(null); }
   };
   const applyAi = async () => {

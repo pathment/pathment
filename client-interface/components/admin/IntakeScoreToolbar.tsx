@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { Download, Upload, Sparkles, Loader2, X, AlertTriangle, Check, Send, MailCheck, Layers, Users2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { applicationApi } from '@/lib/services/intake-api';
 import { AssignToClansDrawer } from '@/components/admin/AssignToClansDrawer';
 import { AiScoringPreflight } from '@/components/admin/AiScoringPreflight';
@@ -90,6 +91,7 @@ export function IntakeScoreToolbar({
     if (!selectedIds.length) return;
     const CHUNK = 5;
     let done = 0, graded = 0, skipped = 0, scored = 0, levelled = 0;
+    let firstError = '';
     setAiProgress({ done: 0, total: selectedIds.length });
     try {
       for (let i = 0; i < selectedIds.length; i += CHUNK) {
@@ -101,15 +103,25 @@ export function IntakeScoreToolbar({
             if (r.applied) scored++;
             if (r.levelChecked) levelled++;
           }
-        } catch { skipped += batch.length; }
+        } catch (e) {
+          // Keep WHY. Reporting every failure as "skipped (no submission)" is
+          // how a missing AI key read as "these applicants had nothing to
+          // score", which sent people looking in the wrong place entirely.
+          skipped += batch.length;
+          if (!firstError) firstError = extractApiErrorMessage(e, '');
+        }
         done += batch.length;
         setAiProgress({ done, total: selectedIds.length });
       }
-      const bits = [`${graded} reviewed`];
-      if (scored) bits.push(`${scored} scored`);
-      if (levelled) bits.push(`${levelled} level-checked`);
-      if (skipped) bits.push(`${skipped} skipped (no submission)`);
-      toast.success(bits.join(' · '));
+      if (!graded && firstError) {
+        toast.error(firstError);
+      } else {
+        const bits = [`${graded} reviewed`];
+        if (scored) bits.push(`${scored} scored`);
+        if (levelled) bits.push(`${levelled} level-checked`);
+        if (skipped) bits.push(firstError ? `${skipped} failed: ${firstError}` : `${skipped} skipped (no submission)`);
+        toast.success(bits.join(' · '));
+      }
       onDone();
     } finally {
       setAiProgress(null);

@@ -216,7 +216,21 @@ class AIConnectionService {
    * `feature` wins, then org routing, then any connected org key, then null
    * (the caller falls back to env). `userId` enables the personal path.
    */
-  async resolveActiveConfig(feature = null, userId = null) {
+  /**
+   * The key this run should use.
+   *
+   * `orgKey` means "this is work an admin is authorised to run" — intake
+   * scoring, level review, certificates — and the caller has already been
+   * permission-checked at the route. Without it, a mentor must bring their
+   * own key.
+   *
+   * The distinction is the WORK, not the job title. It used to be the title:
+   * anybody whose role was `mentor` and whose capabilities lacked `admin` was
+   * refused the workspace key outright, which is every holder of
+   * `program_admin` — people the product calls admins, who were then told to
+   * fix it on a page that only takes a personal key.
+   */
+  async resolveActiveConfig(feature = null, userId = null, { orgKey = false } = {}) {
     // Check if caller is non-admin mentor
     let isMentorCaller = false;
     if (userId) {
@@ -244,9 +258,11 @@ class AIConnectionService {
       }
     }
 
-    // Strict BYOK rule: mentors MUST have their own personal AI key configured.
-    // If a mentor has no personal key, do NOT fall back to admin/org keys!
-    if (isMentorCaller) {
+    // Strict BYOK rule: mentors MUST have their own personal AI key configured
+    // for their OWN features. If a mentor has no personal key, do NOT fall back
+    // to the workspace key — unless this is admin-scoped work they were
+    // authorised to run, which is what the workspace key is for.
+    if (isMentorCaller && !orgKey) {
       return null;
     }
 
