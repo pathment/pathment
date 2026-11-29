@@ -17,6 +17,7 @@ import { RoundOverview } from '@/components/admin/rounds/RoundOverview';
 import { RoundCandidates } from '@/components/admin/rounds/RoundCandidates';
 import { RoundLevelWork } from '@/components/admin/rounds/RoundLevelWork';
 import { RoundSettings } from '@/components/admin/rounds/RoundSettings';
+import { RoundTeam } from '@/components/admin/rounds/RoundTeam';
 
 /**
  * A selection round that is a clan.
@@ -38,7 +39,7 @@ const TABS = [
   { key: 'selection', label: 'Selection', icon: ListOrdered },
 ];
 
-type ManagePanel = 'root' | 'work' | 'settings';
+type ManagePanel = 'root' | 'work' | 'settings' | 'team';
 
 export default function RoundDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -108,7 +109,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
         <Drawer
           open
           onClose={() => setManage(null)}
-          title={manage === 'work' ? 'Work by level' : manage === 'settings' ? 'Settings' : 'Manage round'}
+          title={manage === 'work' ? 'Work by level' : manage === 'settings' ? 'Settings' : manage === 'team' ? 'Mentors' : 'Manage round'}
           subtitle={round.name}
           width={manage === 'root' ? 'md' : 'lg'}
         >
@@ -120,6 +121,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
 
           {manage === 'work' && <RoundLevelWork data={data} onChange={reload} canAssign={canAssign} />}
           {manage === 'settings' && <RoundSettings data={data} onChange={reload} canManage={canManage} />}
+          {manage === 'team' && <RoundTeam data={data} onChange={reload} canManage={canManage} />}
 
           {manage === 'root' && (
             <div className="space-y-6">
@@ -148,6 +150,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
                 <div className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border">
                   {([
                     ['work', Waypoints, 'Work by level', 'What each level does, handed out the moment somebody joins'],
+                    ['team', UsersRound, 'Mentors', 'Who reviews what candidates hand in, and answers their requests'],
                     ['settings', Settings2, 'Settings', 'Places, what work is worth, the intake and where people are placed'],
                   ] as const).map(([key, Icon, text, hint]) => (
                     <button key={key} onClick={() => setManage(key)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted">

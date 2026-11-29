@@ -261,6 +261,8 @@ export interface RoadmapStepOption {
   difficulty?: Difficulty | null;
   taskOrder?: number;
   estimatedHours?: number | null;
+  /** Days to do it, counted from the day it reaches that candidate. */
+  dueOffsetDays?: number | null;
   /** False for a quiz or interview step: it is assigned through its own kit. */
   assignable: boolean;
 }

@@ -161,154 +161,18 @@ function RoundCard({ round }: { round: RoundSummary }) {
   );
 }
 
-function CreatePoolDrawer({ onClose }: { onClose: () => void }) {
-  const router = useRouter();
-  const [form, setForm] = useState({
-    programId: '', name: '', description: '', selectionQuota: '', capacity: '',
-    opensAt: '', closesAt: '', qualificationDueAt: '',
-  });
-  const [saving, setSaving] = useState(false);
-  // Only the programme list is needed here.
-  const { data: options } = useApiQuery({
-    queryKey: ['pools', 'options', 'none'],
-    queryFn: () => poolApi.options(),
-  });
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  const submit = async () => {
-    if (!form.programId || !form.name.trim() || !form.selectionQuota) {
-      toast.error('Choose a programme, give the pool a name, and say how many to select');
-      return;
-    }
-    setSaving(true);
-    try {
-      const pool = await poolApi.create({
-        programId: form.programId,
-        name: form.name.trim(),
-        description: form.description.trim() || null,
-        selectionQuota: Number(form.selectionQuota),
-        capacity: form.capacity ? Number(form.capacity) : null,
-        opensAt: fromLocalInput(form.opensAt),
-        closesAt: fromLocalInput(form.closesAt),
-        qualificationDueAt: fromLocalInput(form.qualificationDueAt),
-      });
-      toast.success('Pool created. Set up its scoring and work next');
-      router.push(workspacePath(`/admin/pools/${pool.id}?tab=settings`));
-    } catch (e) {
-      toast.error(extractApiErrorMessage(e, 'Could not create the pool'));
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Drawer
-      open
-      onClose={onClose}
-      title="New selection pool"
-      subtitle="Candidates qualify here before anyone is placed in a clan."
-      footer={(dismiss) => (
-        <div className="flex justify-end gap-2">
-          <button onClick={dismiss} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 rounded-lg">Cancel</button>
-          <button onClick={submit} disabled={saving} className={primaryBtn}>
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Create pool
-          </button>
-        </div>
-      )}
-    >
-      <div className="space-y-4">
-        <div>
-          <label className={label}>Programme <span className="text-red-500">*</span></label>
-          <select value={form.programId} onChange={set('programId')} className={field}>
-            <option value="">Choose a programme…</option>
-            {(options?.programs || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <p className="mt-1 text-xs text-slate-400">Selected candidates are placed in this programme&apos;s clans, and pool permissions are checked against it. Applicants can come from any cohort.</p>
-        </div>
-        <div>
-          <label className={label}>Name <span className="text-red-500">*</span></label>
-          <input value={form.name} onChange={set('name')} placeholder="e.g. Spring 2027 selection" className={field} />
-        </div>
-        <div>
-          <label className={label}>Description</label>
-          <textarea value={form.description} onChange={set('description')} rows={2} className={field} />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={label}>Select how many <span className="text-red-500">*</span></label>
-            <input type="number" min={1} value={form.selectionQuota} onChange={set('selectionQuota')} placeholder="e.g. 50" className={field} />
-          </div>
-          <div>
-            <label className={label}>Pool capacity</label>
-            <input type="number" min={1} value={form.capacity} onChange={set('capacity')} placeholder="No limit" className={field} />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={label}>Opens</label>
-            <input type="datetime-local" value={form.opensAt} onChange={set('opensAt')} className={field} />
-          </div>
-          <div>
-            <label className={label}>Closes</label>
-            <input type="datetime-local" value={form.closesAt} onChange={set('closesAt')} className={field} />
-          </div>
-        </div>
-        <div>
-          <label className={label}>Qualification deadline</label>
-          <input type="datetime-local" value={form.qualificationDueAt} onChange={set('qualificationDueAt')} className={field} />
-          <p className="mt-1 text-xs text-slate-400">The default due date for the pool&apos;s work.</p>
-        </div>
-      </div>
-    </Drawer>
-  );
-}
-
-function PoolCard({ pool }: { pool: Pool }) {
-  const meta = POOL_STATUS[pool.status];
-  const selected = pool.selectedCount ?? 0;
-  const href = `/admin/pools/${pool.id}`;
-  const dates = formatDateRange(pool.opensAt, pool.closesAt);
-  return (
-    <EntityCard
-      href={href}
-      status={meta}
-      icon={<ClanAvatar name={pool.name} src={pool.avatarUrl} size="md" />}
-      title={pool.name}
-      description={pool.description || pool.program?.name}
-      tags={pool.description && pool.program?.name ? [pool.program.name] : []}
-      stats={[
-        { label: 'Candidates', value: pool.capacity ? `${pool.memberCount ?? 0} / ${pool.capacity}` : pool.memberCount ?? 0 },
-        { label: 'To select', value: pool.selectionQuota },
-        { label: 'Selected', value: selected, tone: selected ? 'good' : 'default' },
-        { label: 'Deadline', value: pool.qualificationDueAt ? fmtDate(pool.qualificationDueAt) : 'Not set' },
-      ]}
-      footer={dates || 'No dates set'}
-      actions={<Link href={workspacePath(`${href}?tab=settings`)} className={entityCardSecondaryBtn}><Settings2 className="h-4 w-4" /> Settings</Link>}
-    />
-  );
-}
-
-const FILTERS: [string, string][] = [['', 'All live'], ...Object.entries(POOL_STATUS).map(([k, v]) => [k, v.label] as [string, string]), ['archived', 'Archived']];
-
 export default function PoolsPage() {
   const { can } = usePermissions();
-  /** 'round' is the current shape; 'pool' is the older one, kept until the live pools move. */
-  const [creating, setCreating] = useState<null | 'round' | 'pool'>(null);
-  const [status, setStatus] = useState('');
-  const { data: pools, loading, error } = useApiQuery({
-    queryKey: ['pools', 'list', status],
-    queryFn: () => poolApi.list(status ? { status } : undefined),
-    errorMessage: 'Could not load pools',
-  });
-  const { data: rounds, loading: roundsLoading } = useApiQuery({
+  const [creating, setCreating] = useState(false);
+  const { data: rounds, loading: roundsLoading, error } = useApiQuery({
     queryKey: qk.round.list(),
     queryFn: () => roundApi.list(),
     errorMessage: 'Could not load the selection rounds',
   });
   // A pool's statuses are not a round's, so filtering by one hides the other
   // rather than pretending a round has a stage it does not have.
-  const shownRounds = status ? [] : (rounds || []);
-  const nothing = !(pools || []).length && !shownRounds.length;
+  const shownRounds = rounds || [];
+  const nothing = !shownRounds.length;
 
   return (
     <div className="space-y-6">
@@ -320,54 +184,31 @@ export default function PoolsPage() {
           </p>
         </div>
         {can('pool.manage') && (
-          <div className="flex shrink-0 items-center gap-2">
-            <button onClick={() => setCreating('pool')} className={secondaryBtn}>
-              New pool
-            </button>
-            <button onClick={() => setCreating('round')} className={primaryBtn}>
-              <Plus className="w-4 h-4" /> New round
-            </button>
-          </div>
+          <button onClick={() => setCreating(true)} className={`${primaryBtn} shrink-0`}>
+            <Plus className="w-4 h-4" /> New round
+          </button>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter pools by status">
-        {FILTERS.map(([key, text]) => (
-          <button
-            key={key || 'all'}
-            aria-pressed={status === key}
-            onClick={() => setStatus(key)}
-            className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${status === key ? 'bg-brand-600 text-white' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
-
-      {(loading || roundsLoading) && <Spinner />}
+      {roundsLoading && <Spinner />}
       {error && <ErrorNote>{error}</ErrorNote>}
-      {!loading && !roundsLoading && !error && nothing && (
+      {!roundsLoading && !error && nothing && (
         <div className={panel}>
           <EmptyState
             icon={UsersRound}
-            title={status ? 'Nothing with this status' : 'No selection rounds yet'}
-            text={status
-              ? 'Choose another filter to see the rest.'
-              : 'A round is a trial clan: candidates do its work and are reviewed in it, and nobody joins the programme until they are selected.'}
-            action={!status && can('pool.manage') && (
-              <button onClick={() => setCreating('round')} className={primaryBtn}><Plus className="w-4 h-4" /> New round</button>
+            title="No selection rounds yet"
+            text="A round is a trial clan: candidates do its work and are reviewed in it, and nobody joins the programme until they are selected."
+            action={can('pool.manage') && (
+              <button onClick={() => setCreating(true)} className={primaryBtn}><Plus className="w-4 h-4" /> New round</button>
             )}
           />
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {shownRounds.map((round) => <RoundCard key={round.id} round={round} />)}
-        {/* Live pools first, closed ones last. */}
-        {[...(pools || [])].sort(byLifecycle((p) => p.status)).map((pool) => <PoolCard key={pool.id} pool={pool} />)}
       </div>
 
-      {creating === 'pool' && <CreatePoolDrawer onClose={() => setCreating(null)} />}
-      {creating === 'round' && <CreateRoundDrawer onClose={() => setCreating(null)} />}
+      {creating && <CreateRoundDrawer onClose={() => setCreating(false)} />}
     </div>
   );
 }

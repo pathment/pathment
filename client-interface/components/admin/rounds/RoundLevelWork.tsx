@@ -9,6 +9,10 @@ import { roundApi, type RoundDetail } from '@/lib/services/round-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { DIFFICULTY_POINTS_FALLBACK, EmptyState, Spinner, field, label as labelCls, primaryBtn, pts } from '@/components/admin/pools/poolUi';
 
+// What a step with no duration of its own gets at assign time
+// (linearRoadmapService). Shown so the screen never implies "no deadline".
+const DEFAULT_DAYS = 7;
+
 /**
  * What each level is set to do.
  *
@@ -61,6 +65,17 @@ export function RoundLevelWork({ data, onChange, canAssign }: {
     return { steps: roadmap.steps.length, points: total };
   };
 
+  /*
+   * How long each step gives somebody, counted from the day it reaches THEM.
+   * Worth showing: the question people ask of a deadline here is "does a late
+   * arrival get the same window as an early one", and the answer is yes —
+   * but nothing on this screen said so in days.
+   */
+  const stepsOf = (roadmapId: string) => (roadmaps.find((r) => r.id === roadmapId)?.steps || []);
+  const daysFor = (step: { dueOffsetDays?: number | null }) => (
+    Number.isFinite(Number(step.dueOffsetDays)) && step.dueOffsetDays != null ? Number(step.dueOffsetDays) : DEFAULT_DAYS
+  );
+
   const dirty = useMemo(() => {
     const before = Object.fromEntries(round.levelRules.map((r) => [r.level, r.roadmapId]));
     const keys = new Set([...Object.keys(before), ...Object.keys(chosen)]);
@@ -104,7 +119,9 @@ export function RoundLevelWork({ data, onChange, canAssign }: {
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
         <span>
           Somebody who joins at a level is given that level&apos;s work, and nothing else, from the moment they
-          join — each step keeps its own &ldquo;due N days after it is handed out&rdquo;.
+          join. The days below are counted from the day the work reaches <em>them</em>, so somebody who arrives on
+          the last day gets the same window as somebody who arrived first. Change a step&apos;s days in the roadmap
+          itself.
           A level left on <span className="font-medium">No work</span> gives its candidates nothing, and tells them nothing.
         </span>
       </p>
@@ -133,6 +150,19 @@ export function RoundLevelWork({ data, onChange, canAssign }: {
                   ? <>{worth.steps} step{worth.steps === 1 ? '' : 's'}, worth {pts(worth.points)} in total.</>
                   : 'Nobody at this level is given anything, and nothing is sent to them.'}
               </p>
+              {roadmapId && stepsOf(roadmapId).length > 0 && (
+                <ul className="mt-2 space-y-1 rounded-lg bg-muted/50 px-3 py-2">
+                  {stepsOf(roadmapId).map((step) => (
+                    <li key={step.id} className="flex items-baseline justify-between gap-3 text-xs">
+                      <span className="min-w-0 flex-1 truncate text-slate-600">{step.title}</span>
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {daysFor(step)} day{daysFor(step) === 1 ? '' : 's'}
+                        {step.dueOffsetDays == null && <span className="text-slate-400"> (default)</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           );
         })}

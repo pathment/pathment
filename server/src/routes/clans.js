@@ -269,6 +269,10 @@ router.post('/:id/selection/members/:userId/work', authenticate, onRound(PERMISS
 router.delete('/:id/selection/work/:taskId', authenticate, onRound(PERMISSIONS.POOL_ASSIGN), poolClan.takeWorkBack);
 router.get('/:id/selection/extensions', authenticate, readRound, poolClan.openExtensions);
 router.post('/:id/selection/extensions/:submissionId', authenticate, onRound(PERMISSIONS.POOL_REVIEW), poolClan.answerExtension);
+// Everybody at once. Moving twenty deadlines one candidate at a time is the
+// reason this exists.
+router.post('/:id/selection/extend-all', authenticate, onRound(PERMISSIONS.POOL_REVIEW), poolClan.extendEveryone);
+router.get('/:id/selection/mentors', authenticate, readRound, poolClan.mentors);
 
 router.get('/:id/selection/scores', authenticate, readRound, poolClan.scores);
 router.get('/:id/selection/shortlists', authenticate, readRound, poolClan.listShortlists);

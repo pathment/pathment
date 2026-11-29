@@ -80,6 +80,10 @@ class PoolClanSelectionService {
         cohort: intake ? { id: intake.id, name: intake.name, levels: intake.levels || [] } : null,
         settings: poolClanService.selectionSettings(clan),
         levelRules: poolClanService.levelRules(clan),
+        // Who reviews here. On the round's own screen because "a round has no
+        // mentors" is what it looked like when the only way to see them was
+        // to leave for the clan screens.
+        mentors: await poolClanService.mentors(clan.id),
       },
       ...(await this.roster(clan.id)),
       // Requests for more time that nobody has answered. On the round's first

@@ -187,6 +187,18 @@ candidate earned for a project could not be read off the project. Older pools ke
   failure marks only that person `failed`. Retrying never duplicates enrollments or memberships.
 - Reminders stop at send time when work is handed in, the candidate exits or is decided, or the
   pool closes. Invitation reminders reissue the link (only its hash is stored).
+- **One shape of round.** A `CandidatePool` can no longer be created: the Selection pools screen
+  makes rounds only, making an intake offers it a round, and `/admin/pools/<id>` redirects to the
+  round a migrated pool became. The old admin screens are deleted. What remains of the pool code
+  serves the round (`poolService`, `poolCandidateService`, `poolPlacementService`, `poolWorkEvents`,
+  `poolAutomationService`) or is dead weight waiting on its own change.
+- A round has **mentors** on its own screen (Manage round → Mentors), which are the clan's mentor
+  roster read and written through the ordinary clan endpoints — one roster, not two.
+- **Deadlines are per person**: each step carries "due N days after it is handed out", counted from
+  the moment that candidate joined, so a late arrival gets the same window as an early one. Work by
+  level shows those days per step. `extendEveryone` adds the same number of days to every open
+  deadline in the round (or one level's), leaving finished work alone, so "everybody gets another
+  week" is one action rather than a trip through the roster.
 - **Only an accepted applicant is auto-added from an intake**, in either shape of round. A settled
   level is not permission to join; it only chooses the work. See
   [intake-and-assessments.md](intake-and-assessments.md) for the three gated entry points and what

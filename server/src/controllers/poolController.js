@@ -69,7 +69,7 @@ exports.options = catchAsync(async (req, res) => {
       include: [{
         model: models.RoadmapTask,
         as: 'steps',
-        attributes: ['id', 'title', 'type', 'difficulty', 'taskOrder', 'estimatedHours'],
+        attributes: ['id', 'title', 'type', 'difficulty', 'taskOrder', 'estimatedHours', 'dueOffsetDays'],
         required: false,
       }],
       order: [['name', 'ASC'], [{ model: models.RoadmapTask, as: 'steps' }, 'taskOrder', 'ASC']],
@@ -85,6 +85,9 @@ exports.options = catchAsync(async (req, res) => {
       difficulty: t.difficulty,
       taskOrder: t.taskOrder,
       estimatedHours: t.estimatedHours,
+      // How long somebody gets for it, counted from the day it reaches them.
+      // Null means the assign-time default, which is what the screens say.
+      dueOffsetDays: t.dueOffsetDays ?? null,
       // A quiz or interview step is assigned through its own kit, not as a
       // task, so it is shown and explained rather than silently dropped.
       assignable: assignable.includes(t.type),

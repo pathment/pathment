@@ -25,7 +25,7 @@
  * round needs, because candidates arrive one at a time.
  */
 const { Op } = require('sequelize');
-const { models } = require('../db');
+const { models, sequelize } = require('../db');
 const { NotFoundError, ValidationError } = require('../utils/errors/errorTypes');
 const { isPoolClan } = require('../config/clanKinds');
 const { createAuditLog } = require('../utils/auditContext');
@@ -34,6 +34,10 @@ const logger = require('../utils/logger');
 
 const OPEN_OR_DONE = ['assigned', 'not_started', 'in_progress', 'revision_needed', 'submitted', 'completed'];
 const MAX_WORK_POINTS = 1000;
+const MENTOR_CLAN_ROLES = ['lead_mentor', 'co_mentor', 'core_team'];
+// A sane ceiling on a single bulk extension: a typo of 3000 should not push
+// every deadline in a round eight years out.
+const MAX_EXTENSION_DAYS = 180;
 // What a round proposes when nobody has said otherwise: one place, no
 // waitlist. A quota is always a number, so a shortlist can always be drawn.
 const SELECTION_DEFAULTS = Object.freeze({ quota: 1, waitlistSize: 0, qualificationDueAt: null });
@@ -602,6 +606,103 @@ class PoolClanService {
     return require('./submissionService').handleExtensionRequest(
       submissionId, actor?.id || clan.leadMentorId || clan.createdBy, Boolean(approved), newDueDate,
     );
+  }
+
+  /**
+   * Who reviews this round.
+   *
+   * The round IS a clan, so this is the clan's mentor roster — read here so
+   * the round's own screen can show and manage it, rather than sending an
+   * admin somewhere else to find out whether their round has anybody on it.
+   */
+  async mentors(clanId) {
+    const clan = await models.Clan.findByPk(clanId, { attributes: ['id', 'kind'] });
+    if (!clan) throw new NotFoundError('Clan not found');
+    if (!isPoolClan(clan)) throw new ValidationError('That clan is not a selection round');
+
+    const rows = await models.ClanMembership.findAll({
+      where: { clanId, role: { [Op.in]: MENTOR_CLAN_ROLES }, status: { [Op.in]: ['active', 'paused'] } },
+      include: [{
+        model: models.User, as: 'user',
+        attributes: ['id', 'firstName', 'lastName', 'email', 'profilePictureUrl'],
+        required: true,
+      }],
+      order: [['joinedAt', 'ASC']],
+    });
+    return rows.map((m) => ({
+      id: m.user.id,
+      name: `${m.user.firstName || ''} ${m.user.lastName || ''}`.trim() || m.user.email,
+      email: m.user.email,
+      avatarUrl: m.user.profilePictureUrl || null,
+      role: m.role,
+      status: m.status,
+    }));
+  }
+
+  /**
+   * Give the whole round more time, in one go.
+   *
+   * Each candidate's deadline is their own — work is due N days after THEY
+   * joined — which is the fair shape but makes "everybody gets another week"
+   * a trip through every candidate in the round. This moves each open
+   * deadline by the same number of days, so the relative windows people were
+   * given are preserved rather than flattened onto one shared date.
+   *
+   * Only unfinished work moves. A deadline on something already handed in and
+   * approved is history, and rewriting history is how a round stops being a
+   * record of what happened.
+   */
+  async extendEveryone(clanId, { days, level = null } = {}, actor = null) {
+    const clan = await models.Clan.findByPk(clanId);
+    if (!clan) throw new NotFoundError('Clan not found');
+    if (!isPoolClan(clan)) throw new ValidationError('That clan is not a selection round');
+
+    const n = Number(days);
+    if (!Number.isInteger(n) || n < 1 || n > MAX_EXTENSION_DAYS) {
+      throw new ValidationError(`Give a number of days between 1 and ${MAX_EXTENSION_DAYS}`);
+    }
+
+    // Whose work moves. A level narrows it to the people at that level, which
+    // is what you want when one level's work went out late.
+    let menteeIds = null;
+    if (level) {
+      const members = await models.PoolMember.findAll({
+        where: { clanId, level }, attributes: ['userId'], raw: true,
+      });
+      menteeIds = members.map((m) => m.userId).filter(Boolean);
+      if (!menteeIds.length) return { moved: 0, days: n, level };
+    }
+
+    /*
+     * One UPDATE that adds the interval to each row's own date, rather than
+     * loading rows and saving them back. Each candidate keeps the window they
+     * were given — and a row loaded without `organizationId` and saved reads
+     * as a change of workspace ownership to the scoping hook, which is a trap
+     * this avoids entirely. `n` is an integer already checked to be 1..180,
+     * so the literal carries no caller text.
+     */
+    const [moved] = await models.AssignedTask.scope('withPoolWork').update(
+      { dueDate: sequelize.literal(`due_date + (INTERVAL '1 day' * ${n})`) },
+      {
+        where: {
+          clanId,
+          status: { [Op.notIn]: ['cancelled', 'completed'] },
+          dueDate: { [Op.ne]: null },
+          ...(menteeIds ? { menteeId: { [Op.in]: menteeIds } } : {}),
+        },
+      },
+    );
+    if (!moved) return { moved: 0, days: n, level };
+
+    await createAuditLog({
+      userId: actor?.id || null,
+      action: 'POOL_ROUND_DEADLINES_EXTENDED',
+      entityType: 'Clan',
+      entityId: clanId,
+      newValues: { days: n, level: level || null, moved },
+    }).catch(() => {});
+
+    return { moved, days: n, level };
   }
 
   /** Every request for more time in this round that nobody has answered. */

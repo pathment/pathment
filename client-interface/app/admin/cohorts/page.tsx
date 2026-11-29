@@ -9,7 +9,7 @@ import { SelectMenu } from '@/components/shared/SelectMenu';
 import { useCohorts, type Cohort, type CohortStatus } from '@/lib/hooks/admin';
 import { cohortApi } from '@/lib/services/intake-api';
 import { programsApi } from '@/lib/services/program-api';
-import { poolApi, type Pool } from '@/lib/services/pool-api';
+import { roundApi } from '@/lib/services/round-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { shareableUrl } from '@/lib/services/workspace-scope';
 import { lifecycleRank } from '@/lib/utils/lifecycleOrder';
@@ -22,27 +22,34 @@ const STATUS_META: Record<CohortStatus, { label: string; cls: string }> = {
   completed: { label: 'Completed', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
 };
 
-const NEW_POOL = '__new__';
-const NO_POOL = '';
+const NEW_ROUND = '__new__';
+const NO_ROUND = '';
 
 function CreateCohortDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [programs, setPrograms] = useState<{ id: string; name: string }[]>([]);
   const [form, setForm] = useState({ programId: '', name: '', status: 'planning' });
   const [saving, setSaving] = useState(false);
-  // Where applicants go: straight into a selection pool unless the admin says not to.
-  const [pools, setPools] = useState<Pool[]>([]);
-  const [poolChoice, setPoolChoice] = useState<string | null>(null);
+  /*
+   * Where accepted applicants go: a selection round.
+   *
+   * This used to create a `CandidatePool` — the older shape — which is how
+   * an intake made here came with a round that had no mentors, no requests
+   * for more time and one fixed deadline for everybody. A round is a clan,
+   * and it is the only shape now.
+   */
+  const [rounds, setRounds] = useState<{ id: string; name: string }[]>([]);
+  const [roundChoice, setRoundChoice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!form.programId) { setPools([]); return; }
+    if (!form.programId) { setRounds([]); return; }
     let alive = true;
-    poolApi.list({ programId: form.programId })
-      .then((list) => { if (alive) setPools(list.filter((p) => p.status !== 'closed' && !p.archivedAt)); })
-      .catch(() => { if (alive) setPools([]); });
+    roundApi.list({ programId: form.programId })
+      .then((list) => { if (alive) setRounds(list.map((r) => ({ id: r.id, name: r.name }))); })
+      .catch(() => { if (alive) setRounds([]); });
     return () => { alive = false; };
   }, [form.programId]);
-  // Default: the programme's one live pool, else a new pool for this intake.
-  const poolTarget = poolChoice ?? (pools.length === 1 ? pools[0].id : NEW_POOL);
+  // Default: the programme's one round, else a new one for this intake.
+  const roundTarget = roundChoice ?? (rounds.length === 1 ? rounds[0].id : NEW_ROUND);
 
   useEffect(() => {
     programsApi.getAll()
@@ -65,27 +72,22 @@ function CreateCohortDrawer({ onClose, onCreated }: { onClose: () => void; onCre
         status: form.status,
       });
       const cohortId = (res as { data?: { cohort?: { id?: string } } } | undefined)?.data?.cohort?.id;
-      let poolNote = '';
-      if (cohortId && poolTarget !== NO_POOL) {
+      let roundNote = '';
+      if (cohortId && roundTarget !== NO_ROUND) {
         try {
-          if (poolTarget === NEW_POOL) {
-            await poolApi.create({
-              programId: form.programId, name: `${form.name.trim()} selection`, cohortId, selectionQuota: 25,
-              settings: { autoAddFromCohortIds: [cohortId], autoSelectAtProgress: 80 },
-            });
-            poolNote = ' with its own selection pool';
+          if (roundTarget === NEW_ROUND) {
+            await roundApi.create({ programId: form.programId, name: `${form.name.trim()} selection`, cohortId });
+            roundNote = ' with its own selection round';
           } else {
-            const pool = pools.find((p) => p.id === poolTarget);
-            await poolApi.update(poolTarget, {
-              settings: { autoAddFromCohortIds: [...(pool?.settings?.autoAddFromCohortIds || []), cohortId] },
-            });
-            poolNote = ` — applicants go to ${pool?.name || 'the selection pool'}`;
+            await roundApi.attachIntake(roundTarget, cohortId);
+            const round = rounds.find((r) => r.id === roundTarget);
+            roundNote = ` — accepted applicants go to ${round?.name || 'the selection round'}`;
           }
         } catch (err) {
-          toast.error(extractApiErrorMessage(err, 'Cohort created, but it could not be linked to a selection pool'));
+          toast.error(extractApiErrorMessage(err, 'Cohort created, but it could not be linked to a selection round'));
         }
       }
-      toast.success(`Cohort created${poolNote}`);
+      toast.success(`Cohort created${roundNote}`);
       onCreated();
       onClose();
     } catch (err) {
@@ -139,15 +141,15 @@ function CreateCohortDrawer({ onClose, onCreated }: { onClose: () => void; onCre
         </div>
         {form.programId && (
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Add applicants automatically to</label>
-            <select value={poolTarget} onChange={(e) => setPoolChoice(e.target.value)} className={field}>
-              <option value={NEW_POOL}>A new selection pool for this intake</option>
-              {pools.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              <option value={NO_POOL}>Don&apos;t add them — I&apos;ll pick applicants myself</option>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Accepted applicants go to</label>
+            <select value={roundTarget} onChange={(e) => setRoundChoice(e.target.value)} className={field}>
+              <option value={NEW_ROUND}>A new selection round for this intake</option>
+              {rounds.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              <option value={NO_ROUND}>Nowhere — I&apos;ll decide later</option>
             </select>
             <p className="text-xs text-slate-400 mt-1">
-              Everyone who applies joins the pool and gets their level&apos;s Edorax guided labs.
-              {poolTarget === NEW_POOL && ' The new pool selects candidates at 80% progress — change it in the pool’s settings.'}
+              An applicant joins the round once you ACCEPT them, at the level that was confirmed for them, and is
+              given that level&apos;s work. Set the work per level on the round itself.
             </p>
           </div>
         )}

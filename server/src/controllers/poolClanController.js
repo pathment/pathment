@@ -103,6 +103,20 @@ exports.answerExtension = catchAsync(async (req, res) => {
   ok(res, req.body.approved ? 'More time granted' : 'Request declined', {});
 });
 
+exports.extendEveryone = catchAsync(async (req, res) => {
+  const out = await poolClanService.extendEveryone(req.params.id, {
+    days: req.body.days,
+    level: req.body.level || null,
+  }, req.user);
+  ok(res, out.moved
+    ? `${out.moved} deadline${out.moved === 1 ? '' : 's'} moved by ${out.days} day${out.days === 1 ? '' : 's'}`
+    : 'Nothing to move — no open work with a deadline', out);
+});
+
+exports.mentors = catchAsync(async (req, res) => {
+  ok(res, 'The round\'s mentors', { mentors: await poolClanService.mentors(req.params.id) });
+});
+
 // ─── Scores, shortlist, decisions ─────────────────────────────────────────────
 
 exports.scores = catchAsync(async (req, res) => {

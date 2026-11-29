@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { CheckCircle2, ExternalLink, Loader2, Search, TriangleAlert, UsersRound } from 'lucide-react';
 import { Person } from '@/components/shared/Person';
+import { ExtendEveryone } from '@/components/admin/rounds/ExtendEveryone';
 import { workspacePath } from '@/lib/services/workspace-scope';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { roundApi, type RoundCandidate, type RoundDetail } from '@/lib/services/round-api';
@@ -114,9 +115,18 @@ export function RoundCandidates({ data, onChange, canAssign, canReview }: {
           ? `${withoutWork} of them have been given nothing — the reason is on their row.`
           : 'Everyone in the running. Open one to give them work, take a piece back, or answer a request for more time.'}
         actions={(
-          <Link href={workspacePath(`/admin/clans?clan=${round.id}`)} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800">
-            Open the clan <ExternalLink className="h-3.5 w-3.5" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {canAssign && (
+              <ExtendEveryone
+                roundId={round.id}
+                levels={(round.cohort?.levels || []).filter((l) => data.levels.includes(l.key))}
+                onDone={onChange}
+              />
+            )}
+            <Link href={workspacePath(`/admin/clans?clan=${round.id}`)} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800">
+              Open the clan <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          </div>
         )}
       />
 

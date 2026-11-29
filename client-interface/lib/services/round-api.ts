@@ -75,6 +75,15 @@ export interface RoundCandidate {
   noWorkReason: NoWorkReason;
 }
 
+export interface RoundMentor {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  role: 'lead_mentor' | 'co_mentor' | 'core_team';
+  status: string;
+}
+
 export interface RoundDetail {
   round: {
     id: string;
@@ -87,6 +96,8 @@ export interface RoundDetail {
     cohort: { id: string; name: string; levels: { key: string; label: string }[] } | null;
     settings: RoundSettings;
     levelRules: LevelRule[];
+    /** Who reviews this round. The round IS a clan, so these are its mentors. */
+    mentors: RoundMentor[];
   };
   candidates: RoundCandidate[];
   /** The levels this round aims work at. */
@@ -191,6 +202,15 @@ export const roundApi = {
     apiClient.post(`${at(id)}/extensions/${submissionId}`, { approved, newDueDate: newDueDate || null }),
 
   // ── The shared selection contract ──────────────────────────────────────────
+  /**
+   * Give every open deadline in the round (or one level's) more days.
+   *
+   * Round-only on purpose: an old pool's work carries one fixed date for
+   * everybody, so there is nothing per-person to shift.
+   */
+  extendEveryone: (id: string, body: { days: number; level?: string | null }) =>
+    apiClient.post<Envelope<{ moved: number; days: number }>>(`${at(id)}/extend-all`, body).then((r) => r.data),
+
   scores: (id: string) =>
     apiClient.get<Envelope<{
       rows: ScoreRow[]; blockers: Blocker[]; warnings: Blocker[];

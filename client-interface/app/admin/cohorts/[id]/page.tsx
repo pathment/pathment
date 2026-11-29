@@ -20,7 +20,6 @@ import { assessmentApi, type Assessment } from '@/lib/services/assessment-api';
 import { IntakeFormBuilder } from '@/components/admin/IntakeFormBuilder';
 import { AssessmentDrawer } from '@/components/admin/AssessmentDrawer';
 import { IntakeScoreToolbar } from '@/components/admin/IntakeScoreToolbar';
-import { AddToPoolButton } from '@/components/admin/pools/AddToPoolButton';
 import { LevelCriteriaEditor } from '@/components/admin/LevelCriteriaEditor';
 import { IntakeAutomationPanel } from '@/components/admin/IntakeAutomationPanel';
 import { Drawer } from '@/components/shared/Drawer';
@@ -1726,8 +1725,12 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
           <PassThresholdControl cohortId={id} value={passThreshold} onSaved={refetch} />
           {/* Selected applicants → each gets their level's assessment by email. */}
           <SendAssessmentButton cohortId={id} applicationIds={[...selected]} onDone={() => { setSelected(new Set()); refetch(); }} />
-          {/* Selected applicants → a selection pool. Changes nothing about their applications. */}
-          <AddToPoolButton programId={cohort?.programId} applicationIds={[...selected]} />
+          {/*
+            There is no "add to a pool" here any more. An applicant reaches a
+            selection round by being ACCEPTED into the intake the round is
+            attached to — one road in, which is what stopped unreviewed people
+            appearing in rounds with work.
+          */}
           <IntakeScoreToolbar cohortId={id} cohortName={cohort?.name || 'cohort'} selectedIds={[...selected]} visibleIds={filteredIds} onDone={() => { setSelected(new Set()); refetch(); }} />
           <button
             onClick={() => refetch()}

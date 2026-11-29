@@ -21,6 +21,7 @@ const path = require('node:path');
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 const SELECTION_TAB = 'components/admin/pools/SelectionTab.tsx';
+// Kept only as a redirect now; the screens behind it are gone.
 const POOL_PAGE = 'app/admin/pools/[id]/page.tsx';
 const ROUND_PAGE = 'app/admin/pools/rounds/[id]/page.tsx';
 
@@ -42,17 +43,30 @@ test('the Selection screen does not know which kind of round it is showing', () 
   assert.match(source, /queryKey: \[round\.scope, round\.id, 'placement'\]/);
 });
 
-test('both kinds of round open the same Selection screen', () => {
-  for (const page of [POOL_PAGE, ROUND_PAGE]) {
-    const source = read(page);
-    assert.match(source, /import \{ SelectionTab \}/, `${page} does not use the shared Selection screen`);
-    assert.match(source, /<SelectionTab/, `${page} does not render the shared Selection screen`);
-    assert.match(source, /scope: '(pools|rounds)'/, `${page} does not scope the round's query keys`);
-  }
+test('there is one selection screen, and one page that opens it', () => {
+  const source = read(ROUND_PAGE);
+  assert.match(source, /import \{ SelectionTab \}/, 'the round page does not use the shared Selection screen');
+  assert.match(source, /<SelectionTab/, 'the round page does not render the shared Selection screen');
+  assert.match(source, /scope: 'rounds'/, "the round page does not scope the round's query keys");
+});
 
-  // And they scope it differently, or one would read the other's cache.
-  assert.match(read(POOL_PAGE), /scope: 'pools'/);
-  assert.match(read(ROUND_PAGE), /scope: 'rounds'/);
+test('the old pool page is a redirect, not a second way to run a round', () => {
+  const source = read(POOL_PAGE);
+  assert.ok(!/<SelectionTab/.test(source), 'the old pool page runs a round again');
+  assert.match(source, /router\.replace/, 'the old pool page does not send people to the round');
+  assert.match(source, /migratedToClanId/, 'the old pool page does not know where its round went');
+});
+
+test('a pool cannot be created any more', () => {
+  // One shape of round. Two is what left an admin on a screen with no
+  // mentors, no requests for more time and one deadline for everybody.
+  const list = read('app/admin/pools/page.tsx');
+  assert.ok(!/CreatePoolDrawer/.test(list), 'the Selection pools screen still offers a new pool');
+  assert.ok(!/poolApi\.create/.test(list), 'the Selection pools screen still creates pools');
+
+  const intakes = read('app/admin/cohorts/page.tsx');
+  assert.ok(!/poolApi\.create/.test(intakes), 'making an intake still creates a pool');
+  assert.match(intakes, /roundApi\.create/, 'making an intake no longer offers it a round');
 });
 
 test('both api objects keep the whole selection contract', () => {
