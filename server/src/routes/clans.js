@@ -272,6 +272,17 @@ router.post('/:id/selection/extensions/:submissionId', authenticate, onRound(PER
 // Everybody at once. Moving twenty deadlines one candidate at a time is the
 // reason this exists.
 router.post('/:id/selection/extend-all', authenticate, onRound(PERMISSIONS.POOL_REVIEW), poolClan.extendEveryone);
+/*
+ * Reviewing a round's work, from the round.
+ *
+ * A round is a clan and its work also reaches the ordinary review queue of
+ * anybody who mentors it — but the two live rounds carry no mentors at all,
+ * so that queue is empty for everybody and an admin had nowhere to review.
+ * Behind POOL_REVIEW, which admins and a round's mentors both hold.
+ */
+router.get('/:id/selection/review-queue', authenticate, onRound(PERMISSIONS.POOL_REVIEW), poolClan.reviewQueue);
+router.get('/:id/selection/review/:submissionId', authenticate, onRound(PERMISSIONS.POOL_REVIEW), poolClan.reviewSubmission);
+router.post('/:id/selection/review/:submissionId', authenticate, onRound(PERMISSIONS.POOL_REVIEW), poolClan.review);
 router.get('/:id/selection/mentors', authenticate, readRound, poolClan.mentors);
 // Deleting the round itself. Behind POOL_MANAGE, previewed first, and
 // refused when its candidates were placed unless explicitly forced.

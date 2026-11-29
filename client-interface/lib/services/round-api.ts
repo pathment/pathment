@@ -1,6 +1,7 @@
 import { apiClient } from './api-client';
 import type {
   Blocker, PlacementPreview, RoadmapOption, ScoreColumn, ScoreRow, ScoringPolicy, Shortlist, BatchResult,
+  ReviewDetail,
 } from './pool-api';
 
 /**
@@ -73,6 +74,24 @@ export interface RoundCandidate {
   placedClan: { id: string; name: string } | null;
   work: { assigned: number; awaitingReview: number; scored: number };
   noWorkReason: NoWorkReason;
+}
+
+/** One piece of work waiting for a review in this round. */
+export interface ReviewQueueItem {
+  submissionId: string;
+  taskId: string;
+  version: number;
+  submittedAt: string;
+  isLate: boolean;
+  kind: 'task' | 'quiz' | 'interview' | 'course';
+  title: string;
+  /** What approving it can earn the candidate (rating out of 5, pro rata). */
+  points?: number;
+  required?: boolean;
+  assignmentId?: string | null;
+  /** The level they are doing it at, which is why they were given it. */
+  level?: string | null;
+  member: { id: string; userId: string | null; name: string; email: string; avatarUrl?: string | null };
 }
 
 export interface DeletionPreview {
@@ -211,6 +230,16 @@ export const roundApi = {
     apiClient.post(`${at(id)}/extensions/${submissionId}`, { approved, newDueDate: newDueDate || null }),
 
   // ── The shared selection contract ──────────────────────────────────────────
+  /** What is waiting for a review in this round, oldest first. */
+  reviewQueue: (id: string) =>
+    apiClient.get<Envelope<{ queue: ReviewQueueItem[] }>>(`${at(id)}/review-queue`).then((r) => r.data.queue ?? []),
+  /** One submission, with the brief, the criteria and every earlier version. */
+  reviewSubmission: (id: string, submissionId: string) =>
+    apiClient.get<Envelope<ReviewDetail>>(`${at(id)}/review/${submissionId}`).then((r) => r.data),
+  /** Rate it and decide. The rating is what the round score is built from. */
+  review: (id: string, submissionId: string, body: Record<string, unknown>) =>
+    apiClient.post<Envelope<ReviewDetail>>(`${at(id)}/review/${submissionId}`, body).then((r) => r.data),
+
   /** What deleting this round would take with it. Read-only. */
   deletionPreview: (id: string) =>
     apiClient.get<Envelope<DeletionPreview>>(`${at(id)}/deletion-preview`).then((r) => r.data),

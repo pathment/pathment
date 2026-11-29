@@ -24,7 +24,7 @@ export function MentorWorkspaceTabs() {
       </p>
       <nav
         aria-label={`${workspace.label} tools`}
-        className="flex gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-1.5"
+        className="flex gap-1 overflow-x-auto overflow-y-hidden rounded-2xl border border-border bg-card p-1.5"
       >
         {tabs.map((tab) => (
           <Link

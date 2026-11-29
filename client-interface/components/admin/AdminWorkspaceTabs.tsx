@@ -21,7 +21,7 @@ export function AdminWorkspaceTabs() {
       </p>
       <nav
         aria-label={`${group.label} pages`}
-        className="flex overflow-x-auto gap-1 rounded-2xl border border-border bg-card p-1.5"
+        className="flex overflow-x-auto overflow-y-hidden gap-1 rounded-2xl border border-border bg-card p-1.5"
       >
         {tabs.map((tab) => (
           <Link

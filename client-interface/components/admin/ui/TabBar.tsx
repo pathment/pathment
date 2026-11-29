@@ -18,6 +18,17 @@ interface TabBarProps {
   variant?: 'underline' | 'pill';
   /** Extra class on the container */
   className?: string;
+  /**
+   * Let the row scroll sideways when the tabs do not fit.
+   *
+   * It applies `overflow-y-hidden` as well, and that is the whole point.
+   * CSS computes a `visible` overflow on one axis to `auto` when the other
+   * axis is not visible, so `overflow-x-auto` alone quietly turns on VERTICAL
+   * scrolling too — and the underline variant's `border-b-2` with `-mb-px`
+   * puts the active tab one pixel past the container, which was enough for
+   * the browser to draw a little vertical scrollbar beside the tabs.
+   */
+  scrollable?: boolean;
 }
 
 export function TabBar({
@@ -26,10 +37,12 @@ export function TabBar({
   onChange,
   variant = 'underline',
   className = '',
+  scrollable = false,
 }: TabBarProps) {
+  const scroll = scrollable ? 'overflow-x-auto overflow-y-hidden [&>*]:shrink-0 [&>*]:whitespace-nowrap' : '';
   if (variant === 'pill') {
     return (
-      <div className={`flex flex-wrap gap-2 ${className}`}>
+      <div className={`flex flex-wrap gap-2 ${scroll} ${className}`}>
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -64,7 +77,7 @@ export function TabBar({
 
   // underline variant
   return (
-    <div className={`flex gap-1 border-b border-slate-200 ${className}`}>
+    <div className={`flex gap-1 border-b border-slate-200 ${scroll} ${className}`}>
       {tabs.map((tab) => {
         const Icon = tab.icon;
         const active = activeTab === tab.id;

@@ -130,6 +130,24 @@ exports.deleteRound = catchAsync(async (req, res) => {
   ok(res, `"${out.name}" deleted`, out);
 });
 
+// ─── Review ───────────────────────────────────────────────────────────────────
+
+exports.reviewQueue = catchAsync(async (req, res) => {
+  const queue = await require('../services/poolClanReviewService').queue(req.params.id);
+  ok(res, 'Waiting for a review', { queue });
+});
+
+exports.reviewSubmission = catchAsync(async (req, res) => {
+  ok(res, 'Submission', await require('../services/poolClanReviewService').detail(req.params.id, req.params.submissionId));
+});
+
+exports.review = catchAsync(async (req, res) => {
+  const out = await require('../services/poolClanReviewService').review(
+    req.params.id, req.params.submissionId, req.body || {}, req.user,
+  );
+  ok(res, 'Reviewed', out);
+});
+
 // ─── Scores, shortlist, decisions ─────────────────────────────────────────────
 
 exports.scores = catchAsync(async (req, res) => {

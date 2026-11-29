@@ -3,7 +3,7 @@
 import { use, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, ChevronRight, GraduationCap, LayoutGrid, ListOrdered, Settings2, SlidersHorizontal, Target, UsersRound, Waypoints } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ClipboardCheck, GraduationCap, LayoutGrid, ListOrdered, Settings2, SlidersHorizontal, Target, UsersRound, Waypoints } from 'lucide-react';
 import { TabBar } from '@/components/admin/ui';
 import { Drawer } from '@/components/shared/Drawer';
 import { ClanAvatar } from '@/components/shared/ClanAvatar';
@@ -15,6 +15,7 @@ import { Chip, ErrorNote, Spinner, fmtDate, secondaryBtn } from '@/components/ad
 import { SelectionTab } from '@/components/admin/pools/SelectionTab';
 import { RoundOverview } from '@/components/admin/rounds/RoundOverview';
 import { RoundCandidates } from '@/components/admin/rounds/RoundCandidates';
+import { RoundReview } from '@/components/admin/rounds/RoundReview';
 import { RoundLevelWork } from '@/components/admin/rounds/RoundLevelWork';
 import { RoundSettings } from '@/components/admin/rounds/RoundSettings';
 import { RoundTeam } from '@/components/admin/rounds/RoundTeam';
@@ -37,6 +38,10 @@ import { DeleteWithPreview } from '@/components/admin/DeleteWithPreview';
 const TABS = [
   { key: 'overview', label: 'Overview', icon: LayoutGrid },
   { key: 'candidates', label: 'Candidates', icon: UsersRound },
+  // Reviewing lives here as well as in the mentors' own queue: a round with
+  // no mentors on it has an empty queue for everybody, and both live rounds
+  // are in exactly that state.
+  { key: 'review', label: 'To review', icon: ClipboardCheck },
   { key: 'selection', label: 'Selection', icon: ListOrdered },
 ];
 
@@ -71,8 +76,10 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
     id: t.key,
     label: t.label,
     icon: t.icon,
-    count: t.key === 'candidates' && data
-      ? (data.awaitingReview || data.candidates.length)
+    count: data
+      ? t.key === 'candidates' ? data.candidates.length
+        : t.key === 'review' ? data.awaitingReview || undefined
+          : undefined
       : undefined,
   })), [data]);
 
@@ -206,12 +213,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
         </Drawer>
       )}
 
-      <TabBar
-        tabs={tabs}
-        activeTab={tab}
-        onChange={go}
-        className="overflow-x-auto *:shrink-0 *:whitespace-nowrap"
-      />
+      <TabBar tabs={tabs} activeTab={tab} onChange={go} scrollable />
 
       {tab === 'overview' && (
         <RoundOverview
@@ -221,6 +223,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
         />
       )}
       {tab === 'candidates' && <RoundCandidates data={data} onChange={reload} canAssign={canAssign} canReview={can('pool.review')} />}
+      {tab === 'review' && <RoundReview data={data} onChange={reload} />}
       {tab === 'selection' && (
         <SelectionTab
           round={{
