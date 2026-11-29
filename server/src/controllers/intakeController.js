@@ -269,6 +269,21 @@ const confirmApplicationLevel = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('Level confirmed', { application }));
 });
 
+/** What deleting this intake would take with it, before anything goes. */
+const previewCohortDeletion = catchAsync(async (req, res) => {
+  const preview = await require('../services/intakeDeletionService').previewCohort(req.params.id);
+  res.status(200).json(successResponse('What would be deleted', preview));
+});
+
+const deleteCohort = catchAsync(async (req, res) => {
+  const out = await require('../services/intakeDeletionService').deleteCohort(
+    req.params.id,
+    { force: req.query.force === 'true' || req.body?.force === true },
+    req.user,
+  );
+  res.status(200).json(successResponse(`"${out.name}" deleted`, out));
+});
+
 // ─── CSV export / import (score round-trip) ──────────────────────────────────
 const exportApplicationsCsv = catchAsync(async (req, res) => {
   const status = req.body?.status || req.query.status;
@@ -401,6 +416,8 @@ module.exports = {
   importApplications,
   createApplication,
   updateApplication,
+  previewCohortDeletion,
+  deleteCohort,
   acceptApplication,
   bulkAcceptApplications,
   bulkRejectApplications,

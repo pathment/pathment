@@ -2,6 +2,8 @@
 
 import { forwardRef, use, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { workspacePath } from '@/lib/services/workspace-scope';
 import { toast } from 'sonner';
 import {
   ArrowLeft, Upload, Loader2, X, CheckCircle2, XCircle,
@@ -23,6 +25,7 @@ import { IntakeScoreToolbar } from '@/components/admin/IntakeScoreToolbar';
 import { LevelCriteriaEditor } from '@/components/admin/LevelCriteriaEditor';
 import { IntakeAutomationPanel } from '@/components/admin/IntakeAutomationPanel';
 import { Drawer } from '@/components/shared/Drawer';
+import { DeleteWithPreview } from '@/components/admin/DeleteWithPreview';
 import { SelectMenu, type SelectOption } from '@/components/shared/SelectMenu';
 import { RemoveFromIntakePanel } from '@/components/admin/RemoveFromIntakePanel';
 import { CodeEditor } from '@/components/shared/CodeEditor';
@@ -1252,6 +1255,7 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Settings open in a drawer now, so the open state is deliberately NOT
   // remembered: a sheet that reopens itself on every visit is in the way.
+  const router = useRouter();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const intakeRef = useRef<IntakePanelHandle>(null);
@@ -1584,6 +1588,28 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
           )}
         </div>
       ); })()}
+
+      {/*
+        Deleting the intake. Down here on purpose: the preview is the point,
+        and it belongs where somebody has already read what this intake is
+        rather than next to the buttons they press every day.
+      */}
+      {cohort && (
+        <div className="rounded-2xl border border-slate-200 p-5">
+          <p className="text-sm font-medium text-slate-800">Danger zone</p>
+          <p className="mt-0.5 mb-3 text-xs text-slate-500">
+            Deleting an intake takes its applications and their assessment attempts with it. Accounts, enrollments
+            and clan memberships that came out of it are left alone.
+          </p>
+          <DeleteWithPreview
+            what="intake"
+            label="Delete this intake"
+            load={() => cohortApi.deletionPreview(id)}
+            remove={(force) => cohortApi.remove(id, force)}
+            onDeleted={() => router.push(workspacePath('/admin/cohorts'))}
+          />
+        </div>
+      )}
 
       {cohort && (
         <Drawer

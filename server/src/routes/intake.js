@@ -20,6 +20,12 @@ router.post('/cohorts/:id/public-link', ...adminOnly, intakeController.enablePub
 router.delete('/cohorts/:id/public-link', ...adminOnly, intakeController.disablePublicLink);
 // Copy form + assessment config from another cohort
 router.post('/cohorts/:id/clone-intake', ...adminOnly, intakeController.cloneIntake);
+// Deleting one, for real. The preview is a separate read so nobody confirms a
+// number they have not seen; `?force=true` goes past the "this is not test
+// data" refusal, which is a decision the workspace's own admin is allowed to
+// make and which the audit log records as forced.
+router.get('/cohorts/:id/deletion-preview', ...adminOnly, intakeController.previewCohortDeletion);
+router.delete('/cohorts/:id', ...adminOnly, intakeController.deleteCohort);
 // Get-or-create this cohort's assessment (inline builder)
 router.post('/cohorts/:id/assessment', ...adminOnly, intakeController.ensureCohortAssessment);
 // The cohort's assessment pool (multiple, optionally per-level, randomly assigned)

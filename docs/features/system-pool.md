@@ -187,6 +187,13 @@ candidate earned for a project could not be read off the project. Older pools ke
   failure marks only that person `failed`. Retrying never duplicates enrollments or memberships.
 - Reminders stop at send time when work is handed in, the candidate exits or is decided, or the
   pool closes. Invitation reminders reissue the link (only its hash is stored).
+- **Deleting a round** (`intakeDeletionService`) is previewed, then typed, then transactional. It
+  refuses a round whose candidates were placed into a clan unless `force` is passed, and the audit
+  log records a forced delete as forced. The order is written out because the foreign keys do not
+  cascade usefully: `assigned_tasks`, `task_submissions`, `task_feedback` and `clan_memberships`
+  are SET NULL (they would survive pointing at nothing), `user_badges` is RESTRICT and `blockers`
+  and `delay_events` are NO ACTION. People keep their accounts; anybody already placed keeps the
+  clan and enrollment they were placed into.
 - **One shape of round.** A `CandidatePool` can no longer be created: the Selection pools screen
   makes rounds only, making an intake offers it a round, and `/admin/pools/<id>` redirects to the
   round a migrated pool became. The old admin screens are deleted. What remains of the pool code

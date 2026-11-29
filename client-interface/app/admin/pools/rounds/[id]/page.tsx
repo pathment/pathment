@@ -18,6 +18,7 @@ import { RoundCandidates } from '@/components/admin/rounds/RoundCandidates';
 import { RoundLevelWork } from '@/components/admin/rounds/RoundLevelWork';
 import { RoundSettings } from '@/components/admin/rounds/RoundSettings';
 import { RoundTeam } from '@/components/admin/rounds/RoundTeam';
+import { DeleteWithPreview } from '@/components/admin/DeleteWithPreview';
 
 /**
  * A selection round that is a clan.
@@ -164,6 +165,22 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
                   ))}
                 </div>
               </section>
+
+              {/* Deleting it. Behind the Manage drawer, previewed, and typed. */}
+              {canManage && (
+                <section>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Danger zone</h3>
+                  <div className="mt-2">
+                    <DeleteWithPreview
+                      what="round"
+                      label="Delete this round"
+                      load={() => roundApi.deletionPreview(round.id)}
+                      remove={(force) => roundApi.remove(round.id, force)}
+                      onDeleted={() => router.push(workspacePath('/admin/pools'))}
+                    />
+                  </div>
+                </section>
+              )}
 
               {/* The clan half. Not rebuilt here — pointed at. */}
               <section>

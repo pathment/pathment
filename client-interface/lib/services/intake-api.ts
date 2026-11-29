@@ -11,6 +11,13 @@ export interface CohortAssessmentItem {
 
 /** Cohorts - a program's intake batch/season. Admin-only. */
 export const cohortApi = {
+  /** What deleting this intake would take with it. Read-only. */
+  deletionPreview: (id: string) =>
+    apiClient.get(`/intake/cohorts/${id}/deletion-preview`).then((r: any) => r.data?.data ?? r.data),
+  /** Delete it. `force` goes past the "this is not test data" refusal. */
+  remove: (id: string, force = false) =>
+    apiClient.delete(`/intake/cohorts/${id}`, { params: force ? { force: 'true' } : {} }),
+
   list: (params?: { programId?: string; status?: string }) =>
     apiClient.get('/intake/cohorts', { params }),
   get: (id: string) => apiClient.get(`/intake/cohorts/${id}`),

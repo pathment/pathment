@@ -59,6 +59,12 @@ placement. See migration 031/043.
   `poolAutomationService.placeAcceptedForUser` (acceptance emails an invitation, so the account
   usually arrives second), and confirming a level runs `afterLevelSettled` for the accepted
   applicant who was only waiting on one.
+- **Deleting an intake** (`intakeDeletionService.deleteCohort`) removes its applications, their
+  assessment attempts and the proctoring held on them, and the papers attached to it — not the
+  people. An account, an enrollment or a clan membership that came out of the intake survives, and
+  the round it fed is detached rather than deleted. It refuses an intake people actually enrolled
+  through unless `force` is passed. Always previewed first: nobody confirms a count they have not
+  seen.
 - **Holding a paper is not the same as having been told about it.** `issueAssessment` must not
   return early on `assignedAssessmentId`: the status page assigns one lazily, so an applicant who
   opened the link in their "application received" email beat the pipeline to it and was never sent

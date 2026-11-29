@@ -273,6 +273,10 @@ router.post('/:id/selection/extensions/:submissionId', authenticate, onRound(PER
 // reason this exists.
 router.post('/:id/selection/extend-all', authenticate, onRound(PERMISSIONS.POOL_REVIEW), poolClan.extendEveryone);
 router.get('/:id/selection/mentors', authenticate, readRound, poolClan.mentors);
+// Deleting the round itself. Behind POOL_MANAGE, previewed first, and
+// refused when its candidates were placed unless explicitly forced.
+router.get('/:id/selection/deletion-preview', authenticate, onRound(PERMISSIONS.POOL_MANAGE), poolClan.previewDeletion);
+router.delete('/:id/selection', authenticate, onRound(PERMISSIONS.POOL_MANAGE), poolClan.deleteRound);
 
 router.get('/:id/selection/scores', authenticate, readRound, poolClan.scores);
 router.get('/:id/selection/shortlists', authenticate, readRound, poolClan.listShortlists);

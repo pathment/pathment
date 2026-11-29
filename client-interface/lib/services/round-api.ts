@@ -75,6 +75,15 @@ export interface RoundCandidate {
   noWorkReason: NoWorkReason;
 }
 
+export interface DeletionPreview {
+  kind: string;
+  id: string;
+  name: string;
+  counts: Record<string, number>;
+  detaches?: Record<string, { id: string; name: string }> | null;
+  blockers: { key: string; count: number; text: string }[];
+}
+
 export interface RoundMentor {
   id: string;
   name: string;
@@ -202,6 +211,13 @@ export const roundApi = {
     apiClient.post(`${at(id)}/extensions/${submissionId}`, { approved, newDueDate: newDueDate || null }),
 
   // ── The shared selection contract ──────────────────────────────────────────
+  /** What deleting this round would take with it. Read-only. */
+  deletionPreview: (id: string) =>
+    apiClient.get<Envelope<DeletionPreview>>(`${at(id)}/deletion-preview`).then((r) => r.data),
+  /** Delete it. `force` goes past the "this is not test data" refusal. */
+  remove: (id: string, force = false) =>
+    apiClient.delete(`${at(id)}`, { params: force ? { force: 'true' } : {} }),
+
   /**
    * Give every open deadline in the round (or one level's) more days.
    *

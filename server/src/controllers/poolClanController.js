@@ -117,6 +117,19 @@ exports.mentors = catchAsync(async (req, res) => {
   ok(res, 'The round\'s mentors', { mentors: await poolClanService.mentors(req.params.id) });
 });
 
+exports.previewDeletion = catchAsync(async (req, res) => {
+  ok(res, 'What would be deleted', await require('../services/intakeDeletionService').previewRound(req.params.id));
+});
+
+exports.deleteRound = catchAsync(async (req, res) => {
+  const out = await require('../services/intakeDeletionService').deleteRound(
+    req.params.id,
+    { force: req.query.force === 'true' || req.body?.force === true },
+    req.user,
+  );
+  ok(res, `"${out.name}" deleted`, out);
+});
+
 // ─── Scores, shortlist, decisions ─────────────────────────────────────────────
 
 exports.scores = catchAsync(async (req, res) => {
