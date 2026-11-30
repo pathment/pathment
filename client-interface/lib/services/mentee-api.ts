@@ -11,6 +11,12 @@ export interface TaskProgressEntry {
   updatedAt: string;
   /** Filled in after the fact rather than written on the day. Shown, not hidden. */
   addedLate: boolean;
+  /**
+   * Who wrote this day. 'edorax' is MEASURED — read from what they actually
+   * did on the course — and carries different weight from the mentee's own
+   * account of a day, so the two are never shown as the same thing.
+   */
+  source?: 'mentee' | 'edorax';
 }
 
 export interface TaskProgressDay {
@@ -27,6 +33,8 @@ export interface TaskProgress {
   canLog: boolean;
   /** Why not, in words a mentee can read. Null while the log is open. */
   closedBecause: string | null;
+  /** Days Edorax measured, which the mentee cannot write over or delete. */
+  measuredDays?: string[];
   summary: {
     loggedDays: number;
     elapsedDays: number;

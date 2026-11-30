@@ -141,6 +141,25 @@ const buildmentClient = {
   },
 
   /**
+   * Day by day, for one learner on one course.
+   *
+   * `getProgress` answers "where are they now"; this answers "what did they
+   * do on each day", which a total cannot. `from` is optional and omitting it
+   * means everything since they started — what a first sync wants.
+   */
+  async getDailyProgress(credentials, { courseId, learnerEmail, from = null, to = null }) {
+    const { data } = await request(credentials, 'GET', '/progress/daily', {
+      query: {
+        course_id: courseId,
+        learner_email: learnerEmail,
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
+      },
+    });
+    return data;
+  },
+
+  /**
    * Release the seat. `user_id` / `mentor_id` are deliberately omitted: Buildment
    * 409s when they do not match its row, and the assignment id already
    * identifies the enrollment.

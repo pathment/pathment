@@ -156,6 +156,17 @@ class TaskProgressService {
     const minutes = minutesSpent == null ? null : Math.max(0, Math.min(24 * 60, parseInt(minutesSpent, 10) || 0));
 
     const existing = await models.TaskProgressEntry.findOne({ where: { assignedTaskId, dateKey } });
+    /*
+     * A day Edorax measured is not theirs to rewrite.
+     *
+     * On a course task the day is read from what they actually did — active
+     * time, chapters finished — and a mentor reads it as measured rather than
+     * as a self-report. Letting the mentee type over it would quietly turn one
+     * into the other. Their own days on other tasks are untouched by this.
+     */
+    if (existing?.source === 'edorax') {
+      throw new ValidationError('That day is recorded from Edorax, so it cannot be changed here.');
+    }
     let entry;
     if (existing) {
       await existing.update({ note: text, minutesSpent: minutes });
@@ -257,6 +268,9 @@ class TaskProgressService {
       // the rule and drifting from it.
       canLog: !closed,
       closedBecause: closed,
+      // Days the mentee cannot write, because Edorax measured them. The client
+      // takes this from here rather than re-deriving the rule and drifting.
+      measuredDays: entries.filter((e) => e.source === 'edorax').map((e) => e.dateKey),
       summary: {
         loggedDays,
         elapsedDays: elapsed,
@@ -300,6 +314,11 @@ class TaskProgressService {
 
     const entry = await models.TaskProgressEntry.findOne({ where: { assignedTaskId, dateKey } });
     if (!entry) throw new NotFoundError('No progress logged for that day');
+    // Measured, not written: deleting it would not undo the day, it would only
+    // hide it from the mentor.
+    if (entry.source === 'edorax') {
+      throw new ValidationError('That day is recorded from Edorax, so it cannot be removed here.');
+    }
     await entry.destroy();
     return { removed: true, dateKey };
   }
@@ -375,6 +394,13 @@ class TaskProgressService {
       // let a gap quietly close itself.
       addedLate: Boolean(zone && entry.createdAt
         && todayInZone(zone, new Date(entry.createdAt)) !== entry.dateKey),
+      /*
+       * Who wrote the day. 'edorax' is measured — read from what they
+       * actually did on the course — and a mentor must be able to tell that
+       * from the mentee's own account of a day at a glance, because the two
+       * carry very different weight.
+       */
+      source: entry.source || 'mentee',
     };
   }
 }

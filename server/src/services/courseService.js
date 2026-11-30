@@ -451,6 +451,98 @@ class CourseService {
     return enrollmentShape(row, task, { syncError, appUrl, courseUrl: await this.courseUrl(row.courseId, { appUrl }) });
   }
 
+  /**
+   * What the learner did on this course, day by day, onto the task's own log.
+   *
+   * `task_progress_entries` is already one row per task per day and already
+   * shown in the mentee's drawer, the mentor's review drawer and the round
+   * review. For a course task the mentee does the work on Edorax, which
+   * records the day properly — active time, chapters finished, what each
+   * sitting was spent on — so the day is READ rather than typed. A retyped
+   * version is a worse copy of something we can simply fetch.
+   *
+   * A synced day belongs to the record, not to the person it measures: it is
+   * marked `source: 'edorax'`, and `taskProgressService` refuses to let the
+   * mentee edit or delete one. A day they typed themselves is never touched,
+   * because it is their account of the day and ours is not a correction of it.
+   *
+   * Safe to run on every sync: each day is upserted by (task, day).
+   */
+  async syncDays(row, task = null) {
+    const connection = await this._connection({ required: false });
+    if (!connection) return { days: 0 };
+
+    const assignedTask = task || await models.AssignedTask.scope('withPoolWork').findByPk(row.assignedTaskId);
+    if (!assignedTask?.menteeId) return { days: 0 };
+
+    const payload = await this._orNull(() => this._call(connection, (c) => buildmentClient.getDailyProgress(c, {
+      courseId: row.courseId,
+      learnerEmail: row.learnerEmail,
+    })));
+    const days = Array.isArray(payload?.days) ? payload.days : [];
+    if (!days.length) return { days: 0 };
+
+    let written = 0;
+    for (const day of days) {
+      const dateKey = String(day?.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue;
+
+      // Theirs stays theirs. A day the mentee wrote is their account of it,
+      // and overwriting it with ours would be a correction nobody asked for.
+      // eslint-disable-next-line no-await-in-loop
+      const existing = await models.TaskProgressEntry.findOne({
+        where: { assignedTaskId: assignedTask.id, dateKey },
+      });
+      if (existing && existing.source !== 'edorax') continue;
+
+      const fields = {
+        assignedTaskId: assignedTask.id,
+        menteeId: assignedTask.menteeId,
+        dateKey,
+        note: this.dayNote(day),
+        minutesSpent: Math.round(Math.max(0, Number(day.active_seconds) || 0) / 60),
+        source: 'edorax',
+        externalRef: payload.enrollment_id || null,
+      };
+      // eslint-disable-next-line no-await-in-loop
+      if (existing) await existing.update(fields);
+      // eslint-disable-next-line no-await-in-loop
+      else await models.TaskProgressEntry.create(fields);
+      written += 1;
+    }
+    return { days: written };
+  }
+
+  /**
+   * One day, in a sentence a mentor can read without opening anything.
+   *
+   * Names what was finished and what it scored, because that is the question
+   * — and when nothing was finished it says the time plainly rather than
+   * going blank, since "showed up, finished nothing" is a real signal and
+   * often the more useful one.
+   */
+  dayNote(day) {
+    const minutes = Math.round(Math.max(0, Number(day.active_seconds) || 0) / 60);
+    const finished = Array.isArray(day.chapters_completed) ? day.chapters_completed : [];
+    const touched = Array.isArray(day.chapters_worked_on) ? day.chapters_worked_on : [];
+
+    const parts = [];
+    for (const chapter of finished) {
+      const scored = Number.isFinite(Number(chapter.max_score)) && Number(chapter.max_score) > 0
+        ? ` (${chapter.score}/${chapter.max_score})`
+        : '';
+      parts.push(`Finished "${chapter.title}"${scored}`);
+    }
+    if (!finished.length && touched.length) {
+      const names = touched.slice(0, 3).map((c) => `"${c.title}"`).join(', ');
+      const more = touched.length > 3 ? ` and ${touched.length - 3} more` : '';
+      parts.push(`Worked on ${names}${more}`);
+    }
+    if (!parts.length) parts.push('On the course');
+    parts.push(minutes === 1 ? '1 minute on Edorax' : `${minutes} minutes on Edorax`);
+    return `${parts.join('. ')}.`;
+  }
+
   /** Read lifecycle + progress from Buildment and reflect it on the task. */
   async sync(row, task = null) {
     if (row.lifecycle === 'CANCELLED') return row;
@@ -481,6 +573,12 @@ class CourseService {
     }
     await row.update({ ...patch, lastSyncedAt: new Date() });
     if (assignedTask) await this._reflectOnTask(row, assignedTask);
+    // The day-by-day log, from the same sync. Best effort: a task whose
+    // progress moved must not be held back because the day list failed.
+    await this.syncDays(row, assignedTask).catch((e) => {
+      console.warn('[courses] daily log sync failed (non-fatal):', e.message);
+    });
+
     // Pool candidates: progress past the pool's threshold selects them.
     if (assignedTask?.poolMemberId) {
       const automation = require('./poolAutomationService');
