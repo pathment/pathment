@@ -8,6 +8,7 @@ import { Person } from '@/components/shared/Person';
 import { MenteeCarousel } from '@/components/mentor/attendance/MenteeCarousel';
 import { RoundFace } from '@/components/admin/rounds/RoundFace';
 import { AssignWorkDrawer } from '@/components/admin/rounds/AssignWorkDrawer';
+import { OpenClanReview } from '@/components/admin/rounds/OpenClanReview';
 import { ExtendEveryone } from '@/components/admin/rounds/ExtendEveryone';
 import { workspacePath } from '@/lib/services/workspace-scope';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
@@ -149,6 +150,8 @@ export function RoundCandidates({ data, onChange, canAssign, canReview }: {
                 onDone={onChange}
               />
             )}
+            {/* The real clan review screen, on this round. */}
+            <OpenClanReview data={data} onChange={onChange} />
             <Link href={workspacePath(`/admin/clans?clan=${round.id}`)} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800">
               Open the clan <ExternalLink className="h-3.5 w-3.5" />
             </Link>

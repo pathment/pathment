@@ -98,7 +98,20 @@ export default function CohortReview() {
   // multi-clan mentor we pin to a concrete clan (keeps the cohort list and the
   // session on the same clan). Single-clan mentors never see the picker and the
   // server resolves their one clan automatically.
-  const effectiveClanId = activeClanId !== ALL_CLANS ? activeClanId : (clans[0]?.id ?? null);
+  /*
+   * `?clan=` opens this screen ON a clan, without touching the sidebar.
+   *
+   * It is how the admin's selection round reaches clan review: a round IS a
+   * clan, and reviewing one is the same job, so the round links here rather
+   * than growing a second screen that would drift from this one. Honoured
+   * only for a clan the viewer actually holds — the server re-derives access
+   * regardless, so this is about landing on the right one, not about rights.
+   */
+  const askedClanId = searchParams.get('clan');
+  const askedIsMine = Boolean(askedClanId && clans.some((c) => c.id === askedClanId));
+  const effectiveClanId = askedIsMine
+    ? askedClanId
+    : (activeClanId !== ALL_CLANS ? activeClanId : (clans[0]?.id ?? null));
   const activeClan = clans.find((c) => c.id === effectiveClanId) ?? null;
   const activeClanName = activeClan?.name ?? null;
   const historical = isHistoricalCohortClan(activeClan);
