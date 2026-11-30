@@ -3,14 +3,17 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { CheckCircle2, ExternalLink, Loader2, Search, TriangleAlert, UsersRound } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Loader2, Search, Send, TriangleAlert, UsersRound } from 'lucide-react';
 import { Person } from '@/components/shared/Person';
+import { MenteeCarousel } from '@/components/mentor/attendance/MenteeCarousel';
+import { RoundFace } from '@/components/admin/rounds/RoundFace';
+import { AssignWorkDrawer } from '@/components/admin/rounds/AssignWorkDrawer';
 import { ExtendEveryone } from '@/components/admin/rounds/ExtendEveryone';
 import { workspacePath } from '@/lib/services/workspace-scope';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { roundApi, type RoundCandidate, type RoundDetail } from '@/lib/services/round-api';
 import { RoundCandidateDrawer } from './RoundCandidateDrawer';
-import { Chip, DECISION, EmptyState, PanelHeader, field, panel, pts } from '@/components/admin/pools/poolUi';
+import { Chip, DECISION, EmptyState, PanelHeader, field, panel, pts, secondaryBtn } from '@/components/admin/pools/poolUi';
 
 /**
  * Who is in the round, and what each of them is waiting on.
@@ -67,8 +70,12 @@ export function RoundCandidates({ data, onChange, canAssign, canReview }: {
   const [search, setSearch] = useState('');
   const [onlyLevel, setOnlyLevel] = useState('all');
   const [busy, setBusy] = useState<string | null>(null);
-  /** Who is open up close: their work, what to give or take back, their requests. */
-  const [open, setOpen] = useState<RoundCandidate | null>(null);
+  /**
+   * Who is open below the row. Held by id rather than by the row itself, so
+   * the panel keeps pointing at the same person when the roster refetches.
+   */
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
 
   /**
    * The levels you may put somebody at: the intake's, which is where a level
@@ -83,6 +90,11 @@ export function RoundCandidates({ data, onChange, canAssign, canReview }: {
 
   const labelOf = (key: string | null) => (key ? levelOptions.find((l) => l.key === key)?.label || key : null);
 
+  /*
+   * Who is showing below the row: the one picked, falling back to the first
+   * face so the panel is never blank beside a row of people. Resolved from
+   * the current roster so a refetch cannot leave it pointing at a stale copy.
+   */
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return candidates.filter((c) =>
@@ -90,6 +102,11 @@ export function RoundCandidates({ data, onChange, canAssign, canReview }: {
         || (onlyLevel === 'none' ? !c.level : c.level === onlyLevel))
       && (!q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)));
   }, [candidates, search, onlyLevel]);
+
+  const picked = useMemo(
+    () => shown.find((c) => c.memberId === pickedId) || shown[0] || null,
+    [shown, pickedId],
+  );
 
   const setLevel = async (c: RoundCandidate, level: string) => {
     if (!c.userId) return;
@@ -120,6 +137,11 @@ export function RoundCandidates({ data, onChange, canAssign, canReview }: {
           : 'Everyone in the running. Open one to give them work, take a piece back, or answer a request for more time.'}
         actions={(
           <div className="flex flex-wrap items-center gap-3">
+            {canAssign && (
+              <button onClick={() => setAssigning(true)} className={`${secondaryBtn} shrink-0`}>
+                <Send className="h-4 w-4" /> Assign work
+              </button>
+            )}
             {canAssign && (
               <ExtendEveryone
                 roundId={round.id}
@@ -162,80 +184,100 @@ export function RoundCandidates({ data, onChange, canAssign, canReview }: {
               : 'Attach an intake from Manage round, and its applicants arrive here once their level is confirmed.'}
         />
       ) : (
-        <ul className="divide-y divide-border border-t border-border">
-          {shown.map((c) => {
-            const reason = c.noWorkReason ? NO_WORK[c.noWorkReason] : null;
-            return (
-              <li key={c.memberId} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3.5 sm:px-6">
-                <button
-                  onClick={() => setOpen(c)}
-                  disabled={!c.userId}
-                  className="flex min-w-48 flex-1 items-center gap-2.5 rounded-lg text-left transition-opacity hover:opacity-80 disabled:cursor-default"
-                >
-                  <Person person={{ name: c.name, email: c.email, avatarUrl: c.avatarUrl }} size="sm" fallback={c.email} />
-                </button>
+        <>
+          {/*
+            The row of faces, then the one you picked underneath — the same
+            motion as clan review, because stepping through a round and
+            stepping through a clan review are the same job.
+          */}
+          <div className="border-t border-border">
+            <MenteeCarousel>
+              {shown.map((c) => (
+                <RoundFace
+                  key={c.memberId}
+                  candidate={c}
+                  isActive={picked?.memberId === c.memberId}
+                  waitingOnTime={Boolean(c.userId && waitingOnTime.has(c.userId))}
+                  onClick={() => setPickedId(c.memberId)}
+                />
+              ))}
+            </MenteeCarousel>
+          </div>
 
-                {canAssign && c.userId ? (
+          {picked && (
+            <div className="space-y-4 border-t border-border p-5 sm:p-6">
+              {/* The things about them that belong to the ROUND rather than to
+                  their work: their level, their standing, their score. */}
+              <div className="flex flex-wrap items-center gap-2">
+                {canAssign && picked.userId ? (
                   <div className="flex items-center gap-1.5">
+                    <label className="text-xs text-muted-foreground" htmlFor="picked-level">Level</label>
                     <select
-                      aria-label={`Level for ${c.name || c.email}`}
-                      value={c.level || ''}
-                      disabled={busy === c.memberId}
-                      onChange={(e) => setLevel(c, e.target.value)}
-                      className={`${field} w-40`}
+                      id="picked-level"
+                      value={picked.level || ''}
+                      disabled={busy === picked.memberId}
+                      onChange={(e) => setLevel(picked, e.target.value)}
+                      className={`${field} w-44`}
                     >
                       <option value="">No level</option>
                       {levelOptions.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
-                      {c.level && !levelOptions.some((l) => l.key === c.level) && <option value={c.level}>{c.level}</option>}
+                      {picked.level && !levelOptions.some((l) => l.key === picked.level) && (
+                        <option value={picked.level}>{picked.level}</option>
+                      )}
                     </select>
-                    {busy === c.memberId && <Loader2 className="h-4 w-4 animate-spin text-brand-600" />}
+                    {busy === picked.memberId && <Loader2 className="h-4 w-4 animate-spin text-brand-600" />}
                   </div>
                 ) : (
-                  <Chip cls="bg-muted text-slate-600 border-border">{labelOf(c.level) || 'No level'}</Chip>
+                  <Chip cls="bg-muted text-slate-600 border-border">{labelOf(picked.level) || 'No level'}</Chip>
                 )}
 
-                <div className="min-w-32 flex-1">
-                  {reason ? (
-                    <p className="flex items-start gap-1.5 text-xs text-amber-700">
-                      <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span><span className="font-medium">{reason.text}.</span> {reason.hint}</span>
-                    </p>
-                  ) : (
-                    <Progress work={c.work} />
-                  )}
-                </div>
+                {picked.placementStatus === 'placed' ? (
+                  <Chip cls="bg-emerald-50 text-emerald-700 border-emerald-200">
+                    <CheckCircle2 className="mr-1 h-3 w-3" /> {picked.placedClan?.name || 'Placed'}
+                  </Chip>
+                ) : picked.decision ? (
+                  <Chip cls={DECISION[picked.decision]?.cls || ''}>{DECISION[picked.decision]?.label || picked.decision}</Chip>
+                ) : (
+                  <Chip cls="bg-muted text-slate-500 border-border">In the running</Chip>
+                )}
+                {picked.totalScore !== null && (
+                  <span className="text-sm font-medium text-slate-700 tabular-nums">{pts(picked.totalScore)}</span>
+                )}
+                <span className="ml-auto"><Progress work={picked.work} /></span>
+              </div>
 
-                <div className="flex items-center gap-2">
-                  {c.userId && waitingOnTime.has(c.userId) && (
-                    <Chip cls="bg-amber-50 text-amber-700 border-amber-200">Asked for more time</Chip>
-                  )}
-                  {c.totalScore !== null && (
-                    <span className="text-sm font-medium text-slate-700 tabular-nums">{pts(c.totalScore)}</span>
-                  )}
-                  {c.placementStatus === 'placed' ? (
-                    <Chip cls="bg-emerald-50 text-emerald-700 border-emerald-200">
-                      <CheckCircle2 className="mr-1 h-3 w-3" /> {c.placedClan?.name || 'Placed'}
-                    </Chip>
-                  ) : c.decision ? (
-                    <Chip cls={DECISION[c.decision]?.cls || ''}>{DECISION[c.decision]?.label || c.decision}</Chip>
-                  ) : (
-                    <Chip cls="bg-muted text-slate-500 border-border">In the running</Chip>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+              {picked.noWorkReason && NO_WORK[picked.noWorkReason] && (
+                <p className="flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-xs text-amber-800">
+                  <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    <span className="font-medium">{NO_WORK[picked.noWorkReason].text}.</span>{' '}
+                    {NO_WORK[picked.noWorkReason].hint}
+                  </span>
+                </p>
+              )}
+
+              {picked.userId ? (
+                <RoundCandidateDrawer
+                  key={picked.memberId}
+                  round={round}
+                  candidate={picked}
+                  onClose={() => undefined}
+                  onChange={onChange}
+                  canAssign={canAssign}
+                  canReview={canReview}
+                  inline
+                />
+              ) : (
+                <p className="rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm text-slate-600">
+                  They have been invited but have not made an account yet, so there is nothing to give them.
+                </p>
+              )}
+            </div>
+          )}
+        </>
       )}
-      {open && open.userId && (
-        <RoundCandidateDrawer
-          round={round}
-          candidate={open}
-          onClose={() => setOpen(null)}
-          onChange={onChange}
-          canAssign={canAssign}
-          canReview={canReview}
-        />
+      {assigning && (
+        <AssignWorkDrawer data={data} onClose={() => setAssigning(false)} onDone={onChange} />
       )}
     </section>
   );

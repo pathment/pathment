@@ -819,6 +819,106 @@ class PoolClanService {
   }
 
   /**
+   * Give work to a lot of candidates at once.
+   *
+   * One at a time is the whole job when a round has twenty people in it:
+   * open a person, choose the work, close, open the next. This takes either
+   * an existing roadmap (optionally just some of its steps) or a piece of
+   * work typed on the spot, and a set of candidates — everybody, one level,
+   * or a hand-picked few.
+   *
+   * Idempotent per person: somebody who already holds the work is skipped
+   * and counted, because the honest answer to "they already have it" is to
+   * say so rather than hand them a second copy.
+   *
+   * Deliberately NOT the same thing as `addWork`. That sets what a LEVEL
+   * does, so it keeps applying to whoever joins later. This is a one-off
+   * handout to the people standing here now.
+   */
+  async assignWork(clanId, { who = null, level = null, userIds = null, roadmapId = null, stepIndexes = null, custom = null }, actor) {
+    const clan = await models.Clan.findByPk(clanId);
+    if (!clan) throw new NotFoundError('Clan not found');
+    if (!isPoolClan(clan)) throw new ValidationError('Only a selection round gives work this way');
+    if (!roadmapId && !custom?.title) throw new ValidationError('Choose a roadmap, or write the work you want to give');
+
+    // Who. A withdrawn or disqualified candidate is out of the running, so
+    // handing them work would be busywork for somebody who has left.
+    const where = { clanId, decision: { [Op.or]: [null, { [Op.notIn]: models.PoolMember.EXITED }] } };
+    if (Array.isArray(userIds) && userIds.length) where.userId = { [Op.in]: userIds };
+    else if (who === 'level' || level) where.level = level;
+    const members = await models.PoolMember.findAll({ where, attributes: ['userId'], raw: true });
+    const targets = [...new Set(members.map((m) => m.userId).filter(Boolean))];
+
+    /*
+     * A piece typed on the spot still has to live on a roadmap, because that
+     * is what the round's machinery assigns from. It goes on the round's own
+     * roadmap for "given by hand", kept apart from the level roadmaps so a
+     * one-off handout never silently becomes what a level does.
+     */
+    let useRoadmapId = roadmapId;
+    let useSteps = stepIndexes;
+    if (!useRoadmapId) {
+      const [roadmap] = await models.Roadmap.findOrCreate({
+        where: { programId: clan.programId, name: `${clan.name} — given by hand` },
+        defaults: {
+          programId: clan.programId,
+          name: `${clan.name} — given by hand`,
+          description: 'Work this round handed out directly, rather than by level.',
+          source: 'org',
+          published: true,
+          skillTags: [],
+          ownerMentorId: actor?.id || clan.leadMentorId || clan.createdBy || null,
+        },
+      });
+      const last = await models.RoadmapTask.findOne({
+        where: { roadmapId: roadmap.id }, order: [['taskOrder', 'DESC']], attributes: ['taskOrder'],
+      });
+      const difficulty = custom.difficulty || 'medium';
+      if (!TASK_POINTS_BY_DIFFICULTY[difficulty]) throw new ValidationError('Choose a difficulty');
+      const days = custom.dueOffsetDays == null || custom.dueOffsetDays === '' ? null : Number(custom.dueOffsetDays);
+      if (days !== null && (!Number.isInteger(days) || days < 1 || days > 365)) {
+        throw new ValidationError('Give a number of days between 1 and 365');
+      }
+      const order = (last?.taskOrder ?? 0) + 1;
+      await models.RoadmapTask.create({
+        roadmapId: roadmap.id,
+        title: String(custom.title).trim().slice(0, 200),
+        description: custom.description ? String(custom.description) : String(custom.title).trim(),
+        deliverable: custom.deliverable ? String(custom.deliverable) : 'Hand in your work here.',
+        type: custom.type || 'assignment',
+        difficulty,
+        taskOrder: order,
+        dueOffsetDays: days,
+      });
+      useRoadmapId = roadmap.id;
+      useSteps = [order - 1];
+    }
+
+    let assigned = 0;
+    let alreadyHad = 0;
+    const failed = [];
+    for (const userId of targets) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const out = await this.giveWork(clanId, userId, { roadmapId: useRoadmapId, stepIndexes: useSteps }, actor);
+        if (out.assigned) assigned += 1; else alreadyHad += 1;
+      } catch (error) {
+        failed.push({ userId, reason: error.message });
+      }
+    }
+
+    await createAuditLog({
+      userId: actor?.id || null,
+      action: 'POOL_CLAN_WORK_ASSIGNED_IN_BULK',
+      entityType: 'Clan',
+      entityId: clan.id,
+      newValues: { roadmapId: useRoadmapId, who: who || (userIds ? 'picked' : 'everyone'), level, assigned, alreadyHad, failed: failed.length },
+    }).catch(() => {});
+
+    return { assigned, alreadyHad, failed, targets: targets.length };
+  }
+
+  /**
    * Take one piece of the round's work away.
    *
    * It stops being given to anybody new and is cancelled for everybody still

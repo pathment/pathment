@@ -137,6 +137,15 @@ exports.addWork = catchAsync(async (req, res) => {
     : 'Added. Anybody who joins at that level is given it.', out, 201);
 });
 
+exports.assignWork = catchAsync(async (req, res) => {
+  const out = await poolClanService.assignWork(req.params.id, req.body || {}, req.user);
+  const bits = [];
+  if (out.assigned) bits.push(`given to ${out.assigned}`);
+  if (out.alreadyHad) bits.push(`${out.alreadyHad} already had it`);
+  if (out.failed.length) bits.push(`${out.failed.length} could not be given it`);
+  ok(res, bits.length ? bits.join(', ') : 'Nobody to give it to', out);
+});
+
 exports.removeWork = catchAsync(async (req, res) => {
   const out = await poolClanService.removeWork(req.params.id, req.params.stepId, req.user);
   ok(res, out.cancelled

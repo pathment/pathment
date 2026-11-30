@@ -274,6 +274,26 @@ export const roundApi = {
     `${at(id)}/work`, body,
   ).then((r) => r.data),
 
+  /**
+   * Give work to a lot of candidates at once: everybody, one level, or a
+   * hand-picked few. Either an existing roadmap (optionally some of its
+   * steps) or a piece of work typed on the spot.
+   *
+   * Not the same as `addWork`, which sets what a LEVEL does and keeps
+   * applying to whoever joins later. This is a handout to the people
+   * standing here now.
+   */
+  assignWork: (id: string, body: {
+    who?: 'everyone' | 'level' | 'picked';
+    level?: string | null;
+    userIds?: string[];
+    roadmapId?: string | null;
+    stepIndexes?: number[] | null;
+    custom?: { title: string; description?: string; difficulty?: string; dueOffsetDays?: number | null };
+  }) => apiClient.post<Envelope<{ assigned: number; alreadyHad: number; failed: unknown[]; targets: number }>>(
+    `${at(id)}/work/assign`, body,
+  ).then((r) => r.data),
+
   /** Take a piece away: cancelled for anybody still carrying it, kept for anybody who handed it in. */
   removeWork: (id: string, stepId: string) =>
     apiClient.delete<Envelope<{ removed: boolean; cancelled: number }>>(`${at(id)}/work/step/${stepId}`)

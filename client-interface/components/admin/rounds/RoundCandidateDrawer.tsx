@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { CalendarClock, Check, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { Drawer } from '@/components/shared/Drawer';
+import { Person } from '@/components/shared/Person';
 import { qk, useApiQuery, useInvalidate } from '@/lib/query';
 import { useConfirm } from '@/lib/context/ConfirmContext';
 import { poolApi } from '@/lib/services/pool-api';
@@ -34,13 +35,22 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   completed: { label: 'Approved', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
 };
 
-export function RoundCandidateDrawer({ round, candidate, onClose, onChange, canAssign, canReview }: {
+export function RoundCandidateDrawer({ round, candidate, onClose, onChange, canAssign, canReview, inline = false }: {
   round: RoundDetail['round'];
   candidate: RoundCandidate;
   onClose: () => void;
   onChange: () => void;
   canAssign: boolean;
   canReview: boolean;
+  /**
+   * Render the panel on the page rather than in a drawer.
+   *
+   * The round's roster is a row of faces with the person you picked below it,
+   * the way clan review works — so the same panel has to live inline there
+   * and in a drawer elsewhere. One component either way: a second copy is how
+   * the two would drift.
+   */
+  inline?: boolean;
 }) {
   const confirm = useConfirm();
   const invalidate = useInvalidate();
@@ -118,11 +128,27 @@ export function RoundCandidateDrawer({ round, candidate, onClose, onChange, canA
   const pending = (data?.extensions || []).filter((e) => e.status === 'pending');
   const answered = (data?.extensions || []).filter((e) => e.status !== 'pending');
 
+  const Shell = ({ children }: { children: React.ReactNode }) => (inline
+    ? <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">{children}</div>
+    : (
+      <Drawer open onClose={onClose} title={candidate.name || candidate.email} subtitle={round.name} width="lg">
+        {children}
+      </Drawer>
+    ));
+
   return (
-    <Drawer open onClose={onClose} title={candidate.name || candidate.email} subtitle={round.name} width="lg">
+    <Shell>
       {loading && !data ? <Spinner /> : (
         <div className="space-y-6">
-          {/* Who they are in this round. */}
+          {/* Who they are in this round. In a drawer the title carries the
+              name; inline there is no title, so it says it here. */}
+          {inline && (
+            <Person
+              person={{ name: candidate.name, email: candidate.email, avatarUrl: candidate.avatarUrl }}
+              size="lg"
+              fallback={candidate.email}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Chip cls="bg-muted text-slate-600 border-border">{candidate.level || 'No level'}</Chip>
             {candidate.decision
@@ -245,6 +271,6 @@ export function RoundCandidateDrawer({ round, candidate, onClose, onChange, canA
           )}
         </div>
       )}
-    </Drawer>
+    </Shell>
   );
 }
