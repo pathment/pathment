@@ -214,8 +214,10 @@ export function TaskProgressTimeline({
       isLast={isLast}
       // Today is written in the box at the bottom, so it gets the delete
       // control but not a second editor saying the same thing twice.
-      canEdit={canWrite}
-      canRewrite={canWrite && !day.isToday}
+      // A day Edorax measured is not the mentee's to rewrite or delete: it is
+      // a record of what happened, not their account of it.
+      canEdit={canWrite && day.entry?.source !== 'edorax'}
+      canRewrite={canWrite && !day.isToday && day.entry?.source !== 'edorax'}
       editing={editing === day.dateKey}
       draft={draft}
       busy={busyDay === day.dateKey}
@@ -381,9 +383,16 @@ function DayRow({
           </p>
           {/* Written afterwards, and said so. A filled-in gap is still worth
               more than an empty one; it is just not the same thing. */}
-          {day.entry?.addedLate && (
+          {day.entry?.addedLate && day.entry?.source !== 'edorax' && (
             <span className="rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-medium text-slate-500">
               added later
+            </span>
+          )}
+          {/* Measured, not written. A mentor reading "48 minutes" should know
+              whether it was counted or claimed. */}
+          {day.entry?.source === 'edorax' && (
+            <span className="rounded-full bg-brand-50 px-1.5 py-px text-[10px] font-medium text-brand-700">
+              from Edorax
             </span>
           )}
           {canRewrite && filled && !editing && (

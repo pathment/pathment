@@ -53,6 +53,23 @@ Roadmaps link into a **reusable directed graph** (`roadmap_links`, migration 053
 - Enrollment progress counts **live (non-cancelled) assigned tasks**, never the template - so completion can't falsely read 100%.
 - Org vs local roadmaps: org = shared/published library; local = a mentor's own (can be imported from org).
 - `dueOffsetDays` makes a step's due date relative to assignment.
+- **A course task's daily log is read, not typed.** `task_progress_entries` is one row per task
+  per day and is shown in the mentee's drawer, the mentor's review drawer and the round review.
+  For a `course` task the work happens on Edorax, which already records the day properly, so
+  `courseService.syncDays` fills those rows from
+  `GET /integrations/v1/progress/daily` on every course sync: active minutes, the chapters
+  finished that day with their scores, and what each sitting was spent on.
+  - A synced row carries `source: 'edorax'` (migration 166) and the enrollment in `external_ref`.
+    `taskProgressService.log` and `.remove` refuse it: a measured day is a record of what
+    happened, not the mentee's account of it, and a mentor reading "48 minutes" must be able to
+    tell counted from claimed.
+  - A day the mentee typed is **never overwritten**. Ours is not a correction of theirs.
+  - A day with time but nothing finished still gets a row — "showed up, finished nothing" is a
+    real signal. A day with nothing at all is absent, so a gap stays a gap.
+  - Edorax buckets by UTC day and Pathment's manual log by the mentee's own zone. The UTC day is
+    kept as given rather than re-bucketed: you cannot re-bucket a daily aggregate without
+    inventing numbers. The row says it came from Edorax, so the day it names is Edorax's.
+  - Safe before Edorax ships its half: a 404 resolves to no days and the sync is a no-op.
 
 ## Related
 [Enrollment & Progress](./enrollment-and-progress.md) · [Blockers & Delays](./blockers-and-delays.md) · [Scheduling](./scheduling.md) · [Gamification](./gamification.md) (points from tasks)

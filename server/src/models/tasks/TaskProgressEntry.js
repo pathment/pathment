@@ -47,6 +47,28 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.INTEGER,
       allowNull: true,
       field: 'minutes_spent'
+    },
+    /*
+     * Who wrote this day (migration 166).
+     *
+     * 'mentee' is their own account of the day. 'edorax' is measured: the
+     * course task's work happens on Edorax, which already records the active
+     * time, the chapters finished and what each sitting was spent on, so the
+     * day is read rather than retyped. The distinction is not bookkeeping —
+     * a measured day must not be editable by the person it measures, and a
+     * mentor must not read it as a self-report.
+     */
+    source: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: 'mentee',
+      validate: { isIn: [['mentee', 'edorax']] }
+    },
+    /** The Edorax enrollment a synced day came from, so two seats never blend. */
+    externalRef: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+      field: 'external_ref'
     }
   }, {
     tableName: 'task_progress_entries',
@@ -55,7 +77,8 @@ module.exports = (sequelize, DataTypes) => {
     indexes: [
       // One entry per task per day, so "logged 3 of 4 days" means something.
       { unique: true, fields: ['assigned_task_id', 'date_key'] },
-      { fields: ['mentee_id', 'date_key'] }
+      { fields: ['mentee_id', 'date_key'] },
+      { fields: ['assigned_task_id', 'source'] }
     ]
   });
 
