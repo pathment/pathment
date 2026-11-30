@@ -1135,13 +1135,26 @@ class SubmissionService {
    * tasks, shaped for the review UI (criteria checklist + submission content).
    */
   async getMentorApprovalsQueue(mentorId) {
+    return this.approvalRows(await this._reviewableTaskWhere(mentorId), { mentorId });
+  }
+
+  /**
+   * The approvals queue, for any set of tasks.
+   *
+   * Pulled out of `getMentorApprovalsQueue` so a selection round can answer in
+   * exactly this shape and reuse the mentor's own review screen rather than
+   * growing a second one beside it. The mentor path passes its reviewable-task
+   * filter and its id; a round passes `{ clanId, status: 'submitted' }` and no
+   * mentor, because a round's work always carries its clan.
+   */
+  async approvalRows(taskWhere, { mentorId = null } = {}) {
     const submissions = await models.TaskSubmission.findAll({
       where: { status: 'pending' },
       include: [{
         model: models.AssignedTask,
         as: 'assignedTask',
         required: true,
-        where: await this._reviewableTaskWhere(mentorId),
+        where: taskWhere,
         include: [
           { model: models.RoadmapTask, as: 'roadmapTask', attributes: ['title', 'type', 'description', 'deliverable', 'acceptanceCriteria', 'pointsBase', 'difficulty'] },
           { model: models.User, as: 'mentee', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] }
@@ -1188,7 +1201,11 @@ class SubmissionService {
       ? await models.UserSettings.findAll({ where: { userId: { [Op.in]: menteeIds } }, attributes: ['userId', 'timezone'] })
       : [];
     const tzByUser = new Map(tzRows.map((r) => [r.userId, r.timezone || 'UTC']));
-    const { map: clanByMentee, clanNameById } = await this._clanByMentee(mentorId, menteeIds);
+    // Only needed to attribute work whose task has no clan (legacy rows), and
+    // only a mentor has a clan map to fall back on.
+    const { map: clanByMentee, clanNameById } = mentorId
+      ? await this._clanByMentee(mentorId, menteeIds)
+      : { map: new Map(), clanNameById: new Map() };
 
     return latest.map((s) => {
       const t = s.assignedTask;

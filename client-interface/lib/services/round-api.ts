@@ -1,7 +1,6 @@
 import { apiClient } from './api-client';
 import type {
   Blocker, PlacementPreview, RoadmapOption, ScoreColumn, ScoreRow, ScoringPolicy, Shortlist, BatchResult,
-  ReviewDetail,
 } from './pool-api';
 
 /**
@@ -76,22 +75,39 @@ export interface RoundCandidate {
   noWorkReason: NoWorkReason;
 }
 
-/** One piece of work waiting for a review in this round. */
-export interface ReviewQueueItem {
+/**
+ * One piece of work waiting for a review in this round.
+ *
+ * It IS a mentor `ApprovalItem` — the server builds both through one row
+ * builder — plus the two things only a round knows: the level the candidate
+ * is doing it at, and what the work is worth on this round's own curve rather
+ * than the programme's standard points.
+ */
+export interface RoundReviewItem {
   submissionId: string;
   taskId: string;
+  /** The round itself, since a round IS the clan the work was assigned in. */
+  clan: { id: string; name: string } | null;
+  roadmapTaskId: string | null;
   version: number;
+  submissionText: string;
+  submissionUrls: string[];
+  files: { id: string | number; fileName: string; fileUrl: string; fileType?: string | null }[];
   submittedAt: string;
   isLate: boolean;
-  kind: 'task' | 'quiz' | 'interview' | 'course';
   title: string;
-  /** What approving it can earn the candidate (rating out of 5, pro rata). */
-  points?: number;
-  required?: boolean;
-  assignmentId?: string | null;
-  /** The level they are doing it at, which is why they were given it. */
+  type: string | null;
+  brief: string | null;
+  deliverable: string | null;
+  criteria: string[];
+  maxPoints: number;
+  dueDate: string | null;
+  menteeTimezone: string | null;
+  isExtensionRequest: boolean;
+  extensionReason: string | null;
+  extensionDays: number | null;
   level?: string | null;
-  member: { id: string; userId: string | null; name: string; email: string; avatarUrl?: string | null };
+  mentee: { id: string; name: string; avatar: string; profilePictureUrl: string | null } | null;
 }
 
 export interface DeletionPreview {
@@ -230,15 +246,16 @@ export const roundApi = {
     apiClient.post(`${at(id)}/extensions/${submissionId}`, { approved, newDueDate: newDueDate || null }),
 
   // ── The shared selection contract ──────────────────────────────────────────
-  /** What is waiting for a review in this round, oldest first. */
+  /**
+   * What is waiting for a review in this round, oldest first.
+   *
+   * Answers in the mentor approvals shape, so the round opens the same review
+   * screen a clan does. Deciding goes through the ordinary
+   * `/submissions/:id/review`, which an admin and the round's mentors are both
+   * authorised for, rather than a second reviewing path of its own.
+   */
   reviewQueue: (id: string) =>
-    apiClient.get<Envelope<{ queue: ReviewQueueItem[] }>>(`${at(id)}/review-queue`).then((r) => r.data.queue ?? []),
-  /** One submission, with the brief, the criteria and every earlier version. */
-  reviewSubmission: (id: string, submissionId: string) =>
-    apiClient.get<Envelope<ReviewDetail>>(`${at(id)}/review/${submissionId}`).then((r) => r.data),
-  /** Rate it and decide. The rating is what the round score is built from. */
-  review: (id: string, submissionId: string, body: Record<string, unknown>) =>
-    apiClient.post<Envelope<ReviewDetail>>(`${at(id)}/review/${submissionId}`, body).then((r) => r.data),
+    apiClient.get<Envelope<{ queue: RoundReviewItem[] }>>(`${at(id)}/review-queue`).then((r) => r.data.queue ?? []),
 
   /** What deleting this round would take with it. Read-only. */
   deletionPreview: (id: string) =>

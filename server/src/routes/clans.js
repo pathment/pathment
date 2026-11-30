@@ -281,6 +281,10 @@ router.post('/:id/selection/extend-all', authenticate, onRound(PERMISSIONS.POOL_
  * Behind POOL_REVIEW, which admins and a round's mentors both hold.
  */
 router.get('/:id/selection/review-queue', authenticate, onRound(PERMISSIONS.POOL_REVIEW), poolClan.reviewQueue);
+// Deciding one is NOT here: it goes through the ordinary
+// `/submissions/:id/review`, the same endpoint the mentor review screen posts
+// to, which `canActOnTask` already authorises for an admin and for the
+// round's mentors. A second reviewing path is how two screens drift apart.
 router.get('/:id/selection/review/:submissionId', authenticate, onRound(PERMISSIONS.POOL_REVIEW), poolClan.reviewSubmission);
 router.post('/:id/selection/review/:submissionId', authenticate, onRound(PERMISSIONS.POOL_REVIEW), poolClan.review);
 router.get('/:id/selection/mentors', authenticate, readRound, poolClan.mentors);

@@ -1,24 +1,35 @@
 'use client';
 
 import { useState } from 'react';
-import { ClipboardCheck, Clock } from 'lucide-react';
-import { useApiQuery, useInvalidate, qk } from '@/lib/query';
-import { roundApi, type ReviewQueueItem, type RoundDetail } from '@/lib/services/round-api';
-import { Person } from '@/components/shared';
+import { ChevronRight, ClipboardCheck, Clock } from 'lucide-react';
+import { qk, useApiQuery, useInvalidate } from '@/lib/query';
+import { roundApi, type RoundDetail } from '@/lib/services/round-api';
+import type { ApprovalItem } from '@/lib/hooks/mentor';
+import { ReviewDrawer } from '@/components/mentor/ReviewDrawer';
+import { Avatar } from '@/components/shared/Avatar';
 import { EmptyState, PanelHeader, Spinner, panel, pts } from '@/components/admin/pools/poolUi';
-import { RoundReviewDrawer } from '@/components/admin/rounds/RoundReviewDrawer';
 
 /**
- * What a round has waiting for a review, and the screen to do one.
+ * What a round has waiting for a review.
  *
- * A round is a clan, so its work also reaches the ordinary review queue of
- * anybody who mentors it — and that is still true. It is not enough on its
- * own: the two live rounds carry no mentors at all (the migration had none to
- * copy, because an old pool had no mentor roster and admins reviewed it), so
- * that queue is empty for everybody and an admin reading "3 waiting for a
- * review" had nowhere to do one. This is the same screen the pool had, for
- * whoever holds `pool.review` — an admin or the round's own mentors.
+ * Deliberately the mentor's own review screen: the same row, the same
+ * `ReviewDrawer`, the same keyboard flow, because reviewing a candidate's
+ * work and reviewing a mentee's work are the same job and an admin should not
+ * have to learn it twice. The server answers in the mentor approvals shape
+ * through the same row builder, so there is nothing here to drift.
+ *
+ * It exists at all because the clan path needs mentors and both live rounds
+ * have none: the migration had none to copy, since an old pool had no mentor
+ * roster and admins reviewed it directly. This is the admin's way in, behind
+ * `pool.review`, which the admin role holds.
  */
+
+function waitedDays(iso: string): number {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return 0;
+  return Math.floor((Date.now() - then) / 86400000);
+}
+
 export function RoundReview({ data, onChange }: { data: RoundDetail; onChange: () => void }) {
   const { round } = data;
   const invalidate = useInvalidate();
@@ -30,7 +41,7 @@ export function RoundReview({ data, onChange }: { data: RoundDetail; onChange: (
     errorMessage: 'Could not load what is waiting for a review',
   });
 
-  const items: ReviewQueueItem[] = queue || [];
+  const items: (ApprovalItem & { level?: string | null })[] = queue || [];
   const open = openAt === null ? null : items[openAt];
 
   const afterDecision = () => {
@@ -46,7 +57,7 @@ export function RoundReview({ data, onChange }: { data: RoundDetail; onChange: (
         title="To review"
         count={items.length}
         subtitle={items.length
-          ? 'Oldest first. Open one to rate it — the rating is what the round score is built from.'
+          ? 'Oldest first, the same screen as a clan review. The rating is what the round score is built from.'
           : 'Nothing is waiting. Work shows up here the moment a candidate hands it in.'}
       />
 
@@ -57,55 +68,61 @@ export function RoundReview({ data, onChange }: { data: RoundDetail; onChange: (
         <div className="px-5 py-6 sm:px-6">
           <EmptyState
             title="Nothing to review yet"
-            text="When a candidate hands something in it waits here, and on the mentors' own review queue."
+            text="When a candidate hands something in it waits here, and in the review queue of anybody who mentors this round."
           />
         </div>
       )}
 
       {items.length > 0 && (
         <ul className="divide-y divide-border">
-          {items.map((item, i) => (
-            <li key={item.submissionId}>
-              <button
-                onClick={() => setOpenAt(i)}
-                className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 text-left transition-colors hover:bg-muted/50 sm:px-6"
-              >
-                <Person
-                  person={{ name: item.member.name, email: item.member.email, avatarUrl: item.member.avatarUrl }}
-                  size="sm"
-                  className="min-w-48 flex-1"
+          {items.map((item, i) => {
+            const waited = waitedDays(item.submittedAt);
+            return (
+              <li key={item.submissionId} className="flex items-center gap-4 px-5 py-4 sm:px-6">
+                <Avatar
+                  name={item.mentee?.name}
+                  src={item.mentee?.profilePictureUrl}
+                  initials={item.mentee?.avatar}
+                  size="md"
                 />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm text-slate-800">{item.title}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {item.level ? `${item.level} · ` : ''}
-                    v{item.version} · handed in {new Date(item.submittedAt).toLocaleDateString()}
-                  </span>
-                </span>
-                {item.isLate && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
-                    <Clock className="h-3 w-3" aria-hidden="true" /> Late
-                  </span>
-                )}
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                  worth {pts(item.points ?? 0)}
-                </span>
-              </button>
-            </li>
-          ))}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-slate-900">{item.title}</p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <span>{item.mentee?.name}</span>
+                    {item.level && (<><span className="text-slate-300">·</span><span>{item.level}</span></>)}
+                    <span className="text-slate-300">·</span>
+                    <span className={waited >= 3 ? 'font-medium text-amber-700' : ''}>
+                      {waited === 0 ? 'today' : `waiting ${waited} day${waited === 1 ? '' : 's'}`}
+                    </span>
+                    {item.isLate && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-1.5 py-0.5 text-rose-700">
+                        <Clock className="h-3 w-3" aria-hidden="true" /> late
+                      </span>
+                    )}
+                    <span className="text-slate-300">·</span>
+                    <span className="tabular-nums">worth {pts(item.maxPoints ?? 0)}</span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setOpenAt(i)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm text-slate-700 hover:border-brand-300 hover:text-brand-700"
+                >
+                  Review <ChevronRight className="h-4 w-4" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 
       {open && (
-        <RoundReviewDrawer
-          roundId={round.id}
+        <ReviewDrawer
           item={open}
+          showMentee
           onClose={() => setOpenAt(null)}
-          onDone={afterDecision}
-          // Queue mode: deciding one takes you to the next rather than closing,
-          // because clearing a round one round trip at a time is the whole job.
           onReviewed={() => {
             afterDecision();
+            // The next one takes the screen, the way the mentor queue works.
             setOpenAt((i) => (i !== null && i + 1 < items.length ? i : null));
           }}
           next={{

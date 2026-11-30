@@ -33,70 +33,42 @@ class PoolClanReviewService {
     return clan;
   }
 
-  /** Latest pending version per piece of work in this round, oldest first. */
+  /**
+   * What is waiting for a review in this round.
+   *
+   * Answers in the mentor approvals shape, through the mentor's own row
+   * builder, so the round opens the SAME review screen a clan does rather
+   * than a second one that drifts from it. The round adds two things of its
+   * own: the candidate's level, and what the work is worth on this round's
+   * curve rather than the programme's standard points.
+   */
   async queue(clanId) {
     const clan = await this._round(clanId);
-    const submissions = await models.TaskSubmission.findAll({
-      where: { status: { [Op.in]: ['pending', 'reviewing'] } },
-      include: [{
-        model: TaskModel(),
-        as: 'assignedTask',
-        required: true,
-        attributes: ['id', 'status', 'dueDate', 'isLate', 'menteeId', 'roadmapTaskId', 'currentSubmissionVersion'],
-        where: { clanId, status: 'submitted' },
-        include: [
-          {
-            model: models.User, as: 'mentee', required: false,
-            attributes: ['id', 'firstName', 'lastName', 'email', 'profilePictureUrl'],
-          },
-          { model: models.RoadmapTask, as: 'roadmapTask', attributes: ['id', 'title', 'type', 'difficulty'] },
-        ],
-      }],
-      // task_submissions has no created_at (timestamps: false); submitted_at is its clock.
-      order: [['submittedAt', 'ASC']],
-    });
+    const rows = await require('./submissionService').approvalRows({ clanId, status: 'submitted' });
+    if (!rows.length) return [];
 
-    const latest = new Map();
-    for (const s of submissions) {
-      const prev = latest.get(s.assignedTaskId);
-      if (!prev || s.version > prev.version) latest.set(s.assignedTaskId, s);
-    }
-
-    // Who each piece belongs to, as the round knows them: the selection record
-    // carries the level and the name an invited candidate was imported under.
     const members = await models.PoolMember.findAll({
-      where: { clanId }, attributes: ['id', 'userId', 'email', 'level', 'details'],
-      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'], required: false }],
+      where: { clanId }, attributes: ['userId', 'level'], raw: true,
     });
-    const memberByUser = new Map(members.filter((m) => m.userId).map((m) => [m.userId, m]));
+    const levelByUser = new Map(members.filter((m) => m.userId).map((m) => [m.userId, m.level]));
 
-    return [...latest.values()].map((s) => {
-      const t = s.assignedTask;
-      const member = t.menteeId ? memberByUser.get(t.menteeId) : null;
-      const user = t.mentee;
+    const curve = poolClanService.difficultyPoints(clan);
+    const taskIds = rows.map((r) => r.taskId);
+    const tasks = await TaskModel().findAll({
+      where: { id: { [Op.in]: taskIds } },
+      attributes: ['id', 'menteeId', 'roadmapTaskId'],
+      include: [{ model: models.RoadmapTask, as: 'roadmapTask', attributes: ['difficulty'], required: false }],
+    });
+    const byTask = new Map(tasks.map((t) => [t.id, t]));
+
+    return rows.map((row) => {
+      const task = byTask.get(row.taskId);
       return {
-        submissionId: s.id,
-        taskId: t.id,
-        version: s.version,
-        submittedAt: s.submittedAt,
-        isLate: t.isLate,
-        kind: 'task',
-        title: t.roadmapTask?.title || 'Work',
-        assignmentId: t.roadmapTaskId || null,
-        // What approving it is worth, on this round's own curve.
-        points: poolClanService.difficultyPoints(clan)[t.roadmapTask?.difficulty || 'medium']
-          ?? poolClanService.difficultyPoints(clan).medium,
-        required: true,
-        level: member?.level || null,
-        member: {
-          id: member?.id || t.menteeId,
-          userId: t.menteeId,
-          email: user?.email || member?.email || '',
-          name: `${user?.firstName || ''} ${user?.lastName || ''}`.trim()
-            || (member ? models.PoolMember.displayName(member) : '')
-            || user?.email || member?.email || 'Candidate',
-          avatarUrl: user?.profilePictureUrl || null,
-        },
+        ...row,
+        level: task?.menteeId ? levelByUser.get(task.menteeId) || null : null,
+        // What approving it earns HERE. The programme's own points mean
+        // nothing in a round, which scores on its own curve.
+        maxPoints: curve[task?.roadmapTask?.difficulty || 'medium'] ?? curve.medium,
       };
     });
   }

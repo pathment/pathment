@@ -63,10 +63,14 @@ describe('the queue', () => {
     const queue = await review.queue(clan.id);
 
     expect(queue).toHaveLength(1);
+    // The mentor approvals shape, so the round opens the same review screen.
     expect(queue[0]).toMatchObject({ title: 'Foundations', version: 1, level: 'beginner' });
-    expect(queue[0].member).toMatchObject({ userId: user.id, email: 'ada@test.com' });
-    // Hard work, on this round's own curve.
-    expect(queue[0].points).toBe(poolClanService.difficultyPoints(clan).hard);
+    expect(queue[0].mentee).toMatchObject({ id: user.id });
+    expect(queue[0].submissionText).toBe('Here it is');
+    expect(Array.isArray(queue[0].files)).toBe(true);
+    expect(queue[0].criteria).toBeDefined();
+    // Worth what this ROUND says, not the programme's standard points.
+    expect(queue[0].maxPoints).toBe(poolClanService.difficultyPoints(clan).hard);
   });
 
   it('shows only the newest version of a piece of work', async () => {
