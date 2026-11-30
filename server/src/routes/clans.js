@@ -262,6 +262,11 @@ router.put('/:id/selection/intake', authenticate, onRound(PERMISSIONS.POOL_MANAG
 router.get('/:id/selection/settings', authenticate, readRound, poolClan.getSettings);
 router.put('/:id/selection/settings', authenticate, onRound(PERMISSIONS.POOL_MANAGE), poolClan.setSettings);
 router.put('/:id/selection/level-rules', authenticate, onRound(PERMISSIONS.POOL_ASSIGN), poolClan.setLevelRules);
+// A round makes its own work: type a piece, say which level, and everybody at
+// that level gets it. Without this the only way to give a round anything was
+// to go and author a roadmap elsewhere first.
+router.post('/:id/selection/work', authenticate, onRound(PERMISSIONS.POOL_ASSIGN), poolClan.addWork);
+router.delete('/:id/selection/work/step/:stepId', authenticate, onRound(PERMISSIONS.POOL_ASSIGN), poolClan.removeWork);
 router.put('/:id/selection/members/:userId/level', authenticate, onRound(PERMISSIONS.POOL_ASSIGN), poolClan.setMemberLevel);
 
 router.get('/:id/selection/members/:userId/work', authenticate, readRound, poolClan.candidateWork);

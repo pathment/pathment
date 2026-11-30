@@ -53,7 +53,12 @@ export interface LevelRule {
 }
 
 /** Why a candidate has been given nothing. `null` when they have work. */
-export type NoWorkReason = 'no_level' | 'no_rule_for_level' | null;
+/**
+ * Why a candidate has nothing. `no_work_set` is the round's own fault rather
+ * than theirs, and it is the one an admin can fix in ten seconds — which is
+ * why the row says it instead of going blank.
+ */
+export type NoWorkReason = 'no_work_set' | 'no_level' | 'no_rule_for_level' | null;
 
 export interface RoundCandidate {
   memberId: string;
@@ -108,6 +113,16 @@ export interface RoundReviewItem {
   extensionDays: number | null;
   level?: string | null;
   mentee: { id: string; name: string; avatar: string; profilePictureUrl: string | null } | null;
+}
+
+/** One piece of a round's own work, as the level screen lists it. */
+export interface RoundWorkStep {
+  id: string;
+  title: string;
+  type: string;
+  difficulty: string;
+  dueOffsetDays: number | null;
+  taskOrder: number;
 }
 
 export interface DeletionPreview {
@@ -246,6 +261,24 @@ export const roundApi = {
     apiClient.post(`${at(id)}/extensions/${submissionId}`, { approved, newDueDate: newDueDate || null }),
 
   // ── The shared selection contract ──────────────────────────────────────────
+  /**
+   * Add one piece of work to a level, and give it to everybody there now.
+   *
+   * The round owns a roadmap per level and appends to it, so nobody has to go
+   * and author one elsewhere before their round can do anything at all.
+   */
+  addWork: (id: string, body: {
+    level: string; title: string; description?: string;
+    type?: string; difficulty?: string; dueOffsetDays?: number | null; deliverable?: string;
+  }) => apiClient.post<Envelope<{ step: RoundWorkStep; roadmapId: string; given: number }>>(
+    `${at(id)}/work`, body,
+  ).then((r) => r.data),
+
+  /** Take a piece away: cancelled for anybody still carrying it, kept for anybody who handed it in. */
+  removeWork: (id: string, stepId: string) =>
+    apiClient.delete<Envelope<{ removed: boolean; cancelled: number }>>(`${at(id)}/work/step/${stepId}`)
+      .then((r) => r.data),
+
   /**
    * What is waiting for a review in this round, oldest first.
    *

@@ -130,6 +130,20 @@ exports.deleteRound = catchAsync(async (req, res) => {
   ok(res, `"${out.name}" deleted`, out);
 });
 
+exports.addWork = catchAsync(async (req, res) => {
+  const out = await poolClanService.addWork(req.params.id, req.body || {}, req.user);
+  ok(res, out.given
+    ? `Added, and given to ${out.given} candidate${out.given === 1 ? '' : 's'} already at that level`
+    : 'Added. Anybody who joins at that level is given it.', out, 201);
+});
+
+exports.removeWork = catchAsync(async (req, res) => {
+  const out = await poolClanService.removeWork(req.params.id, req.params.stepId, req.user);
+  ok(res, out.cancelled
+    ? `Removed, and taken back from ${out.cancelled} candidate${out.cancelled === 1 ? '' : 's'}`
+    : 'Removed', out);
+});
+
 // ─── Review ───────────────────────────────────────────────────────────────────
 
 exports.reviewQueue = catchAsync(async (req, res) => {

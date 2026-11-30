@@ -184,12 +184,20 @@ class PoolClanSelectionService {
       const awaitingReview = mine.filter((t) => t.status === 'submitted' || (t.status === 'completed' && !approvedIds.has(t.id))).length;
       const scored = mine.filter((t) => t.status === 'completed' && approvedIds.has(t.id)).length;
 
-      // Why somebody has nothing. Only worth saying when the round sets work
-      // by level at all — otherwise an empty roster row means the round is
-      // empty, which is obvious from the screen.
+      /*
+       * Why somebody has nothing, always.
+       *
+       * This used to say nothing at all when the round had no level rules
+       * yet, on the grounds that an empty round is obvious from the screen.
+       * It is not: the row simply went blank, and "where is the work" is
+       * exactly the question it left somebody asking. A round with no work
+       * set is the most important case to name, because it is the one the
+       * admin can fix in ten seconds.
+       */
       let noWorkReason = null;
-      if (!mine.length && rules.length) {
-        if (!member.level) noWorkReason = 'no_level';
+      if (!mine.length) {
+        if (!rules.length) noWorkReason = 'no_work_set';
+        else if (!member.level) noWorkReason = 'no_level';
         else if (!ruleLevels.has(member.level)) noWorkReason = 'no_rule_for_level';
       }
 

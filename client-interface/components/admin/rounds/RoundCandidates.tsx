@@ -26,6 +26,10 @@ import { Chip, DECISION, EmptyState, PanelHeader, field, panel, pts } from '@/co
  */
 
 const NO_WORK: Record<string, { text: string; hint: string }> = {
+  no_work_set: {
+    text: 'This round has no work yet',
+    hint: 'Nobody has been given anything because no level has work set. Manage round → Work by level.',
+  },
   no_level: {
     text: 'No level',
     hint: 'They have not been placed at a level, so they have been given nothing and told nothing.',

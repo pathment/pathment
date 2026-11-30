@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Info, Loader2, Waypoints } from 'lucide-react';
+import { Info, Loader2, Plus, Trash2, Waypoints } from 'lucide-react';
 import { useApiQuery } from '@/lib/query';
 import { poolApi } from '@/lib/services/pool-api';
 import { roundApi, type RoundDetail } from '@/lib/services/round-api';
@@ -82,6 +82,22 @@ export function RoundLevelWork({ data, onChange, canAssign }: {
     return [...keys].some((k) => (before[k] || '') !== (chosen[k] || ''));
   }, [chosen, round.levelRules]);
 
+  /** Reload the round AND the roadmap list: both changed when work was added. */
+  const reload = () => { void options.refetch(); onChange(); };
+
+  const removeStep = async (stepId: string, title: string) => {
+    if (!window.confirm(`Remove "${title}"? It is taken back from anybody still carrying it. Work already handed in is kept.`)) return;
+    try {
+      const out = await roundApi.removeWork(round.id, stepId);
+      toast.success(out.cancelled
+        ? `Removed, and taken back from ${out.cancelled} candidate${out.cancelled === 1 ? '' : 's'}`
+        : 'Removed');
+      reload();
+    } catch (e) {
+      toast.error(extractApiErrorMessage(e, 'Could not remove it'));
+    }
+  };
+
   const save = async () => {
     setSaving(true);
     try {
@@ -151,18 +167,29 @@ export function RoundLevelWork({ data, onChange, canAssign }: {
                   : 'Nobody at this level is given anything, and nothing is sent to them.'}
               </p>
               {roadmapId && stepsOf(roadmapId).length > 0 && (
-                <ul className="mt-2 space-y-1 rounded-lg bg-muted/50 px-3 py-2">
+                <ul className="mt-2 divide-y divide-border rounded-lg bg-muted/50 px-3">
                   {stepsOf(roadmapId).map((step) => (
-                    <li key={step.id} className="flex items-baseline justify-between gap-3 text-xs">
+                    <li key={step.id} className="flex items-baseline justify-between gap-3 py-1.5 text-xs">
                       <span className="min-w-0 flex-1 truncate text-slate-600">{step.title}</span>
                       <span className="shrink-0 tabular-nums text-muted-foreground">
                         {daysFor(step)} day{daysFor(step) === 1 ? '' : 's'}
                         {step.dueOffsetDays == null && <span className="text-slate-400"> (default)</span>}
                       </span>
+                      {canAssign && (
+                        <button
+                          onClick={() => void removeStep(step.id, step.title)}
+                          aria-label={`Remove ${step.title}`}
+                          className="shrink-0 rounded p-1 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
               )}
+
+              {canAssign && <AddWork roundId={round.id} level={level.key} onAdded={reload} />}
             </li>
           );
         })}
@@ -176,6 +203,107 @@ export function RoundLevelWork({ data, onChange, canAssign }: {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+
+/**
+ * Type a piece of work and aim it at this level.
+ *
+ * The list above only ever offered whole roadmaps somebody had already
+ * authored elsewhere in the programme, so a round whose programme had none
+ * showed an empty list and no way out of it. The round owns a roadmap per
+ * level and this appends to it: everybody at the level gets the work now, and
+ * anybody who joins at that level later gets it on the way in.
+ */
+function AddWork({ roundId, level, onAdded }: { roundId: string; level: string; onAdded: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ title: '', description: '', difficulty: 'medium', dueOffsetDays: '7' });
+  const [busy, setBusy] = useState(false);
+
+  const add = async () => {
+    if (!form.title.trim()) { toast.error('Give the work a title'); return; }
+    setBusy(true);
+    try {
+      const out = await roundApi.addWork(roundId, {
+        level,
+        title: form.title.trim(),
+        description: form.description.trim() || undefined,
+        difficulty: form.difficulty,
+        dueOffsetDays: form.dueOffsetDays ? Number(form.dueOffsetDays) : null,
+      });
+      toast.success(out.given
+        ? `Added, and given to ${out.given} candidate${out.given === 1 ? '' : 's'} already at this level`
+        : 'Added. Anybody who joins at this level is given it.');
+      setForm({ title: '', description: '', difficulty: 'medium', dueOffsetDays: '7' });
+      setOpen(false);
+      onAdded();
+    } catch (e) {
+      toast.error(extractApiErrorMessage(e, 'Could not add the work'));
+    } finally { setBusy(false); }
+  };
+
+  if (!open) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:text-brand-800"
+      >
+        <Plus className="h-3.5 w-3.5" /> Add a piece of work
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-2 space-y-2 rounded-xl border border-border p-3">
+      <input
+        value={form.title}
+        onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+        placeholder="What they have to do, e.g. Build a REST API"
+        className={field}
+      />
+      <textarea
+        value={form.description}
+        onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+        rows={2}
+        placeholder="The brief (optional)"
+        className={field}
+      />
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-32 flex-1">
+          <label className="mb-1 block text-[11px] font-medium text-slate-500">Difficulty</label>
+          <select
+            value={form.difficulty}
+            onChange={(e) => setForm((f) => ({ ...f, difficulty: e.target.value }))}
+            className={field}
+          >
+            {['easy', 'medium', 'hard', 'expert'].map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+        </div>
+        <div className="w-28">
+          <label className="mb-1 block text-[11px] font-medium text-slate-500">Days to do it</label>
+          <input
+            type="number"
+            min={1}
+            max={365}
+            value={form.dueOffsetDays}
+            onChange={(e) => setForm((f) => ({ ...f, dueOffsetDays: e.target.value }))}
+            className={field}
+          />
+        </div>
+        <div className="flex gap-2">
+          <button onClick={() => setOpen(false)} className="rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-muted">Cancel</button>
+          <button onClick={add} disabled={busy} className={primaryBtn}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
+          </button>
+        </div>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        Counted from the day it reaches each candidate, so a late arrival gets the same window.
+      </p>
     </div>
   );
 }

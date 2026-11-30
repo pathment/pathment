@@ -705,6 +705,174 @@ class PoolClanService {
     return { moved, days: n, level };
   }
 
+  /**
+   * The roadmap this round owns for one level, made on demand.
+   *
+   * A round's work has to live on a roadmap, because everything the round
+   * does — handing work out the moment somebody joins, each step's own "due
+   * N days after it reaches them", scoring by difficulty — already runs on
+   * roadmap steps. Making the admin go and author one first, in another part
+   * of the product, before their round can do anything, is the part that was
+   * wrong. So the round owns one per level and fills it itself.
+   *
+   * An existing rule's roadmap is reused, including one chosen from the
+   * programme's own roadmaps: adding a piece of work to a level that already
+   * points somewhere adds it THERE rather than quietly starting again.
+   */
+  async _roadmapForLevel(clan, level, actor) {
+    const rule = this.ruleFor(clan, level);
+    if (rule?.roadmapId) {
+      const existing = await models.Roadmap.findByPk(rule.roadmapId, { attributes: ['id'] });
+      if (existing) return existing;
+    }
+    return models.Roadmap.create({
+      programId: clan.programId,
+      name: `${clan.name} — ${level}`,
+      description: `The work this round sets for ${level}.`,
+      source: 'org',
+      published: true,
+      skillTags: [],
+      ownerMentorId: actor?.id || clan.leadMentorId || clan.createdBy || null,
+    });
+  }
+
+  /**
+   * Add one piece of work to a level, and give it to everybody at that level.
+   *
+   * This is what the round was missing. Work by level could only point at a
+   * whole roadmap somebody had already authored elsewhere, so a round with no
+   * roadmap in its programme had an empty list and no way out of it — and the
+   * pool this replaced let you simply type a piece of work and say who it was
+   * for.
+   *
+   * Everyone already at the level gets it now; anybody who joins at that
+   * level later gets it on the way in, through the rule this sets. Their days
+   * are counted from when the work reaches THEM, so a late arrival gets the
+   * same window as the first.
+   */
+  async addWork(clanId, { level, title, description = null, type = 'assignment', difficulty = 'medium', dueOffsetDays = null, deliverable = null }, actor) {
+    const clan = await models.Clan.findByPk(clanId);
+    if (!clan) throw new NotFoundError('Clan not found');
+    if (!isPoolClan(clan)) throw new ValidationError('Only a selection round sets work by level');
+
+    const forLevel = String(level || '').trim();
+    if (!forLevel) throw new ValidationError('Say which level this work is for');
+    const name = String(title || '').trim();
+    if (!name) throw new ValidationError('Give the work a title');
+    if (!TASK_POINTS_BY_DIFFICULTY[difficulty]) {
+      throw new ValidationError(`Choose a difficulty: ${Object.keys(TASK_POINTS_BY_DIFFICULTY).join(', ')}`);
+    }
+    const days = dueOffsetDays == null || dueOffsetDays === '' ? null : Number(dueOffsetDays);
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 365)) {
+      throw new ValidationError('Give a number of days between 1 and 365');
+    }
+
+    const roadmap = await this._roadmapForLevel(clan, forLevel, actor);
+    const last = await models.RoadmapTask.findOne({
+      where: { roadmapId: roadmap.id }, order: [['taskOrder', 'DESC']], attributes: ['taskOrder'],
+    });
+    const step = await models.RoadmapTask.create({
+      roadmapId: roadmap.id,
+      title: name.slice(0, 200),
+      description: description ? String(description) : name,
+      // Both are NOT NULL on the model. A piece of work typed in a hurry
+      // still has to say what handing it in looks like, so it falls back to
+      // the plain thing rather than refusing the save.
+      deliverable: deliverable ? String(deliverable) : 'Hand in your work here.',
+      type,
+      difficulty,
+      taskOrder: (last?.taskOrder ?? 0) + 1,
+      dueOffsetDays: days,
+    });
+
+    // The level now has work, which is also what makes a later joiner get it.
+    const rules = this.levelRules(clan).filter((r) => r.level !== forLevel);
+    rules.push({ level: forLevel, roadmapId: roadmap.id, stepIndexes: null });
+    await this.setLevelRules(clan.id, rules, actor);
+
+    // And everybody already standing at that level. Idempotent per person:
+    // `giveWork` skips a step they already hold.
+    const members = await models.PoolMember.findAll({
+      where: { clanId, level: forLevel }, attributes: ['userId'], raw: true,
+    });
+    let given = 0;
+    for (const member of members) {
+      if (!member.userId) continue;
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await this.giveWork(clanId, member.userId, { roadmapId: roadmap.id, stepIndexes: [step.taskOrder - 1] }, actor);
+        given += 1;
+      } catch (error) {
+        logger.warn('[round] could not give new work to a candidate', { clanId, userId: member.userId, message: error.message });
+      }
+    }
+
+    await createAuditLog({
+      userId: actor?.id || null,
+      action: 'POOL_CLAN_WORK_ADDED',
+      entityType: 'Clan',
+      entityId: clan.id,
+      newValues: { level: forLevel, title: name, difficulty, dueOffsetDays: days, given },
+    }).catch(() => {});
+
+    return { step: step.toJSON(), roadmapId: roadmap.id, given };
+  }
+
+  /**
+   * Take one piece of the round's work away.
+   *
+   * It stops being given to anybody new and is cancelled for everybody still
+   * carrying it — but NOT for somebody who has already handed it in. Erasing
+   * what they did to tidy up the round would be the wrong way round, and the
+   * score is built from what was reviewed.
+   */
+  async removeWork(clanId, roadmapTaskId, actor) {
+    const clan = await models.Clan.findByPk(clanId);
+    if (!clan) throw new NotFoundError('Clan not found');
+    if (!isPoolClan(clan)) throw new ValidationError('That clan is not a selection round');
+
+    const step = await models.RoadmapTask.findByPk(roadmapTaskId, { attributes: ['id', 'roadmapId'] });
+    if (!step) throw new NotFoundError('That work does not exist');
+    const rules = this.levelRules(clan);
+    if (!rules.some((r) => r.roadmapId === step.roadmapId)) {
+      throw new NotFoundError('That work is not part of this round');
+    }
+
+    const open = await models.AssignedTask.scope('withPoolWork').findAll({
+      where: {
+        clanId,
+        roadmapTaskId,
+        status: { [Op.in]: ['assigned', 'not_started', 'in_progress', 'revision_needed'] },
+      },
+      attributes: ['id'],
+    });
+    for (const task of open) {
+      // eslint-disable-next-line no-await-in-loop
+      await this.takeWorkBack(clanId, task.id, actor).catch((error) => {
+        logger.warn('[round] could not take work back', { taskId: task.id, message: error.message });
+      });
+    }
+
+    await models.RoadmapTask.destroy({ where: { id: roadmapTaskId } });
+
+    // A level whose roadmap is now empty has no work, and must say so rather
+    // than point at an empty list.
+    const left = await models.RoadmapTask.count({ where: { roadmapId: step.roadmapId } });
+    if (!left) {
+      await this.setLevelRules(clan.id, rules.filter((r) => r.roadmapId !== step.roadmapId), actor);
+    }
+
+    await createAuditLog({
+      userId: actor?.id || null,
+      action: 'POOL_CLAN_WORK_REMOVED',
+      entityType: 'Clan',
+      entityId: clan.id,
+      newValues: { roadmapTaskId, cancelled: open.length },
+    }).catch(() => {});
+
+    return { removed: true, cancelled: open.length };
+  }
+
   /** Every request for more time in this round that nobody has answered. */
   async openExtensions(clanId) {
     const clan = await models.Clan.findByPk(clanId);
