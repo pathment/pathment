@@ -35,6 +35,9 @@ export function RoundClanReview({ data }: { data: RoundDetail }) {
   return <PinnedReview clan={clan} basePath={pathname} />;
 }
 
+/** An admin opens a candidate on the admin person page, never the mentor portal's. */
+const adminProfileHref = (personId: string) => `/admin/mentees/${personId}`;
+
 function PinnedReview({ clan, basePath }: { clan: ClanLite; basePath: string }) {
   const [ready, setReady] = useState(false);
   // Pinned before the screen mounts, so its very first request already asks
@@ -51,7 +54,7 @@ function PinnedReview({ clan, basePath }: { clan: ClanLite; basePath: string }) 
   if (!ready) return null;
   return (
     <PinnedClanScope clan={clan}>
-      <ClanReview pinnedClanId={clan.id} basePath={basePath} keepParams={keep} />
+      <ClanReview pinnedClanId={clan.id} basePath={basePath} keepParams={keep} profileHref={adminProfileHref} />
     </PinnedClanScope>
   );
 }

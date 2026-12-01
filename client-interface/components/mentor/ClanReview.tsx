@@ -80,6 +80,8 @@ const TASK_STATUS_ORDER = ['revision_needed', 'submitted', 'in_progress', 'assig
 
 const AssignTaskDrawer = dynamic(() => import('@/components/mentor/AssignTaskDrawer').then(module => module.AssignTaskDrawer));
 
+const mentorProfileHref = (personId: string) => `/mentor/mentees/${personId}`;
+
 /**
  * Clan review: step through a clan one person at a time.
  *
@@ -93,10 +95,16 @@ const AssignTaskDrawer = dynamic(() => import('@/components/mentor/AssignTaskDra
  * and `keepParams` are the host page's params those links must carry (the
  * round's `?tab=`), so stepping through people never throws you off the tab.
  */
-export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', keepParams = [] }: {
+export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', keepParams = [], profileHref = mentorProfileHref }: {
   pinnedClanId?: string | null;
   basePath?: string;
   keepParams?: string[];
+  /**
+   * Where a person's name and "Profile" go. The mentor's own page by default;
+   * a host in another portal points it at that portal's page, because the
+   * mentor portal turns away anybody who does not hold the mentor role.
+   */
+  profileHref?: (personId: string) => string;
 } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1182,7 +1190,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
             </li>
           ))}
         </ul>
-        {state.action && (
+        {state.action && !pinnedClanId && (
           <Link
             href={state.action.href}
             className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
@@ -1346,7 +1354,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
           <div className="bg-card rounded-2xl border border-slate-200 p-4 sm:p-5">
             <div className="flex flex-col sm:flex-row items-start justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0 w-full sm:w-auto">
-                <Avatar name={mentee!.name} src={mentee!.profilePictureUrl} initials={mentee!.avatar} size="lg" href={`/mentor/mentees/${mentee!.id}`} />
+                <Avatar name={mentee!.name} src={mentee!.profilePictureUrl} initials={mentee!.avatar} size="lg" href={profileHref(mentee!.id)} />
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1443,7 +1451,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
                 >
                   <PauseCircle className="w-4 h-4" />
                 </button>
-                <Link href={`/mentor/mentees/${mentee!.id}`} className="text-xs text-brand-600 hover:text-brand-700 inline-flex items-center gap-0.5 px-2 py-1 rounded-md hover:bg-brand-50">Profile <ArrowUpRight className="w-3.5 h-3.5" /></Link>
+                <Link href={profileHref(mentee!.id)} className="text-xs text-brand-600 hover:text-brand-700 inline-flex items-center gap-0.5 px-2 py-1 rounded-md hover:bg-brand-50">Profile <ArrowUpRight className="w-3.5 h-3.5" /></Link>
               </div>
             </div>
             {/*
@@ -1795,7 +1803,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
         <QuizReviewDrawer taskId={reviewing.taskId} onClose={() => setReviewing(null)} onReviewed={refresh} readOnly={historical} />
       )}
       {reviewing && reviewing.type !== 'interview' && reviewing.type !== 'quiz' && (
-        <ReviewDrawer item={reviewing} onClose={() => setReviewing(null)} onReviewed={refresh} readOnly={historical} />
+        <ReviewDrawer item={reviewing} onClose={() => setReviewing(null)} onReviewed={refresh} readOnly={historical} profileHref={profileHref} />
       )}
 
       {/* Opening a task also respects its type, so an interview/quiz doesn't fall
@@ -1808,7 +1816,21 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
         if (taskType === 'quiz') {
           return <QuizReviewDrawer taskId={taskDetail.id} onClose={() => setTaskDetail(null)} onReviewed={refresh} readOnly={historical} />;
         }
-        return <MenteeTaskDrawer key={taskDetail.id} task={taskDetail} onClose={() => setTaskDetail(null)} onChanged={refresh} readOnly={historical} />;
+        return <MenteeTaskDrawer
+          key={taskDetail.id}
+          task={taskDetail}
+          onClose={() => setTaskDetail(null)}
+          onChanged={refresh}
+          readOnly={historical}
+          // Hosted outside the mentor portal (a round), review it here: the
+          // mentor's feedback page turns away anybody without the mentor role.
+          onReview={pinnedClanId ? () => {
+            const item = queue.find((q) => q.taskId === taskDetail.id);
+            if (!item) { toast.error('Nothing is waiting for a review on this task'); return; }
+            setTaskDetail(null);
+            setReviewing(item);
+          } : undefined}
+        />;
       })()}
 
       {assigning && mentee && (
@@ -1982,7 +2004,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
             )}
             <MenteeRecordPanel menteeId={mentee.id} />
             <Link
-              href={`/mentor/mentees/${mentee.id}`}
+              href={profileHref(mentee.id)}
               className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 dark:text-brand-300"
             >
               Open their full profile <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />

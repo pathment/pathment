@@ -119,6 +119,7 @@ export function RoundReview({ data, onChange }: { data: RoundDetail; onChange: (
         <ReviewDrawer
           item={open}
           showMentee
+          profileHref={(id) => `/admin/mentees/${id}`}
           onClose={() => setOpenAt(null)}
           onReviewed={() => {
             afterDecision();

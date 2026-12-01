@@ -45,6 +45,7 @@ export function ReviewDrawer({
   onReviewed,
   readOnly = false,
   showMentee = false,
+  profileHref = (id: string) => `/mentor/mentees/${id}`,
   next,
   prev,
 }: {
@@ -54,6 +55,8 @@ export function ReviewDrawer({
   readOnly?: boolean;
   /** Show the mentee's photo beside the title (links to their profile). */
   showMentee?: boolean;
+  /** Where the mentee's name goes. The mentor portal's page unless the host says otherwise. */
+  profileHref?: (personId: string) => string;
   /**
    * Step to the next submission in the caller's queue without closing. Pass it
    * only when there is more than one; `disabled` marks the last one.
@@ -221,12 +224,12 @@ export function ReviewDrawer({
               src={item.mentee?.profilePictureUrl}
               initials={item.mentee?.avatar}
               size="sm"
-              href={item.mentee?.id ? `/mentor/mentees/${item.mentee.id}` : undefined}
+              href={item.mentee?.id ? profileHref(item.mentee.id) : undefined}
               title={item.mentee?.name ? `View ${item.mentee.name}'s profile` : undefined}
             />
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               {item.mentee?.id ? (
-                <Link href={`/mentor/mentees/${item.mentee.id}`} className="truncate text-sm font-medium text-slate-800 hover:text-brand-700 hover:underline">
+                <Link href={profileHref(item.mentee.id)} className="truncate text-sm font-medium text-slate-800 hover:text-brand-700 hover:underline">
                   {item.mentee.name}
                 </Link>
               ) : (

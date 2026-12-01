@@ -58,11 +58,19 @@ export function MenteeTaskDrawer({
   onClose,
   onChanged,
   readOnly = false,
+  onReview,
 }: {
   task: any;
   onClose: () => void;
   onChanged: () => void;
   readOnly?: boolean;
+  /**
+   * Review it in place rather than on the mentor portal's feedback page.
+   * A host outside the mentor portal passes this, because that page turns
+   * away anybody without the mentor role; "Edit review" lives only on that
+   * page, so it is not offered then.
+   */
+  onReview?: () => void;
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -134,7 +142,7 @@ export function MenteeTaskDrawer({
   // task opens the same page in edit mode so the mentor can correct feedback.
   const canReview = ["submitted", "revision_needed"].includes(task.status);
   const isReviewed = task.status === "completed";
-  const openReview = () => router.push(`/mentor/tasks/${task.id}/feedback`);
+  const openReview = () => (onReview ? onReview() : router.push(`/mentor/tasks/${task.id}/feedback`));
 
   return (
     <>
@@ -192,7 +200,7 @@ export function MenteeTaskDrawer({
                   Review
                 </button>
               )}
-              {isReviewed && (
+              {isReviewed && !onReview && (
                 <button
                   onClick={openReview}
                   className="px-3 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium inline-flex items-center gap-1.5"
