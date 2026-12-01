@@ -266,6 +266,8 @@ router.put('/:id/selection/level-rules', authenticate, onRound(PERMISSIONS.POOL_
 // that level gets it. Without this the only way to give a round anything was
 // to go and author a roadmap elsewhere first.
 router.post('/:id/selection/work', authenticate, onRound(PERMISSIONS.POOL_ASSIGN), poolClan.addWork);
+// Steps of an existing roadmap, set for a level and given to everybody at it.
+router.post('/:id/selection/work/steps', authenticate, onRound(PERMISSIONS.POOL_ASSIGN), poolClan.addLevelSteps);
 // A handout to the people standing here now, as opposed to what a LEVEL does.
 router.post('/:id/selection/work/assign', authenticate, onRound(PERMISSIONS.POOL_ASSIGN), poolClan.assignWork);
 router.delete('/:id/selection/work/step/:stepId', authenticate, onRound(PERMISSIONS.POOL_ASSIGN), poolClan.removeWork);

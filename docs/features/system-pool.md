@@ -265,8 +265,19 @@ same three tabs (Overview, Candidates, Selection) and the same Manage drawer.
   `authzService.roundUnderReview` counts anybody who may `pool.review` the round as its mentor —
   only for a request that asks as a mentor of that round, only for the caller themselves. The
   admin never joins the round's mentor team to see it.
-- **Work by level** (Manage round) is one roadmap per level. A level left on *No work* gives its
-  candidates nothing and tells them nothing, and the screen says so in those words.
+- **Work by level** (Manage round) gives each level any number of pieces of work through the
+  mentor's own Assign a task drawer (`AssignTaskDrawer` with `forLevel`): steps picked from a
+  programme roadmap (`addLevelSteps`, a rule pointing at that roadmap and the chosen steps, never
+  a copy) or a piece written there (`addWork`, appended to the round's own roadmap for the level,
+  a rule marked `own`). A level can therefore hold several rules. Everything added reaches
+  everybody at the level at once and anybody who joins at it later, and every step is scored.
+  Written work is limited to types a roadmap step can carry by itself (no quiz, interview, course
+  or group discussion, which need per-assignment setup). Removing a picked step drops it from
+  that level's rule and never deletes it from the programme roadmap. A level with no work gives
+  its candidates nothing and tells them nothing.
+- **Clan review on a round** leaves out what a round does not have: no dated session, Finish,
+  History, Schedule, live meeting, attendance, day plan or session tallies. The roster, search,
+  each candidate's work, Assign, reviewing, the quick note and roadblocks stay.
 - What a clan already does is **not** rebuilt: the mentors, the roster, the group chat and
   reviewing handed-in work are the clan's own screens, linked to from here.
 

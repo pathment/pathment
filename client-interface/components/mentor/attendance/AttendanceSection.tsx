@@ -25,6 +25,12 @@ interface AttendanceSectionProps {
    * above the whole page.
    */
   search?: ReactNode;
+  /**
+   * False for a roster with no attendance — a selection round: no filters,
+   * no tallies, no Attendance Sheet, and plain faces. The search and the row
+   * of people stay.
+   */
+  withAttendance?: boolean;
 }
 
 // Sort weight for the "all" view: present → absent → excused → not-yet-marked.
@@ -40,6 +46,7 @@ export function AttendanceSection({
   readOnly = false,
   planProgress,
   search,
+  withAttendance = true,
 }: AttendanceSectionProps) {
   const [currentFilter, setCurrentFilter] = useState<AttendanceFilter>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -59,6 +66,7 @@ export function AttendanceSection({
   }, [cohort, attendance]);
 
   const filteredMentees = useMemo(() => {
+    if (!withAttendance) return cohort;
     if (currentFilter !== 'all') {
       return cohort.filter((m) => attendance[m.id] === currentFilter);
     }
@@ -67,13 +75,14 @@ export function AttendanceSection({
       const wb = SORT_WEIGHT[attendance[b.id] ?? 'null'];
       return wa - wb;
     });
-  }, [cohort, attendance, currentFilter]);
+  }, [cohort, attendance, currentFilter, withAttendance]);
 
   return (
     <div className="space-y-3 mb-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 min-w-0">
           {search}
+          {withAttendance && (<>
           <div className="overflow-x-auto no-scrollbar pb-1 sm:pb-0">
             <AttendanceFilters currentFilter={currentFilter} onFilterChange={setCurrentFilter} />
           </div>
@@ -83,7 +92,9 @@ export function AttendanceSection({
               <span className="text-slate-400 hidden sm:inline"> · {counts.present} P · {counts.absent} A · {counts.excused} E</span>
             )}
           </span>
+          </>)}
         </div>
+        {withAttendance && (
         <button
           onClick={() => setIsModalOpen(true)}
           disabled={readOnly}
@@ -93,6 +104,7 @@ export function AttendanceSection({
           <CheckCircle2 className="w-4 h-4" />
           Attendance Sheet
         </button>
+        )}
       </div>
 
       <div className="bg-card rounded-2xl border border-slate-200">
@@ -112,6 +124,7 @@ export function AttendanceSection({
                   isActive={mentee.id === activeMenteeId}
                   onClick={() => onSelectMentee(originalIndex)}
                   plan={planProgress?.[mentee.id]}
+                  bare={!withAttendance}
                 />
               );
             })}

@@ -50,6 +50,8 @@ export interface LevelRule {
   level: string;
   roadmapId: string;
   stepIndexes: number[] | null;
+  /** The round's own roadmap for this level (work written here), not one it picked steps from. */
+  own?: boolean;
 }
 
 /** Why a candidate has been given nothing. `null` when they have work. */
@@ -270,6 +272,7 @@ export const roundApi = {
   addWork: (id: string, body: {
     level: string; title: string; description?: string;
     type?: string; difficulty?: string; dueOffsetDays?: number | null; deliverable?: string;
+    acceptanceCriteria?: string[]; openSourceOrgIds?: string[]; talkIds?: string[];
   }) => apiClient.post<Envelope<{ step: RoundWorkStep; roadmapId: string; given: number }>>(
     `${at(id)}/work`, body,
   ).then((r) => r.data),
@@ -295,8 +298,13 @@ export const roundApi = {
   ).then((r) => r.data),
 
   /** Take a piece away: cancelled for anybody still carrying it, kept for anybody who handed it in. */
-  removeWork: (id: string, stepId: string) =>
-    apiClient.delete<Envelope<{ removed: boolean; cancelled: number }>>(`${at(id)}/work/step/${stepId}`)
+  /** Steps of an existing roadmap, set for a level and given to everybody at it now and later. */
+  addLevelSteps: (id: string, body: { level: string; roadmapId: string; stepIndexes: number[] }) =>
+    apiClient.post<Envelope<{ roadmapId: string; stepIndexes: number[]; given: number }>>(`${at(id)}/work/steps`, body)
+      .then((r) => r.data),
+  /** Take a step off a level (or every level, without one). */
+  removeWork: (id: string, stepId: string, level?: string) =>
+    apiClient.delete<Envelope<{ removed: boolean; cancelled: number }>>(`${at(id)}/work/step/${stepId}`, { params: level ? { level } : undefined })
       .then((r) => r.data),
 
   /**

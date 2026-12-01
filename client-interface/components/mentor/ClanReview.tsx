@@ -108,6 +108,12 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
 } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  /**
+   * Hosted on a selection round. A round has no dated sessions, meetings,
+   * attendance or day plans — just people, their work, and reviewing it — so
+   * all of that is left out and the screen is the roster and the work.
+   */
+  const onRound = Boolean(pinnedClanId);
   /** A link back to this screen, with the host page's own params kept. */
   const keepKey = keepParams.join(',');
   const reviewHref = useCallback((params?: URLSearchParams | Record<string, string>) => {
@@ -1092,14 +1098,14 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
       else if (k === 'a' && pending[focus]) { e.preventDefault(); if (!historical) approve(pending[focus]); }
       else if (k === 'c' && pending[focus]) { e.preventDefault(); if (!historical) requestChanges(pending[focus]); }
       else if (k === 'r' && pending[focus]) { e.preventDefault(); setReviewing(pending[focus]); }
-      else if (k === 'p') { e.preventDefault(); mark('present'); }
-      else if (k === 'x') { e.preventDefault(); mark('absent'); }
-      else if (k === 'e') { e.preventDefault(); mark('excused'); }
+      else if (k === 'p' && !onRound) { e.preventDefault(); mark('present'); }
+      else if (k === 'x' && !onRound) { e.preventDefault(); mark('absent'); }
+      else if (k === 'e' && !onRound) { e.preventDefault(); mark('excused'); }
       else if (k === '?') { e.preventDefault(); setShowHelp((s) => !s); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, skip, approve, requestChanges, mark, pending, focus, reviewing, assigning, taskDetail, extReview, historyOpen, attOpen, recordOpen]);
+  }, [go, skip, approve, requestChanges, mark, pending, focus, reviewing, assigning, taskDetail, extReview, historyOpen, attOpen, recordOpen, onRound]);
 
   if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-brand-600" /></div>;
   /**
@@ -1238,6 +1244,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
       */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
+          {!onRound && (
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-slate-900 text-xl sm:text-2xl font-bold">Clan review</h1>
             {sessionDateLabel && (
@@ -1247,11 +1254,14 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-0.5"><CheckCircle2 className="w-3 h-3" />Finished</span>
             )}
           </div>
-          <p className="text-slate-600 text-xs sm:text-sm mt-0.5">{idx + 1} of {cohort.length} · {session?.title || 'review each mentee, then finish'}</p>
+          )}
+          <p className={onRound ? 'text-sm font-medium text-slate-700' : 'text-slate-600 text-xs sm:text-sm mt-0.5'}>
+            {idx + 1} of {cohort.length}{onRound ? ' candidates' : ` · ${session?.title || 'review each mentee, then finish'}`}
+          </p>
         </div>
         <div className="flex items-center justify-end gap-1.5 sm:gap-2 flex-wrap">
-          <button onClick={() => setScheduleOpen(true)} disabled={historical} title={historical ? HISTORICAL_TITLE : 'Recurring reviews'} className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-200 text-slate-700 text-xs sm:text-sm hover:bg-slate-50 inline-flex items-center gap-1 disabled:opacity-50"><CalendarClock className="w-3.5 h-3.5 sm:w-4 sm:h-4" /><span className="hidden sm:inline">Schedule</span></button>
-          <button onClick={openHistory} className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-200 text-slate-700 text-xs sm:text-sm hover:bg-slate-50 inline-flex items-center gap-1" title="Past reviews"><History className="w-3.5 h-3.5 sm:w-4 sm:h-4" /><span className="hidden sm:inline">History</span></button>
+          {!onRound && <button onClick={() => setScheduleOpen(true)} disabled={historical} title={historical ? HISTORICAL_TITLE : 'Recurring reviews'} className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-200 text-slate-700 text-xs sm:text-sm hover:bg-slate-50 inline-flex items-center gap-1 disabled:opacity-50"><CalendarClock className="w-3.5 h-3.5 sm:w-4 sm:h-4" /><span className="hidden sm:inline">Schedule</span></button>}
+          {!onRound && <button onClick={openHistory} className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-200 text-slate-700 text-xs sm:text-sm hover:bg-slate-50 inline-flex items-center gap-1" title="Past reviews"><History className="w-3.5 h-3.5 sm:w-4 sm:h-4" /><span className="hidden sm:inline">History</span></button>}
           <button onClick={() => setAssigning(true)} disabled={historical} title={historical ? 'Completed programs are read-only' : 'Assign a task (t)'} className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-200 text-slate-700 text-xs sm:text-sm hover:bg-slate-50 inline-flex items-center gap-1 disabled:opacity-50"><Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />Assign task</button>
           <button onClick={() => setShowHelp(true)} className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:bg-slate-100 hidden sm:inline-flex" title="Shortcuts"><Keyboard className="w-4 h-4" /></button>
           {/* The live-review button lands here, from the meeting panel. */}
@@ -1272,6 +1282,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
               It turns solid only once everyone has been seen, so it reads as
               "ready" rather than as the obvious next click from the start.
           */}
+          {!onRound && (
           <button
             onClick={finishOrReopen}
             disabled={historical}
@@ -1290,6 +1301,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
               ? (<><RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />Reopen</>)
               : (<><CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />{allSeen ? 'Finish' : `Finish · ${pendingCount} left`}</>)}
           </button>
+          )}
           </div>
         </div>
       </div>
@@ -1306,7 +1318,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
 
       {/* Live video (Jitsi): start the room, auto-attendance, contribution points.
           Idle it is a button in the header; live it is the call, here. */}
-      {session && (session.id || isDraft) && (
+      {!onRound && session && (session.id || isDraft) && (
         <ReviewMeetingPanel sessionId={session.id} isDraft={isDraft} ensureSession={ensureSession} onAttendanceSync={syncMeetingAttendance} onEnded={loadSession} readOnly={historical} buttonSlot={meetingSlot} />
       )}
 
@@ -1321,6 +1333,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
         isSaving={isSavingAttendance}
         readOnly={historical}
         search={menteeSearch}
+        withAttendance={!onRound}
       />
 
       {deferred.size > 0 && (
@@ -1549,6 +1562,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
             menteeName={mentee!.name}
             clanId={effectiveClanId}
             readOnly={historical}
+            noPlan={onRound}
             tasks={sortedDayTasks}
             completedTasks={completedTasks}
             tasksLoading={tasksLoading}
@@ -1627,6 +1641,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
           )}
 
           {/* Attendance */}
+          {!onRound && (
           <div className="bg-card rounded-2xl border border-slate-200 p-5">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-semibold text-slate-900">Attendance</h3>
@@ -1656,6 +1671,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
             {session?.status === 'finished' && <p className="text-[11px] text-slate-400 mt-2">This review is finished — reopen it to make changes.</p>}
             {!session && !sessionLoading && <p className="text-[11px] text-amber-600 mt-2">Couldn&apos;t load today&apos;s review session — marks won&apos;t save until it loads.</p>}
           </div>
+          )}
 
           {/* Quick note */}
           <div className="bg-card rounded-2xl border border-slate-200 p-5">
@@ -1693,6 +1709,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
           </div>
 
           {/* Progress / finish */}
+          {!onRound && (
           <div className="bg-card rounded-2xl border border-slate-200 p-5">
             <h3 className="font-semibold text-slate-900 mb-3">Session progress</h3>
             <div className="text-sm space-y-1.5">
@@ -1714,6 +1731,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
               <p className="mt-3 text-[11px] text-slate-500 text-center">Finished {new Date(session.finishedAt).toLocaleString()}</p>
             )}
           </div>
+          )}
         </div>
       </div>
 

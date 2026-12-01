@@ -24,6 +24,8 @@ interface MenteeAttendanceCardProps {
   isActive: boolean;
   onClick: () => void;
   plan?: FacePlan;
+  /** Just the face and the review dot: no attendance badge and no day-plan ring (a selection round has neither). */
+  bare?: boolean;
 }
 
 /**
@@ -46,7 +48,7 @@ const BADGE: Record<NonNullable<Attendance> | 'null', { cls: string; Icon: typeo
   null: { cls: 'bg-slate-300 text-white', Icon: HelpCircle },
 };
 
-export function MenteeAttendanceCard({ mentee, attendance, isActive, onClick, plan }: MenteeAttendanceCardProps) {
+export function MenteeAttendanceCard({ mentee, attendance, isActive, onClick, plan, bare = false }: MenteeAttendanceCardProps) {
   const key = (attendance ?? 'null') as NonNullable<Attendance> | 'null';
   const { cls: badgeCls, Icon } = BADGE[key];
   const initials = mentee.avatar || getInitials(mentee.name);
@@ -63,7 +65,7 @@ export function MenteeAttendanceCard({ mentee, attendance, isActive, onClick, pl
     <button
       ref={ref}
       onClick={onClick}
-      title={faceTitle(mentee, attendance, plan)}
+      title={bare ? mentee.name : faceTitle(mentee, attendance, plan)}
       aria-pressed={isActive}
       className={`group/card relative flex shrink-0 snap-start flex-col items-center gap-2 rounded-2xl px-1.5 pb-1.5 pt-2 outline-none transition-colors ${
         isActive ? 'w-[92px] bg-brand-50/80 dark:bg-brand-500/10' : 'w-[84px]'
@@ -82,7 +84,7 @@ export function MenteeAttendanceCard({ mentee, attendance, isActive, onClick, pl
         {/* Today's plan, as a ring that fills. */}
         <div className={`relative rounded-full p-[5px] transition-transform duration-200 group-hover/card:-translate-y-0.5 ${
           isActive ? 'scale-110 drop-shadow-[0_6px_12px_rgba(16,185,129,0.25)]' : ''}`}>
-          <PlanRing plan={plan} />
+          {!bare && <PlanRing plan={plan} />}
           <div className="relative rounded-full bg-card p-[1px]">
             <Avatar
               name={mentee.name}
@@ -102,11 +104,13 @@ export function MenteeAttendanceCard({ mentee, attendance, isActive, onClick, pl
         )}
 
         {/* Status badge — bottom-right tick / cross / dash / question. */}
+        {!bare && (
         <span
           className={`absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full border-2 border-card flex items-center justify-center ${badgeCls}`}
         >
           <Icon className="w-3 h-3" strokeWidth={3} />
         </span>
+        )}
       </div>
 
       <span

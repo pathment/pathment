@@ -40,12 +40,14 @@ type Pending = { taskId: string; submissionId: string; title?: string; type?: st
  */
 export function TodayTimeline<P extends Pending>({
   menteeId, menteeName, clanId, readOnly, tasks, completedTasks, tasksLoading,
-  pending, renderPending, renderTaskRow, onAssign, reloadKey, onProgress, onChanged,
+  pending, renderPending, renderTaskRow, onAssign, reloadKey, onProgress, onChanged, noPlan = false,
 }: {
   menteeId: string;
   menteeName: string;
   clanId: string | null;
   readOnly: boolean;
+  /** Just their work: no day plan, no Plan day, no "set up their day" (a selection round). */
+  noPlan?: boolean;
   /** Their open + finished work, excluding what waits for review. */
   tasks: Task[];
   completedTasks: Task[];
@@ -141,7 +143,7 @@ export function TodayTimeline<P extends Pending>({
   const plannedTotal = slots.reduce((n, s) => n + s.items.length, 0);
   const plannedDone = slots.reduce((n, s) => n + s.items.filter((i) => i.status === 'completed').length, 0);
   const pct = plannedTotal ? Math.round((plannedDone / plannedTotal) * 100) : 0;
-  const hasPlan = slots.length > 0;
+  const hasPlan = !noPlan && slots.length > 0;
   const first_ = menteeName.split(' ')[0];
 
   const counts = { all: null, review: shownPending.length, open: openTasks.length, done: doneTasks.length };
@@ -241,7 +243,7 @@ export function TodayTimeline<P extends Pending>({
         <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-              <CalendarClock className="h-4 w-4 text-brand-600" aria-hidden /> Today
+              <CalendarClock className="h-4 w-4 text-brand-600" aria-hidden /> {noPlan ? 'Their work' : 'Today'}
             </h3>
             {hasPlan && (
               <span className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -262,7 +264,7 @@ export function TodayTimeline<P extends Pending>({
                   <CheckSquare className="h-3.5 w-3.5" />{selecting ? 'Done' : 'Select'}
                 </button>
               )}
-              {!readOnly && (
+              {!readOnly && !noPlan && (
                 <button type="button" onClick={() => setPlanOpen(true)}
                   className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-brand-700 dark:text-slate-300 dark:hover:bg-white/5"
                   title="Make, retime or lock blocks">
@@ -411,7 +413,7 @@ export function TodayTimeline<P extends Pending>({
               )}
 
               {/* No plan: say so, and make fixing it one click. */}
-              {!hasPlan && !narrowed && (
+              {!hasPlan && !narrowed && !noPlan && (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-2.5 dark:border-slate-700">
                   <CalendarClock className="h-4 w-4 shrink-0 text-slate-400" />
                   <p className="min-w-0 flex-1 text-xs text-muted-foreground">

@@ -146,8 +146,15 @@ exports.assignWork = catchAsync(async (req, res) => {
   ok(res, bits.length ? bits.join(', ') : 'Nobody to give it to', out);
 });
 
+exports.addLevelSteps = catchAsync(async (req, res) => {
+  const out = await poolClanService.addLevelSteps(req.params.id, req.body || {}, req.user);
+  ok(res, out.given
+    ? `Added, and given to ${out.given} candidate${out.given === 1 ? '' : 's'} already at that level`
+    : 'Added. Anybody who joins at that level is given it.', out, 201);
+});
+
 exports.removeWork = catchAsync(async (req, res) => {
-  const out = await poolClanService.removeWork(req.params.id, req.params.stepId, req.user);
+  const out = await poolClanService.removeWork(req.params.id, req.params.stepId, req.user, { level: req.query.level || null });
   ok(res, out.cancelled
     ? `Removed, and taken back from ${out.cancelled} candidate${out.cancelled === 1 ? '' : 's'}`
     : 'Removed', out);

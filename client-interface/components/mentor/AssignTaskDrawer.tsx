@@ -12,7 +12,7 @@ import { mentorApi } from '@/lib/services/mentor-api';
 import { groupDiscussionsApi, scenarioLength, SCENARIO_MAX_CHARS } from '@/lib/services/group-discussions-api';
 import { CharacterCount } from '@/components/shared/CharacterCount';
 import { useApiQuery, useInvalidate, qk } from '@/lib/query';
-import { useMentorRoadmaps } from '@/lib/hooks/mentor';
+import { useMentorRoadmaps, type LinearRoadmap } from '@/lib/hooks/mentor';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { RoadmapStepsDrawer } from '@/components/mentor/RoadmapStepsDrawer';
 import { StepCustomizeModal } from '@/components/mentor/StepCustomizeModal';
@@ -90,6 +90,32 @@ export interface AssignDrawerMentee {
 }
 
 /**
+ * What the drawer hands back when it is setting a LEVEL's work rather than
+ * assigning to people: steps of an existing roadmap, or one piece written here.
+ */
+export type LevelWork =
+  | { source: 'roadmap'; roadmapId: string; stepIndexes: number[] }
+  | {
+    source: 'custom';
+    title: string;
+    description: string;
+    type: string;
+    difficulty: string;
+    deliverable?: string;
+    acceptanceCriteria?: string[];
+    openSourceOrgIds?: string[];
+    talkIds?: string[];
+    dueOffsetDays: number;
+  };
+
+/**
+ * The types a level's work can be. A level's work is a roadmap step, and a
+ * step cannot carry a quiz kit, an interview kit, a course seat or a
+ * discussion group, all of which are set up per assignment.
+ */
+const LEVEL_TYPES = ['assignment', 'project', 'reading', 'video', 'open_source', 'talk'];
+
+/**
  * AssignTaskDrawer - accessible right-side drawer to assign a custom task to one
  * mentee (single) or many (bulk). Replaces the old broken /mentor/tasks?tab=create
  * navigation. Full fields + focus trap + Escape + ARIA, re-skinned indigo/slate.
@@ -103,6 +129,7 @@ export function AssignTaskDrawer({
   scheduleSlotId,
   slotLabel,
   clanId,
+  forLevel,
 }: {
   mode: 'single' | 'bulk';
   mentee?: AssignDrawerMentee;
@@ -128,9 +155,24 @@ export function AssignTaskDrawer({
    * either way, so passing it is always the narrower, safer question.
    */
   clanId?: string;
+  /**
+   * Set a LEVEL's work instead of assigning to people (a selection round's
+   * Work by level). The same drawer — custom work or steps from a roadmap —
+   * but nobody is picked: `onSubmit` adds it to the level, which gives it to
+   * everybody at that level now and to anybody who joins at it later.
+   */
+  forLevel?: {
+    label: string;
+    /** The roadmaps to pick steps from (the round's programme). */
+    roadmaps: LinearRoadmap[];
+    /** Returns the line to show once it is added. */
+    onSubmit: (work: LevelWork) => Promise<string>;
+  };
 }) {
   const { clans, activeClanId } = useClan();
-  const historical = isHistoricalCohortClan(
+  // A level's work belongs to the round, not to whichever clan the viewer's
+  // own mentor picker happens to be on.
+  const historical = !forLevel && isHistoricalCohortClan(
     activeClanId === ALL_CLANS ? null : clans.find((c) => c.id === activeClanId),
   );
   const [source, setSource] = useState<AssignSource>('custom');
@@ -142,7 +184,9 @@ export function AssignTaskDrawer({
   const { shown, beginExit } = useDrawerMotion(onClose);
 
   // roadmap mode
-  const { local: localRoadmaps, loading: roadmapsLoading } = useMentorRoadmaps();
+  const mentorRoadmaps = useMentorRoadmaps();
+  const localRoadmaps = forLevel ? forLevel.roadmaps : mentorRoadmaps.local;
+  const roadmapsLoading = forLevel ? false : mentorRoadmaps.loading;
   /**
    * The roadmap list had no ceiling and no search, so it grew with the
    * library: a workspace with twenty roadmaps pushed the steps, the
@@ -292,7 +336,9 @@ export function AssignTaskDrawer({
   const selectedCourse = courses.find((c) => c.courseId === courseId) || null;
   // Per-mentee reasons from the last attempt, so a bulk assign says who and why.
   const [courseErrors, setCourseErrors] = useState<Record<string, string>>({});
-  const typeOptions: readonly string[] = coursesConnected ? [...TYPES, 'course'] : TYPES;
+  const typeOptions: readonly string[] = forLevel
+    ? TYPES.filter((t) => LEVEL_TYPES.includes(t))
+    : coursesConnected ? [...TYPES, 'course'] : TYPES;
   // A restored draft may name the Course type after the connection went away.
   useEffect(() => {
     if (isCourse && !coursesStatusLoading && !coursesConnected) setType('assignment');
@@ -329,7 +375,9 @@ export function AssignTaskDrawer({
   const titleRef = useRef<HTMLInputElement>(null);
   const titleId = 'assign-task-title';
   const submitRef = useRef<() => Promise<void>>(async () => {});
-  const draftKey = `pathment:assign-task:${mode}:${mentee?.id ?? 'bulk'}`;
+  const draftKey = forLevel
+    ? `pathment:assign-task:level:${forLevel.label}`
+    : `pathment:assign-task:${mode}:${mentee?.id ?? 'bulk'}`;
 
   type AssignDraft = {
     schedule?: TaskScheduleDraft;
@@ -483,7 +531,8 @@ export function AssignTaskDrawer({
   // duplicating. We surface it as a note, not a hard block.
   const blockSet = new Set<string>();
   const targetIds = rawTargetIds.filter((id) => !blockSet.has(id));
-  const targetCount = targetIds.length;
+  // A level's work goes to whoever is at the level, so nobody is picked here.
+  const targetCount = forLevel ? 1 : targetIds.length;
   const blockedCount = rawTargetIds.length - targetCount;
   const courseReady = !!courseId && targetCount > 0;
   const menteeName = (id: string) => (mentee?.id === id ? mentee.name : cohort.find((m) => m.id === id)?.name) || 'A mentee';
@@ -500,13 +549,40 @@ export function AssignTaskDrawer({
       return;
     }
     // Multi-clan mentors must pick Standee vs cohort so work never lands on the wrong side.
-    if (activeClanId === ALL_CLANS && clans.length > 1) {
+    if (!forLevel && activeClanId === ALL_CLANS && clans.length > 1) {
       toast.error('Select a clan in the sidebar before assigning work.');
       return;
     }
     if (!canSubmit || saving) return;
     try {
       setSaving(true);
+
+      // ── Set a level's work ───────────────────────────────────────────────
+      if (forLevel) {
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const due = new Date(`${dueISO()}T00:00:00`);
+        const days = Math.min(365, Math.max(1, Math.round((due.getTime() - today.getTime()) / 86400000)));
+        const work: LevelWork = source === 'roadmap'
+          ? { source: 'roadmap', roadmapId, stepIndexes: [...selectedSteps].sort((a, b) => a - b) }
+          : {
+            source: 'custom',
+            title: title.trim(),
+            description: cleanHtml(description),
+            type,
+            difficulty,
+            deliverable: deliverable.trim() || undefined,
+            acceptanceCriteria: cleanCriteria.length ? cleanCriteria : undefined,
+            openSourceOrgIds: type === 'open_source' ? openSourceOrgs.map((o) => o.id) : undefined,
+            talkIds: type === 'talk' ? talks.map((t) => t.id) : undefined,
+            dueOffsetDays: days,
+          };
+        const message = await forLevel.onSubmit(work);
+        toast.success(message);
+        clearFormDraft(draftKey);
+        onAssigned?.();
+        beginExit();
+        return;
+      }
 
       // ── Assign from a roadmap ────────────────────────────────────────────
       if (source === 'roadmap') {
@@ -661,9 +737,11 @@ export function AssignTaskDrawer({
                 <Avatar name={mentee.name} src={mentee.avatarUrl ?? null} size="md" className="shrink-0" />
               )}
               <div className="min-w-0">
-                <h2 id={titleId} className="font-semibold text-slate-900">Assign a task</h2>
+                <h2 id={titleId} className="font-semibold text-slate-900">{forLevel ? `Add work for ${forLevel.label}` : 'Assign a task'}</h2>
                 <p className="truncate text-sm text-slate-500">
-                  {mode === 'bulk'
+                  {forLevel
+                    ? 'Everyone at this level gets it now, and anyone who joins at it later'
+                    : mode === 'bulk'
                     ? `${selected.size} mentee${selected.size === 1 ? '' : 's'} selected`
                     : [
                       `to ${mentee?.name ?? 'mentee'}`,
@@ -950,6 +1028,8 @@ export function AssignTaskDrawer({
                     onDueChange={(next) => { setDueDays(next.days); setDueExact(next.exact); }}
                     schedule={schedule}
                     onScheduleChange={setSchedule}
+                    // A level's work is due N days after it reaches each person; it does not repeat.
+                    repeat={!forLevel}
                   />
                 )}
 
@@ -1237,6 +1317,7 @@ export function AssignTaskDrawer({
                                     </span>
                                   )}
                                   <button type="button" title="View / customize step"
+                                    hidden={!!forLevel}
                                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); setCustomizeStep({ step: selectedRoadmap.steps[s.index], index: s.index }); }}
                                     className="p-1 rounded-md text-slate-400 hover:text-brand-600 hover:bg-slate-100 shrink-0"><Eye className="w-3.5 h-3.5" /></button>
                                 </label>
@@ -1247,7 +1328,7 @@ export function AssignTaskDrawer({
                         </div>
                       );
                     })()}
-                    {selectedRoadmap && selectedRoadmap.steps.length > 0 && (
+                    {selectedRoadmap && selectedRoadmap.steps.length > 0 && !forLevel && (
                       <div>
                         <span className="block text-sm font-medium text-slate-700 mb-1.5">Deadline <span className="text-slate-400 font-normal">(optional)</span></span>
                         <div className="flex flex-wrap gap-1.5 mb-1.5">
@@ -1266,7 +1347,7 @@ export function AssignTaskDrawer({
                   </div>
                 )}
 
-                {mode === 'bulk' && (
+                {mode === 'bulk' && !forLevel && (
                   <div className="border-t border-slate-200 pt-4">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-sm font-medium text-slate-700">
@@ -1331,7 +1412,9 @@ export function AssignTaskDrawer({
                 <button onClick={closeKeepingDraft} className="px-4 py-2 border border-slate-200 text-slate-700 rounded-xl text-sm hover:bg-slate-50">Cancel</button>
                 <button onClick={submit} disabled={!canSubmit || saving} title={source === 'custom' && isCourse && !courseId ? 'Choose a course first' : 'Ctrl+Enter'} className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm inline-flex items-center gap-2 disabled:opacity-50">
                   {saving ? <Loader2 className="w-4 h-4 animate-spin text-brand-600" /> : <Check className="w-4 h-4" />}
-                  {source === 'roadmap'
+                  {forLevel
+                    ? (source === 'roadmap' ? `Add ${selectedSteps.size} step${selectedSteps.size === 1 ? '' : 's'} to ${forLevel.label}` : `Add to ${forLevel.label}`)
+                    : source === 'roadmap'
                     ? (mode === 'bulk' ? `Assign roadmap to ${targetCount}` : 'Assign roadmap')
                     : isCourse ? (mode === 'bulk' ? `Assign course to ${selected.size}` : 'Assign course')
                     : (schedule.mode !== 'now' ? `Schedule${mode === 'bulk' ? ` for ${selected.size}` : ' task'}` : mode === 'bulk' ? `Assign to ${selected.size}` : 'Assign task')}
