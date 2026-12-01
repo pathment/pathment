@@ -51,15 +51,26 @@ class ApplicationRemovalService {
     const cohort = app.cohort;
     const members = await models.PoolMember.findAll({
       where: { applicationId: app.id, [Op.or]: [{ decision: null }, { decision: { [Op.notIn]: ['withdrawn', 'disqualified'] } }] },
-      include: [{ model: models.CandidatePool, as: 'pool', attributes: ['id', 'name'] }],
+      include: [
+        { model: models.CandidatePool, as: 'pool', attributes: ['id', 'name'] },
+        { model: models.Clan, as: 'round', attributes: ['id', 'name'] },
+      ],
     });
     const pools = [];
     for (const m of members) {
+      // A place is either in an old `CandidatePool` (poolId) or in a selection
+      // round, which is a clan (clanId). The two are withdrawn differently.
+      const roundId = m.poolId ? null : m.clanId;
       // eslint-disable-next-line no-await-in-loop
       const openTasks = await models.AssignedTask.scope('withPoolWork').count({
-        where: { poolMemberId: m.id, status: { [Op.notIn]: ['completed', 'cancelled'] } },
+        where: roundId
+          ? { menteeId: m.userId, clanId: roundId, status: { [Op.notIn]: ['completed', 'cancelled'] } }
+          : { poolMemberId: m.id, status: { [Op.notIn]: ['completed', 'cancelled'] } },
       });
-      pools.push({ memberId: m.id, poolId: m.poolId, poolName: m.pool?.name || 'Pool', openTasks, placed: !!m.placedAt });
+      pools.push({
+        memberId: m.id, poolId: m.poolId, roundId,
+        poolName: m.pool?.name || m.round?.name || 'Selection round', openTasks, placed: !!m.placedAt,
+      });
     }
 
     let invite = null;
@@ -104,6 +115,48 @@ class ApplicationRemovalService {
     };
   }
 
+  /**
+   * Take an applicant out of a selection round (a clan of kind 'pool').
+   *
+   * `poolMemberService.exit` is the old `CandidatePool`'s path and looks the
+   * pool up by id — a round has none, which is what failed every removal of
+   * somebody in a round with "Pool not found". Same outcome here: course
+   * seats released, open round work cancelled, the record marked withdrawn
+   * (kept, with the reason), and their place in the round ended.
+   */
+  async _withdrawFromRound(place, text, actor, now) {
+    const member = await models.PoolMember.findByPk(place.memberId);
+    if (!member) return;
+    const reason = `Removed from the intake: ${text}`.slice(0, 2000);
+    const open = { menteeId: member.userId, clanId: place.roundId, status: { [Op.notIn]: ['completed', 'cancelled'] } };
+    if (member.userId) {
+      const tasks = await models.AssignedTask.scope('withPoolWork').findAll({ where: open, attributes: ['id'] });
+      const courseService = require('./courseService');
+      for (const task of tasks) {
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          await courseService.cancelForTask(task);
+        } catch (error) {
+          console.warn('[intake] course seat not released on round withdrawal:', task.id, error.message);
+        }
+      }
+    }
+    await sequelize.transaction(async (transaction) => {
+      await member.update({
+        decision: 'withdrawn', decisionReason: reason, decidedById: actor.id, decidedAt: now, placement: {},
+      }, { transaction });
+      if (!member.userId) return;
+      await models.AssignedTask.scope('withPoolWork').update(
+        { status: 'cancelled', cancelledBy: actor.id, cancelledAt: now, cancellationReason: reason },
+        { where: open, transaction },
+      );
+      await models.ClanMembership.update(
+        { status: 'removed', leftAt: now },
+        { where: { clanId: place.roundId, userId: member.userId, role: 'mentee', status: { [Op.in]: ['active', 'paused'] } }, transaction },
+      );
+    });
+  }
+
   /** Remove the application and undo what it started. `reason` is required and kept. */
   async remove(applicationId, { reason } = {}, actor) {
     const text = String(reason || '').trim();
@@ -119,8 +172,13 @@ class ApplicationRemovalService {
     const poolMemberService = require('./poolMemberService');
     for (const p of pools) {
       if (p.placed) continue; // placed into a clan from the pool: handled with the programme below
-      // eslint-disable-next-line no-await-in-loop
-      await poolMemberService.exit(p.poolId, p.memberId, 'withdrawn', `Removed from the intake: ${text}`, actor);
+      if (p.roundId) {
+        // eslint-disable-next-line no-await-in-loop
+        await this._withdrawFromRound(p, text, actor, now);
+      } else {
+        // eslint-disable-next-line no-await-in-loop
+        await poolMemberService.exit(p.poolId, p.memberId, 'withdrawn', `Removed from the intake: ${text}`, actor);
+      }
       undone.pools.push({ poolId: p.poolId, poolName: p.poolName, tasksCancelled: p.openTasks });
     }
 
