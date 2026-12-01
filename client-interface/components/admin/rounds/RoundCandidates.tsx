@@ -9,6 +9,7 @@ import { MenteeCarousel } from '@/components/mentor/attendance/MenteeCarousel';
 import { RoundFace } from '@/components/admin/rounds/RoundFace';
 import { AssignWorkDrawer } from '@/components/admin/rounds/AssignWorkDrawer';
 import { OpenClanReview } from '@/components/admin/rounds/OpenClanReview';
+import { RoundCandidateWork } from '@/components/admin/rounds/RoundCandidateWork';
 import { ExtendEveryone } from '@/components/admin/rounds/ExtendEveryone';
 import { workspacePath } from '@/lib/services/workspace-scope';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
@@ -259,21 +260,30 @@ export function RoundCandidates({ data, onChange, canAssign, canReview }: {
                 </p>
               )}
 
-              {picked.userId ? (
+              {/*
+                Their work, through the mentor's own task and assign drawers.
+                The round's own panel below keeps what is round-specific: the
+                requests for more time, waiting on a person to answer.
+              */}
+              <RoundCandidateWork
+                key={`${picked.memberId}-work`}
+                round={round}
+                candidate={picked}
+                onChange={onChange}
+                canAssign={canAssign}
+              />
+
+              {picked.userId && (
                 <RoundCandidateDrawer
                   key={picked.memberId}
                   round={round}
                   candidate={picked}
                   onClose={() => undefined}
                   onChange={onChange}
-                  canAssign={canAssign}
+                  canAssign={false}
                   canReview={canReview}
                   inline
                 />
-              ) : (
-                <p className="rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm text-slate-600">
-                  They have been invited but have not made an account yet, so there is nothing to give them.
-                </p>
               )}
             </div>
           )}

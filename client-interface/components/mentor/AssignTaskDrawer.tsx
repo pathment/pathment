@@ -102,6 +102,7 @@ export function AssignTaskDrawer({
   onAssigned,
   scheduleSlotId,
   slotLabel,
+  clanId,
 }: {
   mode: 'single' | 'bulk';
   mentee?: AssignDrawerMentee;
@@ -118,6 +119,15 @@ export function AssignTaskDrawer({
   scheduleSlotId?: string;
   /** That block's name, so the drawer can say where this is going. */
   slotLabel?: string;
+  /**
+   * Assign into THIS clan, said explicitly.
+   *
+   * The mentor portal carries the clan in `X-Active-Clan`; the admin portal
+   * deliberately does not, so an admin screen — a selection round's roster —
+   * has to name it. The server prefers an explicit clan over the header
+   * either way, so passing it is always the narrower, safer question.
+   */
+  clanId?: string;
 }) {
   const { clans, activeClanId } = useClan();
   const historical = isHistoricalCohortClan(
@@ -500,7 +510,7 @@ export function AssignTaskDrawer({
 
       // ── Assign from a roadmap ────────────────────────────────────────────
       if (source === 'roadmap') {
-        const res: any = await mentorApi.assignRoadmap(roadmapId, { menteeIds: targetIds, stepIndexes: [...selectedSteps], dueDate: dueExact || undefined, stepOverrides: Object.keys(stepOverrides).length ? stepOverrides : undefined });
+        const res: any = await mentorApi.assignRoadmap(roadmapId, { menteeIds: targetIds, stepIndexes: [...selectedSteps], dueDate: dueExact || undefined, stepOverrides: Object.keys(stepOverrides).length ? stepOverrides : undefined, ...(clanId ? { clanId } : {}) });
         const assigned = res?.data?.assigned ?? targetIds.length;
         const failed = res?.data?.failed ?? 0;
         if (assigned === 0) {
@@ -559,7 +569,7 @@ export function AssignTaskDrawer({
         ...(scheduleSlotId ? { scheduleSlotId } : {}),
       };
       if (mode === 'bulk') {
-        const res: any = await taskApi.bulkCreateCustomTasks({ ...base, menteeIds: [...selected] });
+        const res: any = await taskApi.bulkCreateCustomTasks({ ...base, menteeIds: [...selected], ...(clanId ? { clanId } : {}) });
         const assigned = res?.data?.assigned ?? 0;
         const failed: { menteeId: string; ok: boolean; error?: string }[] = (res?.data?.results || []).filter((r: { ok: boolean }) => !r.ok);
         // Who failed, and why — kept on screen beside the course so the mentor
@@ -583,7 +593,7 @@ export function AssignTaskDrawer({
           return;
         }
       } else {
-        await taskApi.createCustomTask({ ...base, menteeId: mentee!.id, trackId: trackId || undefined });
+        await taskApi.createCustomTask({ ...base, menteeId: mentee!.id, trackId: trackId || undefined, ...(clanId ? { clanId } : {}) });
         toast.success(slotLabel
           ? `Assigned into ${slotLabel}`
           : `Task assigned to ${mentee?.name || 'the mentee'}`);

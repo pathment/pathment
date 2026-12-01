@@ -37,12 +37,23 @@ export function RoundLevelWork({ data, onChange, canAssign }: {
     errorMessage: 'Could not load the roadmaps',
   });
 
-  /** Every level the round could set work for: the intake's, plus any already in a rule. */
+  /**
+   * Every level the round could set work for: the intake's, plus any already
+   * named by a rule.
+   *
+   * Deduped by key AND by label. A rule written against a level's LABEL where
+   * the intake stores a key — "Beg" against `beg` — used to come through as a
+   * second level with the same name, so the screen showed "Beg" twice and an
+   * admin had no way to tell which one they were filling in. When that
+   * happens the intake's own level wins, because that is the one a candidate
+   * is actually placed at.
+   */
   const levels = useMemo(() => {
     const fromIntake = (round.cohort?.levels || []).map((l) => ({ key: l.key, label: l.label || l.key }));
-    const known = new Set(fromIntake.map((l) => l.key));
+    const takenKeys = new Set(fromIntake.map((l) => l.key));
+    const takenLabels = new Set(fromIntake.map((l) => (l.label || l.key).trim().toLowerCase()));
     const extra = [...new Set(round.levelRules.map((r) => r.level))]
-      .filter((key) => !known.has(key))
+      .filter((key) => !takenKeys.has(key) && !takenLabels.has(key.trim().toLowerCase()))
       .map((key) => ({ key, label: key }));
     return [...fromIntake, ...extra];
   }, [round.cohort, round.levelRules]);

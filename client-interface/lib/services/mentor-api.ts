@@ -277,7 +277,8 @@ export const mentorApi = {
   importRoadmap: (orgRoadmapId: string) => apiClient.post('/mentor/roadmaps/import', { orgRoadmapId }),
   // Mentee IDs that already have this roadmap (to disable re-assigning).
   getRoadmapAssignees: (id: string) => apiClient.get(`/mentor/roadmaps/${id}/assignees`),
-  assignRoadmap: (id: string, payload: { menteeId?: string; menteeIds?: string[]; startStep?: number; dueDate?: string; stepIndexes?: number[]; stepOverrides?: Record<string, unknown> }) =>
+  /** `clanId` names the clan explicitly — an admin screen sends no X-Active-Clan. */
+  assignRoadmap: (id: string, payload: { menteeId?: string; menteeIds?: string[]; startStep?: number; dueDate?: string; stepIndexes?: number[]; stepOverrides?: Record<string, unknown>; clanId?: string }) =>
     apiClient.post(`/mentor/roadmaps/${id}/assign`, payload),
   // Per-step assignment status for one mentee (powers multi-select batch assign).
   getRoadmapMenteeSteps: (id: string, menteeId: string) =>

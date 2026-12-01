@@ -14,7 +14,12 @@ export interface TaskTimingOptions {
 
 export const taskApi = {
   // Mentee APIs
-  getMenteeTasks: (menteeId: string, params?: { status?: string; enrollmentId?: string }) =>
+  /**
+   * One mentee's work. `clanId` scopes it to a single clan explicitly, which an
+   * ADMIN screen needs: `X-Active-Clan` is deliberately not sent from the admin
+   * portal, so without it a selection round could not ask for its own work.
+   */
+  getMenteeTasks: (menteeId: string, params?: { status?: string; enrollmentId?: string; clanId?: string }) =>
     apiClient.get(`/tasks/mentee/${menteeId}`, { params }),
 
   getMenteeTaskStats: (menteeId: string, enrollmentId?: string) =>
@@ -48,6 +53,8 @@ export const taskApi = {
     trackId?: string; // Optional: personal lane
     /** Drop it straight into a block on the mentee's day. */
     scheduleSlotId?: string;
+    /** The clan this work belongs to, said explicitly (admin screens send no header). */
+    clanId?: string;
     title?: string;
     description?: string;
     type?: string;
