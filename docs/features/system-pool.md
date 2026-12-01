@@ -257,16 +257,16 @@ same three tabs (Overview, Candidates, Selection) and the same Manage drawer.
   closed, members }`) and an `api`, so it serves both kinds. `scope` is the first segment of its
   query keys, so invalidating one kind never refetches the other's screens.
   `tests/one-selection-screen.test.cjs` pins that arrangement.
-- **Candidates** is the roster: a candidate's level is the one thing changed here, and a row for
-  somebody given nothing says which of the two silent causes it is (`no_level`,
-  `no_rule_for_level`) rather than showing an empty progress bar.
+- **Candidates is clan review.** The tab renders `components/mentor/ClanReview.tsx`, the very
+  component `/mentor/review` renders, pinned to the round: `PinnedClanScope` hands it the round as
+  its one clan, and `pinPortalScope('mentor', roundId)` makes its requests ask as a mentor of that
+  clan. Stepping through candidates, Assign a task, reviewing hand-ins, attendance and notes are
+  therefore exactly what a mentor has. Clan review is built on the clans you mentor, so an admin
+  who is not on the round's mentor team is asked once to join as a co-mentor.
 - **Work by level** (Manage round) is one roadmap per level. A level left on *No work* gives its
   candidates nothing and tells them nothing, and the screen says so in those words.
 - What a clan already does is **not** rebuilt: the mentors, the roster, the group chat and
   reviewing handed-in work are the clan's own screens, linked to from here.
-- **Opening a candidate** (Candidates → their name) is where the three per-person actions live:
-  give them work on top of their level's, take a piece back, and grant or decline a request for
-  more time. All three are the ordinary task machinery — a round only had to be able to reach it.
 
 ### A candidate's own side
 

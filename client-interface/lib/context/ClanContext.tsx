@@ -337,6 +337,27 @@ export function ClanProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Pin everything below to ONE clan, without touching the sidebar's choice.
+ *
+ * For a mentor screen hosted somewhere else: a selection round renders clan
+ * review as its Candidates tab, and the screen and its hooks read the clan
+ * from here. The real context is passed through untouched apart from the
+ * mentor clan list and the active clan, and switching clans is a no-op —
+ * the host page decides which clan this is. Pair it with `pinPortalScope`,
+ * which makes the requests say the same thing.
+ */
+export function PinnedClanScope({ clan, children }: { clan: ClanLite; children: ReactNode }) {
+  const parent = useClan();
+  const value = useMemo<ClanContextValue>(() => ({
+    ...parent,
+    clans: [clan],
+    activeClanId: clan.id,
+    setActiveClanId: () => {},
+  }), [parent, clan]);
+  return <ClanContext.Provider value={value}>{children}</ClanContext.Provider>;
+}
+
 /** Safe even outside the provider (returns an inert "all clans" context). */
 export function useClan(): ClanContextValue {
   const ctx = useContext(ClanContext);

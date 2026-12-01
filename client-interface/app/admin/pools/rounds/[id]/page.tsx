@@ -14,7 +14,7 @@ import { roundApi } from '@/lib/services/round-api';
 import { Chip, ErrorNote, Spinner, fmtDate, secondaryBtn } from '@/components/admin/pools/poolUi';
 import { SelectionTab } from '@/components/admin/pools/SelectionTab';
 import { RoundOverview } from '@/components/admin/rounds/RoundOverview';
-import { RoundCandidates } from '@/components/admin/rounds/RoundCandidates';
+import { RoundClanReview } from '@/components/admin/rounds/RoundClanReview';
 import { RoundReview } from '@/components/admin/rounds/RoundReview';
 import { RoundLevelWork } from '@/components/admin/rounds/RoundLevelWork';
 import { RoundSettings } from '@/components/admin/rounds/RoundSettings';
@@ -222,7 +222,8 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
           onManage={(p) => setManage(p === 'intake' ? 'settings' : p)}
         />
       )}
-      {tab === 'candidates' && <RoundCandidates data={data} onChange={reload} canAssign={canAssign} canReview={can('pool.review')} />}
+      {/* Candidates IS clan review: a round is a clan, so it is that screen, on this round. */}
+      {tab === 'candidates' && <RoundClanReview data={data} onChange={reload} />}
       {tab === 'review' && <RoundReview data={data} onChange={reload} />}
       {tab === 'selection' && (
         <SelectionTab

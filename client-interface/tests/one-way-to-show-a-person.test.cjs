@@ -76,14 +76,6 @@ test('a candidate row carries the photo it needs to show one', () => {
   assert.match(read('components/admin/pools/SelectionTab.tsx'), /<Person\b/,
     'the Selection screen no longer shows candidates with Person');
 
-  /*
-   * The roster is a row of faces now, the way clan review is, so the photo
-   * comes through `RoundFace` rather than a `Person` row. Either way it is the
-   * shared Avatar and the candidate's own `avatarUrl` — what must never come
-   * back is a hand-rolled <img> or initials-only.
-   */
-  const face = read('components/admin/rounds/RoundFace.tsx');
-  assert.match(face, /<Avatar\b/, 'RoundFace does not use the shared Avatar');
-  assert.match(face, /candidate\.avatarUrl/, 'RoundFace ignores the candidate photo');
-  assert.ok(!/<img\b/.test(face), 'RoundFace rolls its own <img>');
+  // The roster itself is clan review now (components/mentor/ClanReview.tsx),
+  // which shows each person through the shared Avatar like every clan.
 });

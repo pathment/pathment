@@ -71,8 +71,28 @@ function currentClanId(): string | null {
   return saved;
 }
 
+/**
+ * A mentor screen hosted on an admin page asks as a mentor, of one clan.
+ *
+ * A selection round renders clan review as its Candidates tab. That screen's
+ * endpoints answer for the portal and clan the request names, and from
+ * `/admin/...` the pathname says "admin, no clan" — which asks the wrong
+ * question. While the screen is mounted, `pinPortalScope` makes every request
+ * say "mentor, this clan"; the returned function puts it back. The server
+ * still authorises each call against the caller's real roles: this only ever
+ * narrows what comes back.
+ */
+let pinned: { role: NotificationRole; clanId: string } | null = null;
+
+export function pinPortalScope(role: NotificationRole, clanId: string): () => void {
+  const mine = { role, clanId };
+  pinned = mine;
+  return () => { if (pinned === mine) pinned = null; };
+}
+
 /** Headers describing the current portal. Empty on the server or a neutral page. */
 export function portalScopeHeaders(): Record<string, string> {
+  if (pinned) return { [PORTAL_ROLE_HEADER]: pinned.role, [ACTIVE_CLAN_HEADER]: pinned.clanId };
   const headers: Record<string, string> = {};
   const role = currentPortalRole();
   if (role) headers[PORTAL_ROLE_HEADER] = role;
