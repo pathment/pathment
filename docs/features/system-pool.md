@@ -261,8 +261,10 @@ same three tabs (Overview, Candidates, Selection) and the same Manage drawer.
   component `/mentor/review` renders, pinned to the round: `PinnedClanScope` hands it the round as
   its one clan, and `pinPortalScope('mentor', roundId)` makes its requests ask as a mentor of that
   clan. Stepping through candidates, Assign a task, reviewing hand-ins, attendance and notes are
-  therefore exactly what a mentor has. Clan review is built on the clans you mentor, so an admin
-  who is not on the round's mentor team is asked once to join as a co-mentor.
+  therefore exactly what a mentor has. Clan review is built on the clans you mentor, so
+  `authzService.roundUnderReview` counts anybody who may `pool.review` the round as its mentor —
+  only for a request that asks as a mentor of that round, only for the caller themselves. The
+  admin never joins the round's mentor team to see it.
 - **Work by level** (Manage round) is one roadmap per level. A level left on *No work* gives its
   candidates nothing and tells them nothing, and the screen says so in those words.
 - What a clan already does is **not** rebuilt: the mentors, the roster, the group chat and

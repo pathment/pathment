@@ -2,16 +2,10 @@
 
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { toast } from 'sonner';
-import { Loader2, UsersRound } from 'lucide-react';
-import { useAuth } from '@/lib/context/AuthContext';
 import { PinnedClanScope, type ClanLite } from '@/lib/context/ClanContext';
 import { pinPortalScope } from '@/lib/services/portal-scope';
-import { clanApi } from '@/lib/services/clan-api';
-import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import type { RoundDetail } from '@/lib/services/round-api';
 import { ClanReview } from '@/components/mentor/ClanReview';
-import { EmptyState, panel, primaryBtn } from '@/components/admin/pools/poolUi';
 
 /**
  * A round's Candidates tab: clan review, on this round.
@@ -27,53 +21,17 @@ import { EmptyState, panel, primaryBtn } from '@/components/admin/pools/poolUi';
  *   - `pinPortalScope` makes the requests ask as a mentor of this clan, the
  *     question that screen's endpoints answer.
  *
- * Clan review is built on the clans you MENTOR, so the viewer has to be on the
- * round's mentor team. Rather than add them silently, the tab asks once.
+ * The admin does NOT join the round to see it. The server counts anybody who
+ * may `pool.review` the round as its mentor for exactly these requests
+ * (`authzService.roundUnderReview`).
  */
-export function RoundClanReview({ data, onChange }: { data: RoundDetail; onChange: () => void }) {
+export function RoundClanReview({ data }: { data: RoundDetail }) {
   const { round } = data;
-  const { user } = useAuth();
   const pathname = usePathname();
-  const [joining, setJoining] = useState(false);
-
   const clan = useMemo<ClanLite>(
     () => ({ id: round.id, name: round.name, avatarUrl: round.avatarUrl, frozenAt: round.frozenAt, programId: round.programId }),
     [round.id, round.name, round.avatarUrl, round.frozenAt, round.programId],
   );
-  const amMentor = Boolean(user?.id && (round.mentors || []).some((m) => m.id === user.id && m.status === 'active'));
-
-  const join = async () => {
-    if (!user?.id) return;
-    setJoining(true);
-    try {
-      await clanApi.addMember(round.id, user.id, 'co_mentor');
-      toast.success('You are on this round’s mentor team');
-      onChange();
-    } catch (e) {
-      toast.error(extractApiErrorMessage(e, 'Could not add you to this round'));
-    } finally {
-      setJoining(false);
-    }
-  };
-
-  if (!amMentor) {
-    return (
-      <section className={panel}>
-        <EmptyState
-          icon={UsersRound}
-          title="Join the mentor team to review this round"
-          text="Candidates are reviewed in clan review, which shows the clans you mentor. Join as a co-mentor to step through them, assign work and review what they hand in."
-          action={(
-            <button onClick={join} disabled={joining} className={primaryBtn}>
-              {joining ? <Loader2 className="h-4 w-4 animate-spin" /> : <UsersRound className="h-4 w-4" />}
-              Join as co-mentor
-            </button>
-          )}
-        />
-      </section>
-    );
-  }
-
   return <PinnedReview clan={clan} basePath={pathname} />;
 }
 

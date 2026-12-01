@@ -5,6 +5,7 @@ const { ALL_PERMISSIONS, PERMISSIONS: P } = require('../config/permissions');
 const { AuthorizationError } = require('../utils/errors/errorTypes');
 const { VISIBLE_MEMBERSHIP_STATUSES } = require('../config/membership');
 const { getRequestContext } = require('../utils/auditContext');
+const { isPoolClan } = require('../config/clanKinds');
 
 // Permissions that mean "this person mentors someone" - holding any of these at
 // a clan/program scope grants the mentor switch (drives getCapabilities).
@@ -759,7 +760,40 @@ class AuthzService {
     grants.forEach((g) => g.scopeId && set.add(g.scopeId));
     if (cover) cover.forEach((c) => c.toClanId && set.add(c.toClanId));
 
+    const round = await this.roundUnderReview(userId);
+    if (round) set.add(round);
+
     return [...set];
+  }
+
+  /**
+   * The selection round this request is reviewing as its mentor, if any.
+   *
+   * A round is a clan, and its Candidates tab IS clan review — the mentor's
+   * screen, asking as a mentor of that one clan (X-Portal-Role: mentor,
+   * X-Active-Clan: the round). Clan review is built on the clans you mentor,
+   * so an admin running a round would see nobody unless they were put on its
+   * mentor team, and having to join a round to look at it is not a thing an
+   * admin should be asked to do.
+   *
+   * So anybody who may `pool.review` the round's programme counts as its
+   * mentor — for THIS request only, for THIS round only, and only for the
+   * caller themselves (never when somebody else's clans are being resolved).
+   * Every action still runs its own `can()` check exactly as before.
+   */
+  async roundUnderReview(userId) {
+    const ctx = getRequestContext();
+    if (!ctx || ctx.portalRole !== 'mentor' || !ctx.portalClanId || !userId || ctx.userId !== userId) return null;
+    if (ctx.roundUnderReview !== undefined) return ctx.roundUnderReview;
+
+    let out = null;
+    const clan = await models.Clan.findByPk(ctx.portalClanId, { attributes: ['id', 'kind', 'programId'] });
+    if (clan && isPoolClan(clan)) {
+      const user = await models.User.findByPk(userId, { attributes: ['id', 'role'] });
+      if (user && (await this.can(user, P.POOL_REVIEW, await this.scopeOfClan(clan.id)))) out = clan.id;
+    }
+    ctx.roundUnderReview = out;
+    return out;
   }
 
   /**

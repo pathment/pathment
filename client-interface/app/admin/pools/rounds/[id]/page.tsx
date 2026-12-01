@@ -223,7 +223,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
         />
       )}
       {/* Candidates IS clan review: a round is a clan, so it is that screen, on this round. */}
-      {tab === 'candidates' && <RoundClanReview data={data} onChange={reload} />}
+      {tab === 'candidates' && <RoundClanReview data={data} />}
       {tab === 'review' && <RoundReview data={data} onChange={reload} />}
       {tab === 'selection' && (
         <SelectionTab

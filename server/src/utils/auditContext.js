@@ -54,9 +54,13 @@ const setRequestUser = (userId) => {
  * certificate roster listed all 28 clans and 622 mentees for a mentor whose
  * sidebar said Viral Loop.
  */
-const setRequestPortal = (role) => {
+const setRequestPortal = (role, clanId = null) => {
   const ctx = store.getStore();
-  if (ctx) ctx.portalRole = role || null;
+  if (ctx) {
+    ctx.portalRole = role || null;
+    // The clan the portal is narrowed to (X-Active-Clan), already parsed.
+    ctx.portalClanId = clanId || null;
+  }
 };
 
 /** Bind every downstream query/audit/job spawned by this request to a workspace. */

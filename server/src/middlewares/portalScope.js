@@ -57,7 +57,7 @@ function portalScope(req, res, next) {
   // Also onto the request context, so services that only receive `user` can
   // narrow to the hat being worn. Without it a person holding admin saw the
   // whole organisation on every mentor screen.
-  setRequestPortal(portalRole);
+  setRequestPortal(portalRole, req.portal.clanId);
   next();
 }
 
