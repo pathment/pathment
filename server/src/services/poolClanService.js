@@ -452,6 +452,46 @@ class PoolClanService {
    *
    * Only for mentees. A mentor in a round is reviewing it, not in it.
    */
+  /**
+   * Who is IN a round, per round: the people whose mentee membership of it is
+   * active or paused.
+   *
+   * A selection record outlives its membership on purpose — remove somebody
+   * and add them back and they keep their decision, score and work. So the
+   * record alone does not say "in the round"; this does. Without it a removed
+   * candidate went on being counted, ranked and handed work on a round whose
+   * own clan review (which reads memberships) no longer showed them.
+   */
+  async liveCandidateIds(clanIds) {
+    const ids = [...new Set((Array.isArray(clanIds) ? clanIds : [clanIds]).filter(Boolean))];
+    const out = new Map(ids.map((id) => [id, new Set()]));
+    if (!ids.length) return out;
+    const rows = await models.ClanMembership.findAll({
+      where: { clanId: { [Op.in]: ids }, role: 'mentee', status: { [Op.in]: ['active', 'paused'] } },
+      attributes: ['clanId', 'userId'],
+      raw: true,
+    });
+    for (const r of rows) out.get(r.clanId)?.add(r.userId);
+    return out;
+  }
+
+  /**
+   * A `PoolMember` where-fragment: still in this round. Somebody already
+   * placed stays visible — their placement is the round's record of them even
+   * once they have left it for their clan.
+   */
+  async inRound(clanId) {
+    const live = [...((await this.liveCandidateIds(clanId)).get(clanId) || [])];
+    return {
+      [Op.and]: [{
+        [Op.or]: [
+          ...(live.length ? [{ userId: { [Op.in]: live } }] : []),
+          { placedAt: { [Op.ne]: null } },
+        ],
+      }],
+    };
+  }
+
   async ensureSelectionRecord(clanId, userId, { transaction = null } = {}) {
     const clan = await models.Clan.findByPk(clanId, { attributes: ['id', 'kind'], transaction });
     if (!clan || !isPoolClan(clan)) return null;
@@ -981,7 +1021,7 @@ class PoolClanService {
     // And everybody already standing at that level. Idempotent per person:
     // `giveWork` skips a step they already hold.
     const members = await models.PoolMember.findAll({
-      where: { clanId, level: forLevel }, attributes: ['userId'], raw: true,
+      where: { clanId, level: forLevel, ...(await this.inRound(clanId)) }, attributes: ['userId'], raw: true,
     });
     let given = 0;
     for (const member of members) {
@@ -1048,7 +1088,7 @@ class PoolClanService {
     await this.setLevelRules(clan.id, rules, actor);
 
     const members = await models.PoolMember.findAll({
-      where: { clanId, level: forLevel, decision: { [Op.or]: [null, { [Op.notIn]: models.PoolMember.EXITED }] } },
+      where: { clanId, level: forLevel, decision: { [Op.or]: [null, { [Op.notIn]: models.PoolMember.EXITED }] }, ...(await this.inRound(clanId)) },
       attributes: ['userId'],
       raw: true,
     });
@@ -1100,7 +1140,7 @@ class PoolClanService {
 
     // Who. A withdrawn or disqualified candidate is out of the running, so
     // handing them work would be busywork for somebody who has left.
-    const where = { clanId, decision: { [Op.or]: [null, { [Op.notIn]: models.PoolMember.EXITED }] } };
+    const where = { clanId, decision: { [Op.or]: [null, { [Op.notIn]: models.PoolMember.EXITED }] }, ...(await this.inRound(clanId)) };
     if (Array.isArray(userIds) && userIds.length) where.userId = { [Op.in]: userIds };
     else if (who === 'level' || level) where.level = level;
     const members = await models.PoolMember.findAll({ where, attributes: ['userId'], raw: true });

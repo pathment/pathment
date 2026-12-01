@@ -65,3 +65,18 @@ it('moves candidates into a clan, selecting them on the way', async () => {
   const seat = await models.ClanMembership.findOne({ where: { clanId: target.id, userId: a.user.id, role: 'mentee' } });
   expect(seat).not.toBeNull();
 });
+
+it('forgets a candidate removed from the round, and takes them back with their record', async () => {
+  const a = await candidate(ctx.round, 'a@test.com');
+  await selection.decide(ctx.round.id, { memberIds: [a.member.id], decision: 'waitlisted' }, ctx.admin);
+
+  await clanService.removeMember(ctx.round.id, a.user.id, 'mentee');
+  expect((await selection.roster(ctx.round.id)).candidates).toHaveLength(0);
+  const out = await selection.decide(ctx.round.id, { memberIds: [a.member.id], decision: 'selected' }, ctx.admin);
+  expect(out.changed).toBe(0);
+
+  await clanService.addMember(ctx.round.id, { userId: a.user.id, role: 'mentee', level: 'beginner' }, ctx.admin);
+  const [back] = (await selection.roster(ctx.round.id)).candidates;
+  expect(back.userId).toBe(a.user.id);
+  expect(back.decision).toBe('waitlisted');
+});

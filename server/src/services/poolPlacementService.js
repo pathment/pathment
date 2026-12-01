@@ -66,7 +66,8 @@ class PoolPlacementService {
         programId: clan.programId,
         cohortId: cohort?.id || null,
         targetClanIds: clan.selectionSettings?.targetClanIds || [],
-        memberWhere: { clanId: clan.id },
+        // Only people still in the round (see poolClanService.inRound).
+        memberWhere: { clanId: clan.id, ...(await require('./poolClanService').inRound(clan.id)) },
         assertActive: (what) => selection.assertActive(clan, what),
         notifyOperators: (args) => selection._notifyOperators(clan, args),
       };

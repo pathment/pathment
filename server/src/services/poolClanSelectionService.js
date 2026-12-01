@@ -113,11 +113,12 @@ class PoolClanSelectionService {
     if (!clans.length) return [];
     const ids = clans.map((c) => c.id);
 
-    const counts = await models.PoolMember.findAll({
+    const live = await poolClanService.liveCandidateIds(ids);
+    const counts = (await models.PoolMember.findAll({
       where: { clanId: { [Op.in]: ids } },
-      attributes: ['clanId', 'decision'],
+      attributes: ['clanId', 'userId', 'decision', 'placedAt'],
       raw: true,
-    });
+    })).filter((m) => m.placedAt || live.get(m.clanId)?.has(m.userId));
     const intakes = await models.Cohort.findAll({
       where: { poolClanId: { [Op.in]: ids } },
       attributes: ['id', 'name', 'poolClanId'],
@@ -161,7 +162,7 @@ class PoolClanSelectionService {
     const ruleLevels = new Set(rules.map((r) => r.level));
 
     const members = await models.PoolMember.findAll({
-      where: { clanId },
+      where: { clanId, ...(await poolClanService.inRound(clanId)) },
       include: [
         { model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'email', 'profilePictureUrl'] },
         { model: models.Clan, as: 'placedClan', attributes: ['id', 'name'] },
@@ -241,7 +242,7 @@ class PoolClanSelectionService {
     const roundLevels = poolClanService.roundLevels(clan);
 
     const members = await models.PoolMember.findAll({
-      where: { clanId, ...STILL_RUNNING },
+      where: { clanId, ...STILL_RUNNING, ...(await poolClanService.inRound(clanId)) },
       include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] }],
     });
     const userIds = members.map((m) => m.userId).filter(Boolean);
@@ -583,7 +584,9 @@ class PoolClanSelectionService {
     const clan = await this.round(clanId);
     this.assertActive(clan, 'change decisions');
 
-    const members = await models.PoolMember.findAll({ where: { clanId, id: { [Op.in]: memberIds } } });
+    const members = await models.PoolMember.findAll({
+      where: { clanId, id: { [Op.in]: memberIds }, ...(await poolClanService.inRound(clanId)) },
+    });
     const changed = [];
     let skipped = 0;
     for (const member of members) {
