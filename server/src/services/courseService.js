@@ -10,6 +10,7 @@ const authzService = require('./authzService');
 const buildmentClient = require('./buildmentClient');
 const { resolveMenteeClanId } = require('./menteeClanScope');
 const { PERMISSIONS } = require('../config/permissions');
+const { moduleKeyOf, isScoped, scopedProgress, shareRefusal, scopeFromKeys } = require('./courseModuleScope');
 
 const { BuildmentError } = buildmentClient;
 
@@ -80,6 +81,10 @@ const enrollmentShape = (row, task, extra = {}) => ({
   completedLessons: row.completedLessons,
   totalLessons: row.totalLessons,
   currentChapter: row.currentChapter || null,
+  // Null = the whole course. Otherwise the modules this task covers, and how far each is.
+  moduleScope: isScoped(row.moduleScope) ? row.moduleScope : null,
+  moduleProgress: Array.isArray(row.moduleProgress) ? row.moduleProgress : null,
+  isOptional: task?.isOptional === true,
   lastSyncedAt: row.lastSyncedAt,
   appUrl: null,
   courseUrl: null,
@@ -177,6 +182,51 @@ class CourseService {
     const courses = (await this._call(connection, (c) => buildmentClient.listCourses(c))).map(toCourse);
     coursesCache.set(connection.organizationId, { at: Date.now(), courses });
     return courses;
+  }
+
+  /**
+   * A course's modules, for choosing which part a task covers. `available`
+   * is false when Edorax has no module list for it (an older Edorax, or a
+   * course whose modules carry no keys yet): the whole course is then the
+   * only choice, which is exactly how course tasks worked before.
+   */
+  async outline(courseId) {
+    const connection = await this._connection();
+    let payload;
+    try {
+      payload = await this._orNull(() => this._call(connection, (c) => buildmentClient.getOutline(c, courseId)));
+    } catch (error) {
+      throw isUnreachable(error) ? new AppError("Edorax can't be reached right now. Try again in a few minutes.", 503, 'COURSES_UNAVAILABLE') : error;
+    }
+    const modules = (Array.isArray(payload?.modules) ? payload.modules : [])
+      .map((m) => ({
+        key: moduleKeyOf(m),
+        title: String(m?.title || ''),
+        order: Number(m?.order) || 0,
+        chapterCount: Array.isArray(m?.chapters) ? m.chapters.length : 0,
+      }))
+      .sort((a, b) => a.order - b.order);
+    const keyed = modules.filter((m) => m.key);
+    return {
+      courseId,
+      available: keyed.length > 0,
+      // MODULE: learners can take modules in any order. COURSE: each chapter waits for the one before it.
+      lockScope: payload?.lock_scope === 'MODULE' ? 'MODULE' : 'COURSE',
+      modules,
+    };
+  }
+
+  /**
+   * The module keys a mentor picked → the stored scope [{ key, title }], checked
+   * against the course's own list. Empty or absent = the whole course (null).
+   */
+  async resolveScope(courseId, moduleKeys) {
+    const picked = (Array.isArray(moduleKeys) ? moduleKeys : []).filter((k) => String(k || '').trim());
+    // The whole course needs no module list: never ask Edorax for one.
+    if (!picked.length) return null;
+    const { scope, error } = scopeFromKeys(picked, await this.outline(courseId));
+    if (error) throw new ValidationError(error);
+    return scope;
   }
 
   // ── assign = enroll ─────────────────────────────────────────────────────
@@ -278,13 +328,53 @@ class CourseService {
     };
   }
 
+  // ── one seat, several tasks ───────────────────────────────────────────────
+  /**
+   * This mentee's live course tasks on one course (not cancelled, seat not
+   * released). Read from the task side, which is workspace-scoped, so another
+   * workspace's rows for the same course can never be counted.
+   */
+  async liveTasksOnCourse(menteeId, courseId, { exceptTaskId = null } = {}) {
+    if (!menteeId || !courseId) return [];
+    const tasks = await models.AssignedTask.scope('withPoolWork').findAll({
+      where: { menteeId, status: { [Op.ne]: 'cancelled' }, ...(exceptTaskId ? { id: { [Op.ne]: exceptTaskId } } : {}) },
+      attributes: ['id'],
+    });
+    if (!tasks.length) return [];
+    return models.CourseEnrollment.findAll({
+      where: { assignedTaskId: { [Op.in]: tasks.map((t) => t.id) }, courseId, lifecycle: { [Op.ne]: 'CANCELLED' } },
+    });
+  }
+
+  /**
+   * May a new task on this course share the mentee's existing seat? Parts of
+   * one course can be split across tasks (week 5, week 6, optional extras),
+   * but never overlap, and a whole-course task stands alone, so no module is
+   * ever counted, or completed, twice.
+   */
+  assertShareable(live, moduleScope) {
+    const refusal = shareRefusal(live, moduleScope);
+    if (refusal) throw refusal;
+  }
+
   // ── one action: enroll first, then the task ───────────────────────────────
   /**
    * Take the seat for one mentee BEFORE any task exists. Nothing in Pathment
    * changes if Edorax refuses or cannot be reached. Reuses a seat an earlier,
    * failed attempt left behind (Edorax's enroll is idempotent on the id).
+   *
+   * A mentee who already holds a seat through another task on this course
+   * shares it: no Edorax call, no second seat, `shared: true`, and the new
+   * task gets an id of its own. Edorax reads progress by course and learner,
+   * so every task on the seat sees the same report.
    */
-  async enrollAhead(courseId, menteeId, mentorId) {
+  async enrollAhead(courseId, menteeId, mentorId, { moduleScope = null } = {}) {
+    const live = await this.liveTasksOnCourse(menteeId, courseId);
+    if (live.length) {
+      this.assertShareable(live, moduleScope);
+      const { course } = await this.prepare(courseId, { checkSeats: false });
+      return { courseId: course.courseId, assignmentId: crypto.randomUUID(), learnerEmail: live[0].learnerEmail, shared: true };
+    }
     const prepared = await this.prepare(courseId);
     let seat;
     try {
@@ -296,19 +386,22 @@ class CourseService {
     return { courseId: prepared.course.courseId, assignmentId: seat.assignmentId, learnerEmail: seat.learnerEmail };
   }
 
-  /** Give back a seat taken by enrollAhead whose task could not be created. */
-  async releaseAhead({ courseId, assignmentId, learnerEmail }) {
+  /** Give back a seat taken by enrollAhead whose task could not be created. A shared seat was never taken. */
+  async releaseAhead({ courseId, assignmentId, learnerEmail, shared = false }) {
+    if (shared) return;
     const connection = await this._connection();
     await this._orNull(() => this._cancelUpstream(connection, { courseId, learnerEmail, assignedTaskId: assignmentId }));
     coursesCache.delete(connection.organizationId);
   }
 
   /** The task failed after the seat was taken: one message that says what state things are in. */
-  assignFailed(error, released) {
+  assignFailed(error, released, { shared = false } = {}) {
     const reason = error && error.isOperational ? String(error.message || '').replace(/[.\s]+$/, '') : 'The task could not be created';
-    const outcome = released
-      ? 'Nothing was assigned, and the Edorax seat was given back.'
-      : 'Nothing was assigned. The Edorax seat may still be held; assigning again will reuse it.';
+    const outcome = shared
+      ? 'Nothing was assigned, and the mentee\'s existing Edorax seat is unchanged.'
+      : released
+        ? 'Nothing was assigned, and the Edorax seat was given back.'
+        : 'Nothing was assigned. The Edorax seat may still be held; assigning again will reuse it.';
     const status = error && error.statusCode && error.statusCode < 500 ? error.statusCode : 502;
     return new AppError(`${reason}. ${outcome}`, status, (error && error.code) || 'COURSE_ASSIGN_FAILED');
   }
@@ -318,12 +411,25 @@ class CourseService {
    * enrollment with Buildment (right course, right learner, seat still held)
    * instead of creating one. The task is then created with `assignmentId` as its id.
    */
-  async prepareEnrolled(courseId, assignmentId, menteeId) {
+  async prepareEnrolled(courseId, assignmentId, menteeId, { moduleScope = null } = {}) {
     const { connection, course } = await this.prepare(courseId, { checkSeats: false });
     const notEnrolled = () => new AppError('This mentee is not enrolled in the course on Edorax yet — enroll them first.', 409, 'COURSE_NOT_ENROLLED');
     if (!UUID.test(assignmentId || '')) throw notEnrolled();
     if (await models.AssignedTask.findByPk(assignmentId, { attributes: ['id'] })) {
       throw new AppError('This mentee already has this course assigned as a task.', 409, 'COURSE_ALREADY_ASSIGNED');
+    }
+    // Another part of a course the mentee already holds a seat on: the seat is
+    // the one their other task recorded, so there is nothing to ask Edorax.
+    const live = await this.liveTasksOnCourse(menteeId, course.courseId);
+    if (live.length) {
+      this.assertShareable(live, moduleScope);
+      const holder = live[0];
+      return {
+        connection,
+        course,
+        moduleScope,
+        enrolled: { assignmentId, learnerEmail: holder.learnerEmail, externalEnrollmentId: holder.externalEnrollmentId, lifecycle: holder.lifecycle },
+      };
     }
     const learnerEmail = await this._learnerEmail(menteeId);
     const enrollment = await this._orNull(() => this._call(connection, (c) => buildmentClient.getEnrollment(c, assignmentId)))
@@ -337,6 +443,7 @@ class CourseService {
     return {
       connection,
       course,
+      moduleScope,
       enrolled: { assignmentId, learnerEmail, externalEnrollmentId: enrollment.enrollment_id || null, lifecycle: enrollment.lifecycle },
     };
   }
@@ -363,7 +470,8 @@ class CourseService {
     return { results, released: results.filter((r) => r.ok).length };
   }
 
-  _record(assignedTask, course, { learnerEmail, externalEnrollmentId, lifecycle }) {
+  _record(assignedTask, course, { learnerEmail, externalEnrollmentId, lifecycle }, moduleScope = null) {
+    const scoped = isScoped(moduleScope);
     return models.CourseEnrollment.create({
       assignedTaskId: assignedTask.id,
       provider: PROVIDER,
@@ -373,7 +481,9 @@ class CourseService {
       learnerEmail,
       externalEnrollmentId: externalEnrollmentId || null,
       lifecycle: LIFECYCLES.includes(lifecycle) ? lifecycle : 'PENDING_ACCOUNT',
-      lastSyncedAt: new Date(),
+      moduleScope: scoped ? moduleScope : null,
+      // A part of a course the learner may already be into: read it on first view, not in a minute.
+      lastSyncedAt: scoped ? null : new Date(),
     });
   }
 
@@ -382,8 +492,8 @@ class CourseService {
    * the task. When the mentee was enrolled ahead of the task (`enrolled`), only
    * the record is written and a failure leaves that enrollment for a retry.
    */
-  async enrollForTask(assignedTask, { connection, course, enrolled = null }) {
-    if (enrolled) return this._record(assignedTask, course, enrolled);
+  async enrollForTask(assignedTask, { connection, course, enrolled = null, moduleScope = null }) {
+    if (enrolled) return this._record(assignedTask, course, enrolled, moduleScope);
     const learnerEmail = await this._learnerEmail(assignedTask.menteeId);
 
     let result;
@@ -409,7 +519,7 @@ class CourseService {
     try {
       return await this._record(assignedTask, course, {
         learnerEmail, externalEnrollmentId: result.enrollment_id, lifecycle: result.lifecycle,
-      });
+      }, moduleScope);
     } catch (error) {
       // The seat is taken on Buildment but we could not record it: give it back.
       await this._cancelUpstream(connection, { courseId: course.courseId, learnerEmail, assignedTaskId: assignedTask.id })
@@ -560,6 +670,12 @@ class CourseService {
         totalLessons: Number.isFinite(Number(p.total_lessons)) ? Number(p.total_lessons) : null,
         currentChapter: p.current_chapter || null,
       };
+      // A task that covers some modules is done when those modules are, and its
+      // bar is theirs, not the course's. The learner's one seat is shared, so
+      // the course numbers above would read the same on every part.
+      if (isScoped(row.moduleScope)) {
+        Object.assign(patch, scopedProgress(row.moduleScope, p.modules));
+      }
     } catch (error) {
       if (!(error instanceof BuildmentError) || error.upstreamStatus !== 404) throw error;
       // No progress record: fall back to the enrollment itself for access state.
@@ -568,7 +684,10 @@ class CourseService {
       if (!e) return row;
       patch = {
         lifecycle: LIFECYCLES.includes(e.lifecycle) ? e.lifecycle : row.lifecycle,
-        overallProgress: Math.max(0, Math.min(100, Math.round(Number(e.percent_complete) || 0))),
+        // The course's percentage says nothing about a part of it.
+        ...(isScoped(row.moduleScope)
+          ? {}
+          : { overallProgress: Math.max(0, Math.min(100, Math.round(Number(e.percent_complete) || 0))) }),
       };
     }
     await row.update({ ...patch, lastSyncedAt: new Date() });
@@ -687,6 +806,13 @@ class CourseService {
   async cancelForTask(task) {
     const row = await this.enrollmentForTask(task.id);
     if (!row || row.lifecycle === 'CANCELLED') return;
+    // Other parts of this course still use the learner's one seat (week 6 after
+    // week 5 is removed): only this task lets go. The last part to go releases it.
+    const others = await this.liveTasksOnCourse(task.menteeId, row.courseId, { exceptTaskId: task.id });
+    if (others.length) {
+      await row.update({ lifecycle: 'CANCELLED' });
+      return;
+    }
     const connection = await this._connection({ required: false });
     if (!connection) {
       // Workspace disconnected Buildment: nothing we can release from here.

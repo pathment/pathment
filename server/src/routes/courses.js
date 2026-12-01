@@ -16,6 +16,7 @@ const canAssign = requirePermissionAnyScope(PERMISSIONS.TASK_ASSIGN);
 
 router.get('/status', canAssign, c.status);
 router.get('/', canAssign, validateQuery(courseSchemas.refreshQuery), c.list);
+router.get('/:courseId/outline', canAssign, validateParams(courseSchemas.courseParam), c.outline);
 router.post('/enrollments', canAssign, validateBody(courseSchemas.enrollBody), c.enroll);
 router.post('/enrollments/release', canAssign, validateBody(courseSchemas.releaseBody), c.release);
 

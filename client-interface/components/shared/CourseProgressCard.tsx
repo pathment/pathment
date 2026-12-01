@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { GraduationCap, Loader2, RefreshCw, ExternalLink, AlertTriangle } from 'lucide-react';
+import { GraduationCap, Loader2, RefreshCw, ExternalLink, AlertTriangle, CheckCircle2, Circle, CircleDot } from 'lucide-react';
 import { qk } from '@/lib/query';
 import { useCourseEnrollment } from '@/lib/hooks/shared';
-import { coursesApi, type CourseEnrollment, type CourseLifecycle } from '@/lib/services/courses-api';
+import { coursesApi, type CourseEnrollment, type CourseLifecycle, type CourseModuleProgress } from '@/lib/services/courses-api';
 
 /**
  * What each access state means for the learner. PENDING_ACCOUNT is a
@@ -52,6 +52,25 @@ const LIFECYCLE: Record<CourseLifecycle, {
     mentor: () => 'Access to this course has expired on Edorax.',
     action: null,
   },
+};
+
+/** A part of a course (some of its modules) reads differently from the whole course. */
+const PART_MESSAGE: Partial<Record<CourseLifecycle, { mentee: string; mentor: string }>> = {
+  ACTIVE: {
+    mentee: 'This task covers the modules below. It completes on its own when you finish them.',
+    mentor: 'They have access. This task completes on its own when they finish the modules below.',
+  },
+  COMPLETED: { mentee: 'You finished this course.', mentor: 'They finished this course.' },
+  CANCELLED: {
+    mentee: 'This part of the course was unassigned.',
+    mentor: 'This part was unassigned. The learner keeps their Edorax seat while they have other parts of the course.',
+  },
+};
+
+const MODULE_STATE: Record<CourseModuleProgress['status'], { label: string; cls: string; Icon: typeof Circle }> = {
+  COMPLETED: { label: 'Done', cls: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
+  IN_PROGRESS: { label: 'In progress', cls: 'text-brand-600 dark:text-brand-400', Icon: CircleDot },
+  NOT_STARTED: { label: 'Not started', cls: 'text-slate-400', Icon: Circle },
 };
 
 const syncedAgo = (iso: string | null) => {
@@ -109,32 +128,45 @@ export function CourseProgressCard({
   const meta = LIFECYCLE[enrollment.lifecycle] || LIFECYCLE.ACTIVE;
   const pct = Math.max(0, Math.min(100, enrollment.overallProgress || 0));
   const closed = enrollment.lifecycle === 'CANCELLED' || enrollment.lifecycle === 'EXPIRED';
+  const scope = enrollment.moduleScope || null;
+  const progressByKey = new Map((enrollment.moduleProgress || []).map((m) => [m.key, m]));
+  const partMessage = scope ? PART_MESSAGE[enrollment.lifecycle] : undefined;
+  const message = partMessage
+    ? (viewer === 'mentee' ? partMessage.mentee : partMessage.mentor)
+    : (viewer === 'mentee' ? meta.mentee(enrollment) : meta.mentor(enrollment));
 
   return (
     <div className="rounded-xl border border-brand-200 bg-brand-50/50 dark:border-brand-500/20 dark:bg-brand-500/5 p-4 space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-medium text-brand-700 dark:text-brand-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-brand-700 dark:text-brand-400">
             <GraduationCap className="w-4 h-4" /> Edorax course
+            {scope && <span className="text-slate-500 dark:text-slate-400">· {scope.length} module{scope.length === 1 ? '' : 's'}</span>}
+            {enrollment.isOptional && (
+              <span className="rounded-full border border-slate-300 px-1.5 py-px text-[11px] font-medium text-slate-600 dark:border-slate-600 dark:text-slate-300">Optional</span>
+            )}
           </div>
           <p className="text-sm font-medium text-slate-900 mt-1 truncate">{enrollment.courseTitle}</p>
         </div>
         <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-medium ${meta.cls}`}>{meta.label}</span>
       </div>
 
-      <p className="text-sm text-slate-600">{viewer === 'mentee' ? meta.mentee(enrollment) : meta.mentor(enrollment)}</p>
+      <p className="text-sm text-slate-600">{message}</p>
+      {enrollment.isOptional && (
+        <p className="text-xs text-slate-500">Optional: worth doing, but it never counts against {viewer === 'mentee' ? 'your' : 'their'} progress.</p>
+      )}
 
       {!closed && (
         <div>
           <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
             <span>
               {enrollment.totalLessons
-                ? `${enrollment.completedLessons ?? 0} of ${enrollment.totalLessons} lessons`
+                ? `${enrollment.completedLessons ?? 0} of ${enrollment.totalLessons} lessons${scope ? ' in these modules' : ''}`
                 : 'Progress'}
             </span>
             <span className="tabular-nums font-medium text-slate-700">{pct}%</span>
           </div>
-          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Course progress">
+          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={scope ? 'Progress on these modules' : 'Course progress'}>
             <div className="h-full rounded-full bg-brand-600 transition-[width] duration-500" style={{ width: `${pct}%` }} />
           </div>
           {enrollment.currentChapter?.title && (
@@ -144,6 +176,24 @@ export function CourseProgressCard({
             </p>
           )}
         </div>
+      )}
+
+      {scope && (
+        <ul className="space-y-1 rounded-lg border border-border bg-white/70 p-2 dark:bg-slate-900/40" aria-label="Modules in this task">
+          {scope.map((m) => {
+            const state = MODULE_STATE[progressByKey.get(m.key)?.status || 'NOT_STARTED'];
+            const done = progressByKey.get(m.key);
+            return (
+              <li key={m.key} className="flex items-center gap-2 px-1 py-0.5 text-sm">
+                <state.Icon className={`h-4 w-4 shrink-0 ${state.cls}`} aria-hidden />
+                <span className="min-w-0 flex-1 truncate text-slate-700">{done?.title || m.title}</span>
+                <span className={`shrink-0 text-xs ${state.cls}`}>
+                  {done?.totalChapters ? `${done.completedChapters ?? 0}/${done.totalChapters} · ` : ''}{state.label}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       {enrollment.syncError && (

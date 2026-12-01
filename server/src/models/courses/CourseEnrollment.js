@@ -32,6 +32,11 @@ module.exports = (sequelize, DataTypes) => {
     completedLessons: { type: DataTypes.INTEGER, allowNull: true, field: 'completed_lessons' },
     totalLessons: { type: DataTypes.INTEGER, allowNull: true, field: 'total_lessons' },
     currentChapter: { type: DataTypes.JSONB, allowNull: true, field: 'current_chapter' },
+    // The modules this task covers, as [{ key, title }] by Edorax's stable module
+    // key. Null = the whole course. Several tasks on one course share one seat.
+    moduleScope: { type: DataTypes.JSONB, allowNull: true, field: 'module_scope' },
+    // Each covered module's state from the last sync: [{ key, title, status, progress, completedChapters, totalChapters }].
+    moduleProgress: { type: DataTypes.JSONB, allowNull: true, field: 'module_progress' },
     lastSyncedAt: { type: DataTypes.DATE, allowNull: true, field: 'last_synced_at' }
   }, {
     tableName: 'course_enrollments',

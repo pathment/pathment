@@ -181,7 +181,10 @@ module.exports = (sequelize, DataTypes) => {
     openSourceOrgIds: { type: DataTypes.ARRAY(DataTypes.UUID), allowNull: true, field: 'open_source_org_ids' },
     talkIds: { type: DataTypes.ARRAY(DataTypes.UUID), allowNull: true, field: 'talk_ids' },
     // The group a Group Discussion task sends the mentee to.
-    discussionGroupId: { type: DataTypes.UUID, allowNull: true, field: 'discussion_group_id' }
+    discussionGroupId: { type: DataTypes.UUID, allowNull: true, field: 'discussion_group_id' },
+    // Shown and completable, but not required: left out of the progress bar
+    // (taskService.updateEnrollmentTaskStats). Points are still paid on completion.
+    isOptional: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, field: 'is_optional' }
   }, {
     tableName: 'assigned_tasks',
     underscored: true,

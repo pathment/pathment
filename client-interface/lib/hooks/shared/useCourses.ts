@@ -1,7 +1,7 @@
 'use client';
 
 import { qk, STALE, useApiQuery } from '@/lib/query';
-import { coursesApi, type Course, type CourseEnrollment, type CourseStatus } from '@/lib/services/courses-api';
+import { coursesApi, type Course, type CourseEnrollment, type CourseOutline, type CourseStatus } from '@/lib/services/courses-api';
 
 const DISCONNECTED: CourseStatus = { connected: false, provider: 'buildment', organizationName: null, appUrl: null };
 
@@ -52,4 +52,23 @@ export function useCourseEnrollment(taskId: string | null | undefined) {
     errorMessage: 'Could not load the course',
   });
   return { enrollment: data ?? null, loading, fetching, error, refetch };
+}
+
+/**
+ * A course's modules, for assigning part of it. A failed read is "no module
+ * list": the course can then still be assigned whole, as it always could.
+ */
+export function useCourseOutline(courseId: string | null | undefined) {
+  const { data, loading } = useApiQuery<CourseOutline | null>({
+    queryKey: qk.courses.outline(courseId || ''),
+    queryFn: async () => {
+      try {
+        const res: any = await coursesApi.outline(courseId as string); // eslint-disable-line @typescript-eslint/no-explicit-any
+        return res?.data?.outline ?? null;
+      } catch { return null; }
+    },
+    enabled: !!courseId,
+    staleTime: STALE.long,
+  });
+  return { outline: data ?? null, loading };
 }

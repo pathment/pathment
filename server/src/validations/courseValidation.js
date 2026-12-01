@@ -7,6 +7,11 @@ const courseSchemas = {
     taskId: Joi.string().uuid().required(),
   }),
 
+  // A provider course id (opaque, never a Pathment UUID).
+  courseParam: Joi.object({
+    courseId: Joi.string().trim().max(120).required(),
+  }),
+
   // `refresh=true` asks for a re-read from the provider (rate-limited in the service).
   refreshQuery: Joi.object({
     refresh: Joi.boolean().optional(),

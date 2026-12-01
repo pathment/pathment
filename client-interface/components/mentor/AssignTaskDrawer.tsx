@@ -27,7 +27,7 @@ import { interviewApi, type InterviewKitSummary } from '@/lib/services/interview
 import { quizApi, type QuizKitSummary } from '@/lib/services/quiz-api';
 import Link from 'next/link';
 import { Mic, ListChecks, Code2, CalendarRange, ChevronDown, Video, GraduationCap, MessageSquareQuote } from 'lucide-react';
-import { useCoursesStatus, useCourses } from '@/lib/hooks/shared';
+import { useCoursesStatus, useCourses, useCourseOutline } from '@/lib/hooks/shared';
 import { CoursePicker } from '@/components/shared/CoursePicker';
 import { OpenSourceOrgPicker } from '@/components/shared/OpenSourceOrgPicker';
 import type { OpenSourceOrg } from '@/lib/services/open-source-orgs-api';
@@ -336,6 +336,14 @@ export function AssignTaskDrawer({
   const invalidate = useInvalidate();
   const [courseId, setCourseId] = useState('');
   const selectedCourse = courses.find((c) => c.courseId === courseId) || null;
+  // Part of a course (a week's modules) instead of all of it, and whether it is
+  // required. No modules picked = the whole course, exactly as before. A
+  // level's work in a selection round always takes the whole course.
+  const [moduleKeys, setModuleKeys] = useState<string[]>([]);
+  const [courseOptional, setCourseOptional] = useState(false);
+  const { outline: courseOutline, loading: outlineLoading } = useCourseOutline(isCourse && !forLevel ? courseId : null);
+  const keyedModules = (courseOutline?.modules || []).filter((m): m is typeof m & { key: string } => !!m.key);
+  const toggleModule = (key: string) => setModuleKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   // Per-mentee reasons from the last attempt, so a bulk assign says who and why.
   const [courseErrors, setCourseErrors] = useState<Record<string, string>>({});
   const typeOptions: readonly string[] = forLevel
@@ -642,7 +650,8 @@ export function AssignTaskDrawer({
           ? { talkIds: talks.map((t) => t.id) }
           : {}),
         // The server enrolls on Edorax first, then creates the task on it.
-        ...(type === 'course' && courseId ? { course: { courseId } } : {}),
+        ...(type === 'course' && courseId ? { course: { courseId, ...(moduleKeys.length ? { moduleKeys } : {}) } } : {}),
+        ...(type === 'course' && courseOptional ? { isOptional: true } : {}),
         ...(isGroupDiscussion && linkedDiscussion ? { discussionGroupId: linkedDiscussion.id } : {}),
         ...(schedule.mode !== 'now' && !assignedNow ? { schedule: { ...schedule, mode: schedule.mode } } : {}),
         ...(scheduleSlotId ? { scheduleSlotId } : {}),
@@ -987,6 +996,7 @@ export function AssignTaskDrawer({
                           value={courseId}
                           disabled={saving}
                           onChange={(picked) => {
+                            if (picked.courseId !== courseId) setModuleKeys([]);
                             setCourseId(picked.courseId);
                             setCourseErrors({});
                             // Title follows the course unless the mentor wrote their own.
@@ -1003,10 +1013,67 @@ export function AssignTaskDrawer({
                             {mode === 'bulk' ? `${menteeName(id)}: ` : ''}{courseErrors[id]}
                           </p>
                         ))}
+                        {!forLevel && selectedCourse && (
+                          <div className="space-y-3 rounded-lg border border-border bg-white/70 p-3 dark:bg-slate-900/40">
+                            <div>
+                              <p className="text-sm font-medium text-slate-800">Which part of the course?</p>
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                Pick modules to give out part of the course, for example one week&apos;s worth. Leave all unticked for the whole course.
+                              </p>
+                            </div>
+                            {outlineLoading ? (
+                              <div className="space-y-2" aria-label="Loading modules">
+                                {[0, 1, 2].map((i) => <div key={i} className="h-8 animate-pulse rounded-md bg-slate-100 dark:bg-slate-800" />)}
+                              </div>
+                            ) : keyedModules.length === 0 ? (
+                              <p className="text-xs text-slate-500">Edorax doesn&apos;t list this course&apos;s modules yet, so it is assigned whole.</p>
+                            ) : (
+                              <ul className="max-h-56 space-y-1 overflow-y-auto pr-1">
+                                {keyedModules.map((m) => {
+                                  const on = moduleKeys.includes(m.key);
+                                  return (
+                                    <li key={m.key}>
+                                      <label className={`flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm transition-colors ${on ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}`}>
+                                        <input type="checkbox" checked={on} disabled={saving} onChange={() => toggleModule(m.key)} className="size-4 accent-brand-600" />
+                                        <span className="min-w-0 flex-1 truncate">{m.title}</span>
+                                        {m.chapterCount > 0 && <span className="shrink-0 text-xs text-slate-400">{m.chapterCount} chapter{m.chapterCount === 1 ? '' : 's'}</span>}
+                                      </label>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            )}
+                            {keyedModules.length > 0 && courseOutline?.lockScope === 'COURSE' && moduleKeys.length > 0 && (
+                              <p className="text-xs text-amber-700 dark:text-amber-400">
+                                This course still makes learners finish chapters in order across modules. Ask its owner on Edorax to turn on &quot;Each module stands alone&quot; so these modules can be taken on their own.
+                              </p>
+                            )}
+                            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Required or optional">
+                              {([false, true] as const).map((opt) => (
+                                <button
+                                  key={String(opt)}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={courseOptional === opt}
+                                  disabled={saving}
+                                  onClick={() => setCourseOptional(opt)}
+                                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${courseOptional === opt ? 'border-brand-500 bg-brand-600 text-white' : 'border-border text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                                >
+                                  {opt ? 'Optional' : 'Core'}
+                                </button>
+                              ))}
+                              <span className="self-center text-xs text-slate-500">
+                                {courseOptional ? 'Shown and can be done, but never counts against progress.' : 'Counts towards progress.'}
+                              </span>
+                            </div>
+                          </div>
+                        )}
                         <p className="text-xs text-slate-500">
                           Assigning enrolls {mode === 'single' ? firstName : 'each mentee'} on Edorax with their Pathment email, then
                           creates the task. If Edorax refuses or can&apos;t be reached, nothing is assigned and you&apos;ll see why.
-                          The task completes on its own when the course is finished.
+                          {moduleKeys.length > 0
+                            ? ' A mentee who already has another part of this course keeps their one seat. The task completes on its own when its modules are finished.'
+                            : ' The task completes on its own when the course is finished.'}
                         </p>
                       </>
                     )}

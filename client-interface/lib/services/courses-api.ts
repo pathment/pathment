@@ -46,12 +46,41 @@ export interface CourseEnrollment {
   completedLessons: number | null;
   totalLessons: number | null;
   currentChapter: { id?: string; title?: string; progress?: number } | null;
+  /** The modules this task covers; null = the whole course. */
+  moduleScope?: CourseModuleRef[] | null;
+  /** Each covered module's state from the last sync. */
+  moduleProgress?: CourseModuleProgress[] | null;
+  /** Shown and completable, but not required: it never moves the progress bar. */
+  isOptional?: boolean;
   lastSyncedAt: string | null;
   appUrl: string | null;
   /** The course itself on Edorax; falls back to appUrl when its slug is unknown. */
   courseUrl?: string | null;
   /** Set when the latest refresh failed and this is the previous snapshot. */
   syncError: string | null;
+}
+
+/** A module by Edorax's stable key. */
+export interface CourseModuleRef {
+  key: string;
+  title: string;
+}
+
+export interface CourseModuleProgress extends CourseModuleRef {
+  status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+  progress: number;
+  completedChapters: number | null;
+  totalChapters: number | null;
+}
+
+/** A course's modules, for assigning part of it. */
+export interface CourseOutline {
+  courseId: string;
+  /** False when Edorax has no keyed module list for the course: it can only be assigned whole. */
+  available: boolean;
+  /** MODULE: learners can take modules in any order. COURSE: each chapter waits for the one before. */
+  lockScope: 'COURSE' | 'MODULE';
+  modules: { key: string | null; title: string; order: number; chapterCount: number }[];
 }
 
 /** One mentee's answer from "Enroll". `assignmentId` is what the task is then assigned with. */
@@ -67,6 +96,8 @@ export interface CourseEnrollResult {
 export const coursesApi = {
   status: () => apiClient.get('/courses/status'),
   list: (refresh = false) => apiClient.get('/courses', { params: refresh ? { refresh: true } : undefined }),
+  /** The course's modules with their stable keys. */
+  outline: (courseId: string) => apiClient.get(`/courses/${encodeURIComponent(courseId)}/outline`),
   getForTask: (taskId: string, refresh = false) =>
     apiClient.get(`/courses/assignments/${taskId}`, { params: refresh ? { refresh: true } : undefined }),
   /** Enroll mentees on the provider ahead of assigning the course task. */

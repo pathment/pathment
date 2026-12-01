@@ -20,6 +20,11 @@ const getForTask = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('Course enrollment retrieved', { enrollment }));
 });
 
+// GET /api/courses/:courseId/outline — the course's modules, for assigning part of it.
+const outline = catchAsync(async (req, res) => {
+  res.status(200).json(successResponse('Course outline retrieved', { outline: await courseService.outline(req.params.courseId) }));
+});
+
 // POST /api/courses/enrollments — enroll mentees ahead of assigning the course task.
 const enroll = catchAsync(async (req, res) => {
   const result = await courseService.enrollLearners(req.body.courseId, req.body.menteeIds, req.user, requestedClanId(req));
@@ -32,4 +37,4 @@ const release = catchAsync(async (req, res) => {
   res.status(200).json(successResponse(`Released ${result.released} enrollment(s)`, result));
 });
 
-module.exports = { status, list, getForTask, enroll, release };
+module.exports = { status, list, outline, getForTask, enroll, release };

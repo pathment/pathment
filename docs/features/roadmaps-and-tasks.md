@@ -71,5 +71,28 @@ Roadmaps link into a **reusable directed graph** (`roadmap_links`, migration 053
     inventing numbers. The row says it came from Edorax, so the day it names is Edorax's.
   - Safe before Edorax ships its half: a 404 resolves to no days and the sync is a no-op.
 
+## A course in parts, core and optional (migration 167)
+A programme can spread one Edorax course over several weeks and leave some modules optional
+(Qantara: "Solve the Real Problem" weeks 5–6, "Your Career Brand" weeks 17, 18 and 21).
+- **A part = a course task with a module scope.** In the assign drawer, after picking a course, tick
+  the modules this task covers. None ticked = the whole course, exactly as before. Modules come
+  from `GET /api/courses/:courseId/outline` (Edorax's `/courses/:id/outline`) and are stored on
+  `course_enrollments.module_scope` by Edorax's **stable module key**, so a module added later
+  (e.g. "Find the real problem") never shifts what a task points at.
+- **One seat, many parts.** The first part enrolls on Edorax; later parts for the same mentee share
+  that seat (`courseService.enrollAhead` → `shared: true`, no Edorax call). Parts may not overlap,
+  and a whole-course task stands alone (`COURSE_MODULE_ALREADY_ASSIGNED` / `COURSE_ALREADY_ASSIGNED`).
+  Removing a part keeps the seat for the others; the last part to go releases it.
+- **Done when its modules are.** The sync reads Edorax's per-module report; a part completes when
+  every module in its scope is `COMPLETED`, and its bar is those modules', not the course's
+  (`course_enrollments.module_progress`). Pure rules: `services/courseModuleScope.js`.
+- **Core or optional.** `assigned_tasks.is_optional` (drawer: Core / Optional). Optional work is
+  shown with an "Optional" chip and can be completed and earn points, but
+  `updateEnrollmentTaskStats` leaves it out of task counts and the progress bar.
+- **On Edorax, turn on "Each module stands alone"** for a course given out in parts, or its
+  sequential lock still makes learners finish earlier modules first. The drawer warns when it is off.
+- Pathment has no week or month objects: a "week" is a task with that week's due date.
+- Older Edorax with no outline endpoint: the module list is empty and courses assign whole.
+
 ## Related
 [Enrollment & Progress](./enrollment-and-progress.md) · [Blockers & Delays](./blockers-and-delays.md) · [Scheduling](./scheduling.md) · [Gamification](./gamification.md) (points from tasks)

@@ -75,6 +75,8 @@ function MenteeTasksContent() {
     points: task.points ?? task.roadmapTask?.pointsBase ?? null,
     status: task.status,
     source: task.isCustomTask ? "custom" : "roadmap",
+    // Shown but not required (an optional part of a course, say).
+    optional: task.isOptional === true,
     cancellationReason: task.cancellationReason ?? null,
     finalRating: task.finalRating ?? null,
     pointsAwarded: task.pointsAwarded ?? null,

@@ -105,6 +105,16 @@ const buildmentClient = {
     return Array.isArray(data.courses) ? data.courses : [];
   },
 
+  /**
+   * A course's modules and chapters with their stable keys, before anyone is
+   * enrolled. A 404 means the course is unknown OR an older Edorax without the
+   * endpoint; callers treat both as "no module list".
+   */
+  async getOutline(credentials, courseId) {
+    const { data } = await request(credentials, 'GET', `/courses/${encodeURIComponent(courseId)}/outline`);
+    return data;
+  },
+
   /** Idempotent on externalAssignmentId: 201 (created) and 200 (existed) are both success. */
   async enroll(credentials, { studentEmail, courseId, externalAssignmentId, mentorId }) {
     const { data } = await request(credentials, 'POST', '/enrollments', {

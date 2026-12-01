@@ -233,26 +233,30 @@ class TaskService {
     if (type === 'course') {
       if (roadmapTaskId) throw new ValidationError('A course is assigned as its own task, not as a roadmap step');
       if (data.schedule) throw new ValidationError('Courses are assigned right away — they cannot be scheduled');
+      // Some modules of the course (week 5's part), or the whole course when none are picked.
+      const moduleKeys = Array.isArray(data.course?.moduleKeys) ? data.course.moduleKeys : [];
+      const moduleScope = await courseService.resolveScope(data.course?.courseId, moduleKeys);
       if (!data.course?.assignmentId) {
         /*
          * One action, in a safe order: take the seat on Edorax FIRST, then
          * create the task on that enrollment. Edorax refusing or being down
          * leaves nothing in Pathment; the task failing gives the seat back.
          * Either way the error says exactly what state things were left in.
+         * Another part of a course the mentee already has shares their seat.
          */
-        const seat = await courseService.enrollAhead(data.course?.courseId, menteeId, mentorId);
+        const seat = await courseService.enrollAhead(data.course?.courseId, menteeId, mentorId, { moduleScope });
         try {
-          return await this.createCustomTask({ ...data, course: { courseId: seat.courseId, assignmentId: seat.assignmentId } }, mentorId);
+          return await this.createCustomTask({ ...data, course: { courseId: seat.courseId, assignmentId: seat.assignmentId, moduleKeys } }, mentorId);
         } catch (error) {
           const released = await courseService.releaseAhead(seat).then(() => true).catch((releaseError) => {
             logger.error('Could not release an Edorax seat after a failed course assignment', { menteeId, message: releaseError.message });
             return false;
           });
-          throw courseService.assignFailed(error, released);
+          throw courseService.assignFailed(error, released, { shared: seat.shared === true });
         }
       }
       // Enrolled ahead (the seat above, or an older client's "Enroll"): confirm it.
-      coursePrepared = await courseService.prepareEnrolled(data.course.courseId, data.course.assignmentId, menteeId);
+      coursePrepared = await courseService.prepareEnrolled(data.course.courseId, data.course.assignmentId, menteeId, { moduleScope });
     }
     if (data.schedule) {
       return require('./customTaskScheduleService').create({ ...data, enrollmentId }, mentorId, clanId);
@@ -336,7 +340,9 @@ class TaskService {
       occurrenceDate: occurrenceDate || null,
       openSourceOrgIds: orgIds,
       talkIds: resolvedTalkIds,
-      discussionGroupId: discussionGroup?.id || null
+      discussionGroupId: discussionGroup?.id || null,
+      // Shown and completable, but kept out of the progress bar.
+      isOptional: data.isOptional === true
     });
 
     // The task and the group must agree: somebody removed earlier comes back.
@@ -464,8 +470,9 @@ class TaskService {
     const results = [];
     let frozenError = null;
     // Courses enrolled ahead of assigning carry one enrollment id per mentee.
+    // The module choice applies to everyone in the batch either way.
     const courseFor = (menteeId) => (taskFields.course?.assignmentIds
-      ? { course: { courseId: taskFields.course.courseId, assignmentId: taskFields.course.assignmentIds[menteeId] } }
+      ? { course: { courseId: taskFields.course.courseId, assignmentId: taskFields.course.assignmentIds[menteeId], moduleKeys: taskFields.course.moduleKeys } }
       : {});
     for (const menteeId of menteeIds) {
       try {
@@ -1010,9 +1017,13 @@ class TaskService {
       }]
     });
     const liveTasks = assignedTasks.filter(t => t.status !== 'cancelled');
+    // Optional work is shown and can be done, but is not part of what the
+    // mentee must finish: it never moves the bar or the task counts. Points
+    // and ratings from it still count, because the work was really done.
+    const requiredTasks = liveTasks.filter(t => t.isOptional !== true);
 
-    const tasksTotal = liveTasks.length;
-    const tasksCompleted = liveTasks.filter(t => t.status === 'completed').length;
+    const tasksTotal = requiredTasks.length;
+    const tasksCompleted = requiredTasks.filter(t => t.status === 'completed').length;
 
     const totalPointsEarned = liveTasks
       .filter(t => t.status === 'completed')
@@ -1036,8 +1047,8 @@ class TaskService {
     // Weights come from the same table the points do, so the bar and the score
     // can never disagree about what a hard task is worth.
     const weightOf = (t) => difficultyWeight(t.roadmapTask?.difficulty);
-    const totalWeight = liveTasks.reduce((sum, t) => sum + weightOf(t), 0);
-    const completedWeight = liveTasks
+    const totalWeight = requiredTasks.reduce((sum, t) => sum + weightOf(t), 0);
+    const completedWeight = requiredTasks
       .filter(t => t.status === 'completed')
       .reduce((sum, t) => sum + weightOf(t), 0);
 
