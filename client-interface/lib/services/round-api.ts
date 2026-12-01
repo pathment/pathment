@@ -43,6 +43,8 @@ export interface RoundSettings {
   qualificationDueAt: string | null;
   scoringPolicy: { difficultyPoints: Record<string, number> };
   targetClanIds?: string[];
+  /** Who is ready to be selected: at least this % of the points, and of their work approved. 0 = no bar. */
+  criteria?: { minScorePct: number; minDonePct: number };
 }
 
 /** What one level is set to do: a roadmap, optionally only some of its steps. */
@@ -273,6 +275,8 @@ export const roundApi = {
     level: string; title: string; description?: string;
     type?: string; difficulty?: string; dueOffsetDays?: number | null; deliverable?: string;
     acceptanceCriteria?: string[]; openSourceOrgIds?: string[]; talkIds?: string[];
+    /** For a course: the Edorax course everyone at the level is enrolled on. */
+    courseId?: string;
   }) => apiClient.post<Envelope<{ step: RoundWorkStep; roadmapId: string; given: number }>>(
     `${at(id)}/work`, body,
   ).then((r) => r.data),
@@ -349,6 +353,13 @@ export const roundApi = {
     apiClient.post<Envelope<{ shortlist: Shortlist }>>(`${at(id)}/shortlists/${shortlistId}/confirm`, { overrides }).then((r) => r.data.shortlist),
   setDecision: (id: string, memberId: string, decision: string, reason: string) =>
     apiClient.post(`${at(id)}/members/${memberId}/decision`, { decision, reason }),
+
+  /** Decide for several candidates at once; `null` makes them undecided again. */
+  decide: (id: string, memberIds: string[], decision: 'selected' | 'waitlisted' | 'not_selected' | null) =>
+    apiClient.post<Envelope<{ changed: number; skipped: number }>>(`${at(id)}/decide`, { memberIds, decision }).then((r) => r.data),
+  /** Move candidates into a real clan of the programme (selecting them on the way). */
+  moveToClan: (id: string, memberIds: string[], clanId: string) =>
+    apiClient.post<Envelope<BatchResult>>(`${at(id)}/move`, { memberIds, clanId }).then((r) => r.data),
 
   placementPreview: (id: string) => apiClient.get<Envelope<PlacementPreview>>(`${at(id)}/placement/preview`).then((r) => r.data),
   setTargets: (id: string, targets: { memberId: string; clanId: string | null }[]) =>

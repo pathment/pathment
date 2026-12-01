@@ -105,6 +105,8 @@ export type LevelWork =
     acceptanceCriteria?: string[];
     openSourceOrgIds?: string[];
     talkIds?: string[];
+    /** A course: the Edorax course everyone at the level is enrolled on. */
+    courseId?: string;
     dueOffsetDays: number;
   };
 
@@ -337,7 +339,7 @@ export function AssignTaskDrawer({
   // Per-mentee reasons from the last attempt, so a bulk assign says who and why.
   const [courseErrors, setCourseErrors] = useState<Record<string, string>>({});
   const typeOptions: readonly string[] = forLevel
-    ? TYPES.filter((t) => LEVEL_TYPES.includes(t))
+    ? [...TYPES.filter((t) => LEVEL_TYPES.includes(t)), ...(coursesConnected ? ['course'] : [])]
     : coursesConnected ? [...TYPES, 'course'] : TYPES;
   // A restored draft may name the Course type after the connection went away.
   useEffect(() => {
@@ -574,6 +576,7 @@ export function AssignTaskDrawer({
             acceptanceCriteria: cleanCriteria.length ? cleanCriteria : undefined,
             openSourceOrgIds: type === 'open_source' ? openSourceOrgs.map((o) => o.id) : undefined,
             talkIds: type === 'talk' ? talks.map((t) => t.id) : undefined,
+            courseId: isCourse ? courseId : undefined,
             dueOffsetDays: days,
           };
         const message = await forLevel.onSubmit(work);

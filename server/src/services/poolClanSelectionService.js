@@ -566,6 +566,84 @@ class PoolClanSelectionService {
   }
 
   /**
+   * Decide for several candidates at once, straight from the Selection list.
+   *
+   * The plain path: tick people, mark them selected (or waitlisted, not
+   * selected, or undecided again). No shortlist has to be generated and
+   * confirmed first — the criteria in the round's settings are what the list
+   * filters on, and the person deciding is looking at the numbers. Placed,
+   * withdrawn and disqualified candidates are left alone. Every change is
+   * audited and the candidate is told.
+   */
+  async decide(clanId, { memberIds, decision = null }, actor) {
+    if (decision !== null && !OUTCOMES.includes(decision)) {
+      throw new ValidationError('Choose selected, waitlisted, not selected, or none');
+    }
+    if (!Array.isArray(memberIds) || !memberIds.length) throw new ValidationError('Choose who this is for');
+    const clan = await this.round(clanId);
+    this.assertActive(clan, 'change decisions');
+
+    const members = await models.PoolMember.findAll({ where: { clanId, id: { [Op.in]: memberIds } } });
+    const changed = [];
+    let skipped = 0;
+    for (const member of members) {
+      if (member.placedAt || ['withdrawn', 'disqualified'].includes(member.decision) || member.decision === decision) {
+        skipped += 1;
+        continue;
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await member.update({
+        decision,
+        decisionReason: decision ? 'Decided on the Selection screen' : null,
+        decidedById: decision ? actor.id : null,
+        decidedAt: decision ? new Date() : null,
+        placement: decision === 'selected' ? { status: 'pending', targetClanId: member.placement?.targetClanId || null } : {},
+      });
+      changed.push(member.id);
+    }
+
+    await require('../utils/auditContext').createAuditLog({
+      userId: actor.id,
+      action: 'POOL_DECISIONS_SET',
+      entityType: 'Clan',
+      entityId: clan.id,
+      newValues: { decision, memberIds: changed },
+    }).catch(() => {});
+    if (decision && changed.length) await this._notifyOutcomes(clan, { [decision]: changed }, { changed: true });
+    return { changed: changed.length, skipped };
+  }
+
+  /**
+   * Move candidates out of the round and into a real clan of the programme.
+   *
+   * Anybody not yet selected is selected on the way — moving somebody into a
+   * clan IS selecting them. Placement itself is the ordinary one: enrolment,
+   * clan membership and mentee profile, one person at a time, so a full clan
+   * or one with no lead mentor fails that person only and says why.
+   */
+  async moveToClan(clanId, { memberIds, clanId: targetClanId }, actor) {
+    if (!targetClanId) throw new ValidationError('Choose the clan to move them into');
+    if (!Array.isArray(memberIds) || !memberIds.length) throw new ValidationError('Choose who to move');
+    const clan = await this.round(clanId);
+    this.assertActive(clan, 'move candidates');
+
+    const notYet = await models.PoolMember.findAll({
+      where: { clanId, id: { [Op.in]: memberIds }, placedAt: null, decision: { [Op.or]: [null, { [Op.ne]: 'selected' }] } },
+      attributes: ['id', 'decision'],
+    });
+    const toSelect = notYet.filter((m) => !['withdrawn', 'disqualified'].includes(m.decision)).map((m) => m.id);
+    if (toSelect.length) await this.decide(clanId, { memberIds: toSelect, decision: 'selected' }, actor);
+
+    const placement = require('./poolPlacementService');
+    const ready = await models.PoolMember.findAll({
+      where: { clanId, id: { [Op.in]: memberIds }, placedAt: null, decision: 'selected' }, attributes: ['id'],
+    });
+    if (!ready.length) return { summary: { placed: 0, alreadyPlaced: 0, failed: 0 }, results: [] };
+    await placement.setTargets(clanId, ready.map((m) => ({ memberId: m.id, clanId: targetClanId })), actor);
+    return placement.place(clanId, { memberIds: ready.map((m) => m.id) }, actor);
+  }
+
+  /**
    * Change one candidate's decision after confirmation — promote someone from
    * the waitlist, or take a selected person out before placement. Always with
    * a reason, always audited. A placed candidate is managed from their clan.

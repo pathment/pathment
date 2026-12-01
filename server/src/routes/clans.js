@@ -308,6 +308,9 @@ router.post('/:id/selection/shortlists', authenticate, onRound(PERMISSIONS.POOL_
 router.get('/:id/selection/shortlists/:shortlistId', authenticate, readRound, poolClan.getShortlist);
 router.post('/:id/selection/shortlists/:shortlistId/confirm', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.confirmShortlist);
 router.post('/:id/selection/members/:memberId/decision', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.setDecision);
+// The plain path: tick candidates and decide, then move them into a clan.
+router.post('/:id/selection/decide', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.decide);
+router.post('/:id/selection/move', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.moveToClan);
 
 router.get('/:id/selection/placement/preview', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.placementPreview);
 router.put('/:id/selection/placement/targets', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.setPlacementTargets);

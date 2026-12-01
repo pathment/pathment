@@ -12,7 +12,7 @@ import { usePermissions } from '@/lib/hooks/usePermissions';
 import { workspacePath } from '@/lib/services/workspace-scope';
 import { roundApi } from '@/lib/services/round-api';
 import { Chip, ErrorNote, Spinner, fmtDate, secondaryBtn } from '@/components/admin/pools/poolUi';
-import { SelectionTab } from '@/components/admin/pools/SelectionTab';
+import { RoundSelection } from '@/components/admin/rounds/RoundSelection';
 import { RoundOverview } from '@/components/admin/rounds/RoundOverview';
 import { RoundClanReview } from '@/components/admin/rounds/RoundClanReview';
 import { RoundReview } from '@/components/admin/rounds/RoundReview';
@@ -86,7 +86,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
   if (loading && !data) return <Spinner />;
   if (error || !data) return <ErrorNote>{error || 'Round not found'}</ErrorNote>;
 
-  const { round, candidates } = data;
+  const { round } = data;
   const closed = round.status === 'archived' || Boolean(round.frozenAt);
   const canManage = can('pool.manage');
   const canAssign = can('pool.assign');
@@ -117,7 +117,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
         <Drawer
           open
           onClose={() => setManage(null)}
-          title={manage === 'work' ? 'Work by level' : manage === 'settings' ? 'Settings' : manage === 'team' ? 'Mentors' : 'Manage round'}
+          title={manage === 'work' ? 'Work by level' : manage === 'settings' ? 'Selection & settings' : manage === 'team' ? 'Mentors' : 'Manage round'}
           subtitle={round.name}
           width={manage === 'root' ? 'md' : 'lg'}
         >
@@ -159,7 +159,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
                   {([
                     ['work', Waypoints, 'Work by level', 'What each level does, handed out the moment somebody joins'],
                     ['team', UsersRound, 'Mentors', 'Who reviews what candidates hand in, and answers their requests'],
-                    ['settings', Settings2, 'Settings', 'Places, what work is worth, the intake and where people are placed'],
+                    ['settings', Settings2, 'Selection & settings', 'Selection criteria, places, what work is worth, the intake and target clans'],
                   ] as const).map(([key, Icon, text, hint]) => (
                     <button key={key} onClick={() => setManage(key)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted">
                       <span className="rounded-lg bg-muted p-2 text-slate-600"><Icon className="h-4 w-4" /></span>
@@ -223,27 +223,10 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
         />
       )}
       {/* Candidates IS clan review: a round is a clan, so it is that screen, on this round. */}
-      {tab === 'candidates' && <RoundClanReview data={data} />}
+      {tab === 'candidates' && <RoundClanReview data={data} onChange={reload} />}
       {tab === 'review' && <RoundReview data={data} onChange={reload} />}
       {tab === 'selection' && (
-        <SelectionTab
-          round={{
-            id: round.id,
-            scope: 'rounds',
-            quota: round.settings.quota,
-            closed,
-            members: candidates.map((c) => ({
-              id: c.memberId,
-              placementStatus: c.placementStatus,
-              placedClan: c.placedClan,
-            })),
-            workHint: 'Set the work for each level from Manage round.',
-          }}
-          api={roundApi}
-          onChange={reload}
-          canSelect={canSelect}
-          canPlace={canSelect}
-        />
+        <RoundSelection data={data} onChange={reload} canSelect={canSelect} onManage={() => setManage('settings')} />
       )}
     </div>
   );

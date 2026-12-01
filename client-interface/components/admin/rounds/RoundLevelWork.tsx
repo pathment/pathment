@@ -128,6 +128,7 @@ export function RoundLevelWork({ data, onChange, canAssign }: {
         acceptanceCriteria: work.acceptanceCriteria,
         openSourceOrgIds: work.openSourceOrgIds,
         talkIds: work.talkIds,
+        courseId: work.courseId,
       });
     return out.given
       ? `Added, and given to ${out.given} candidate${out.given === 1 ? '' : 's'} at this level`

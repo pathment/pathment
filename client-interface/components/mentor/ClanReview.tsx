@@ -95,7 +95,9 @@ const mentorProfileHref = (personId: string) => `/mentor/mentees/${personId}`;
  * and `keepParams` are the host page's params those links must carry (the
  * round's `?tab=`), so stepping through people never throws you off the tab.
  */
-export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', keepParams = [], profileHref = mentorProfileHref }: {
+export function ClanReview({
+  pinnedClanId = null, basePath = '/mentor/review', keepParams = [], profileHref = mentorProfileHref, menteeBadge,
+}: {
   pinnedClanId?: string | null;
   basePath?: string;
   keepParams?: string[];
@@ -105,6 +107,12 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
    * mentor portal turns away anybody who does not hold the mentor role.
    */
   profileHref?: (personId: string) => string;
+  /**
+   * What sits beside a person's name in place of "New mentee". A selection
+   * round puts their level there, as a picker. `refresh` reloads their work,
+   * which a level change hands out.
+   */
+  menteeBadge?: (mentee: CohortMentee, refresh: () => void) => React.ReactNode;
 } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1372,7 +1380,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="font-semibold text-slate-900 text-base sm:text-lg truncate">{mentee!.name}</h2>
-                    {mentee!.isNew && (
+                    {menteeBadge ? menteeBadge(mentee!, () => { void refresh(); }) : mentee!.isNew && (
                       <span
                         title={mentee!.daysSinceJoined != null ? `Joined ${mentee!.daysSinceJoined === 0 ? 'today' : `${mentee!.daysSinceJoined} day${mentee!.daysSinceJoined === 1 ? '' : 's'} ago`}` : 'New to the platform'}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
@@ -1424,12 +1432,14 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
                 {/* Reviewing someone is exactly when you realise they'd do better
                     with another mentor — so the move lives here too, not only on
                     the profile. */}
-                <MoveMenteeButton menteeId={mentee!.id} menteeName={mentee!.name} variant="icon" disabled={historical} />
+                {!onRound && <MoveMenteeButton menteeId={mentee!.id} menteeName={mentee!.name} variant="icon" disabled={historical} />}
                 {/* Their record everywhere else in the org. The dot is the only
                     thing that leaks out onto the card, and only when they are
                     mid-way through something in another clan — which is the one
-                    fact that changes what you assign next. */}
-                <button
+                    fact that changes what you assign next. Not on a round: a
+                    candidate is moved, paused or followed elsewhere from the
+                    round's own Selection, not from here. */}
+                {!onRound && <button
                   type="button"
                   onClick={() => setRecordOpen(true)}
                   title={elsewhere.length
@@ -1442,7 +1452,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
                   {elsewhere.length > 0 && (
                     <span aria-hidden className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-brand-500" />
                   )}
-                </button>
+                </button>}
                 {/* Work whose mentor did not come across with them is not
                     carried on its own — see `_autoContinueFor`. This is the
                     button that finishes that job, and it hides itself when
@@ -1455,7 +1465,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
                     onContinued={refresh}
                   />
                 )}
-                <button
+                {!onRound && <button
                   onClick={pauseCurrent}
                   disabled={pausing || historical}
                   title={historical ? HISTORICAL_TITLE : 'Pause this mentee (stopped attending)'}
@@ -1463,7 +1473,7 @@ export function ClanReview({ pinnedClanId = null, basePath = '/mentor/review', k
                   className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:hover:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <PauseCircle className="w-4 h-4" />
-                </button>
+                </button>}
                 <Link href={profileHref(mentee!.id)} className="text-xs text-brand-600 hover:text-brand-700 inline-flex items-center gap-0.5 px-2 py-1 rounded-md hover:bg-brand-50">Profile <ArrowUpRight className="w-3.5 h-3.5" /></Link>
               </div>
             </div>

@@ -47,7 +47,13 @@ const SELECTION_DEFAULTS = Object.freeze({ quota: 1, waitlistSize: 0, qualificat
  * something a step can carry by itself — a quiz, an interview, a course or a
  * group discussion each need a kit, a seat or a group set up per assignment.
  */
-const LEVEL_WORK_TYPES = ['assignment', 'project', 'reading', 'video', 'open_source', 'talk', 'practical', 'exercise'];
+/** A stored percentage, as a whole number 0-100 (0 when unset or nonsense). */
+const pct = (value) => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 && n <= 100 ? n : 0;
+};
+
+const LEVEL_WORK_TYPES = ['assignment', 'project', 'reading', 'video', 'open_source', 'talk', 'practical', 'exercise', 'course'];
 
 class PoolClanService {
   /**
@@ -128,7 +134,58 @@ class PoolClanService {
         // The round's own roadmap for this level (custom work typed here), as
         // opposed to steps picked from a programme roadmap somebody else owns.
         own: r.own === true,
+        // Course steps on the round's own roadmap: step id → Edorax course id.
+        // A roadmap step cannot carry a course, so the rule does.
+        ...(r.courses && typeof r.courses === 'object' && !Array.isArray(r.courses) ? { courses: r.courses } : {}),
       }));
+  }
+
+  /** Every course step this round sets, across its levels: step id → course id. */
+  _courseMap(clan) {
+    const out = {};
+    for (const rule of this.levelRules(clan)) Object.assign(out, rule.courses || {});
+    return out;
+  }
+
+  /**
+   * Enrol one candidate on Edorax for the course steps they were just given.
+   *
+   * The task exists first (it is what Edorax's enrolment points at); when the
+   * enrolment is refused — no seats, Edorax down — the task is cancelled, so a
+   * later pass (their level being set again, the work being re-added) tries
+   * again rather than leaving a course with nobody enrolled on it.
+   */
+  async _enrollCourses(clan, userId, stepIds) {
+    const map = this._courseMap(clan);
+    const wanted = stepIds.filter((id) => map[id]);
+    if (!wanted.length) return { enrolled: 0, failed: [] };
+    const courseService = require('./courseService');
+    const tasks = await models.AssignedTask.scope('withPoolWork').findAll({
+      where: { clanId: clan.id, menteeId: userId, roadmapTaskId: { [Op.in]: wanted }, status: { [Op.ne]: 'cancelled' } },
+    });
+    const prepared = new Map();
+    let enrolled = 0;
+    const failed = [];
+    for (const task of tasks) {
+      // eslint-disable-next-line no-await-in-loop
+      if (await models.CourseEnrollment.findOne({ where: { assignedTaskId: task.id }, attributes: ['id'] })) continue;
+      const courseId = map[task.roadmapTaskId];
+      try {
+        if (!prepared.has(courseId)) {
+          // eslint-disable-next-line no-await-in-loop
+          prepared.set(courseId, await courseService.prepare(courseId, { checkSeats: false }));
+        }
+        // eslint-disable-next-line no-await-in-loop
+        await courseService.enrollForTask(task, prepared.get(courseId));
+        enrolled += 1;
+      } catch (error) {
+        logger.warn('[round] could not enrol a candidate on a course', { clanId: clan.id, userId, courseId, message: error.message });
+        // eslint-disable-next-line no-await-in-loop
+        await task.update({ status: 'cancelled' }).catch(() => {});
+        failed.push({ stepId: task.roadmapTaskId, reason: error.message });
+      }
+    }
+    return { enrolled, failed };
   }
 
   /** The first rule for one level, or null when the round has nothing for it. */
@@ -182,6 +239,7 @@ class PoolClanService {
         roadmapId: roadmap.id,
         stepIndexes: Array.isArray(raw.stepIndexes) && raw.stepIndexes.length ? raw.stepIndexes : null,
         ...(raw.own === true ? { own: true } : {}),
+        ...(raw.courses && typeof raw.courses === 'object' && !Array.isArray(raw.courses) ? { courses: raw.courses } : {}),
       });
     }
 
@@ -300,6 +358,16 @@ class PoolClanService {
       // Read back as well as written: a settings screen that could not see the
       // chosen clans would blank them the first time anybody pressed Save.
       targetClanIds: Array.isArray(stored.targetClanIds) ? stored.targetClanIds : [],
+      /*
+       * Who counts as ready to be selected: at least this share of the points
+       * their work is worth, and at least this share of their work approved.
+       * 0 means "no bar". The Selection screen filters on these and can select
+       * everyone who meets them in one go.
+       */
+      criteria: {
+        minScorePct: pct(stored.criteria?.minScorePct),
+        minDonePct: pct(stored.criteria?.minDonePct),
+      },
     };
   }
 
@@ -334,6 +402,18 @@ class PoolClanService {
         }
       }
       next.targetClanIds = ids;
+    }
+    if (settings.criteria !== undefined) {
+      const c = settings.criteria || {};
+      const check = (value, what) => {
+        const n = Number(value ?? 0);
+        if (!Number.isInteger(n) || n < 0 || n > 100) throw new ValidationError(`${what} is a whole percentage, 0 to 100`);
+        return n;
+      };
+      next.criteria = {
+        minScorePct: check(c.minScorePct, 'The minimum score'),
+        minDonePct: check(c.minDonePct, 'The minimum work done'),
+      };
     }
     if (settings.scoringPolicy !== undefined) {
       const curve = settings.scoringPolicy?.difficultyPoints || {};
@@ -501,6 +581,8 @@ class PoolClanService {
       null,
       clanId,
     );
+    // A course step is an Edorax seat too: take it now.
+    await this._enrollCourses(clan, userId, todo.map((i) => steps[i].id));
 
     return { assigned: todo.length };
   }
@@ -595,6 +677,7 @@ class PoolClanService {
       actor?.id || clan.leadMentorId || clan.createdBy,
       roadmapId, userId, todo[0], null, null, todo, null, clanId,
     );
+    const courses = await this._enrollCourses(clan, userId, todo.map((i) => steps[i].id));
     await createAuditLog({
       userId: actor?.id || null,
       action: 'POOL_CLAN_WORK_GIVEN',
@@ -602,7 +685,7 @@ class PoolClanService {
       entityId: clan.id,
       newValues: { userId, roadmapId, steps: todo.length },
     }).catch(() => {});
-    return { assigned: todo.length };
+    return { assigned: todo.length, courseFailures: courses.failed };
   }
 
   /**
@@ -820,7 +903,7 @@ class PoolClanService {
    */
   async addWork(clanId, {
     level, title, description = null, type = 'assignment', difficulty = 'medium', dueOffsetDays = null, deliverable = null,
-    acceptanceCriteria = null, openSourceOrgIds = null, talkIds = null, estimatedHours = null,
+    acceptanceCriteria = null, openSourceOrgIds = null, talkIds = null, estimatedHours = null, courseId = null,
   }, actor) {
     const clan = await models.Clan.findByPk(clanId);
     if (!clan) throw new NotFoundError('Clan not found');
@@ -828,7 +911,16 @@ class PoolClanService {
 
     const forLevel = String(level || '').trim();
     if (!forLevel) throw new ValidationError('Say which level this work is for');
-    const name = String(title || '').trim();
+    /*
+     * A course is an Edorax course: checked to exist for this workspace now,
+     * and every candidate at the level is enrolled on it as they are given it.
+     */
+    let course = null;
+    if (type === 'course') {
+      if (!courseId) throw new ValidationError('Choose the course');
+      course = (await require('./courseService').prepare(courseId, { checkSeats: false })).course;
+    }
+    const name = String(title || '').trim() || course?.title || '';
     if (!name) throw new ValidationError('Give the work a title');
     if (!TASK_POINTS_BY_DIFFICULTY[difficulty]) {
       throw new ValidationError(`Choose a difficulty: ${Object.keys(TASK_POINTS_BY_DIFFICULTY).join(', ')}`);
@@ -858,11 +950,11 @@ class PoolClanService {
     const step = await models.RoadmapTask.create({
       roadmapId: roadmap.id,
       title: name.slice(0, 200),
-      description: description ? String(description) : name,
+      description: description ? String(description) : (course?.description || name),
       // Both are NOT NULL on the model. A piece of work typed in a hurry
       // still has to say what handing it in looks like, so it falls back to
       // the plain thing rather than refusing the save.
-      deliverable: deliverable ? String(deliverable) : 'Hand in your work here.',
+      deliverable: deliverable ? String(deliverable) : (course ? 'Finish the course on Edorax' : 'Hand in your work here.'),
       type,
       difficulty,
       taskOrder: (last?.taskOrder ?? 0) + 1,
@@ -875,9 +967,16 @@ class PoolClanService {
 
     // The level now has this work, which is also what makes a later joiner
     // get it. Its other work — steps picked from other roadmaps — stays.
+    const ownBefore = this.levelRules(clan).find((r) => r.level === forLevel && r.roadmapId === roadmap.id);
     const rules = this.levelRules(clan).filter((r) => !(r.level === forLevel && r.roadmapId === roadmap.id));
-    rules.push({ level: forLevel, roadmapId: roadmap.id, stepIndexes: null, own: true });
+    const courses = { ...(ownBefore?.courses || {}), ...(course ? { [step.id]: course.courseId } : {}) };
+    rules.push({
+      level: forLevel, roadmapId: roadmap.id, stepIndexes: null, own: true,
+      ...(Object.keys(courses).length ? { courses } : {}),
+    });
     await this.setLevelRules(clan.id, rules, actor);
+    // `giveWork` below reads the course map off the clan, so it must see the new one.
+    await clan.reload();
 
     // And everybody already standing at that level. Idempotent per person:
     // `giveWork` skips a step they already hold.

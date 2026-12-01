@@ -207,6 +207,19 @@ exports.setDecision = catchAsync(async (req, res) => {
   ok(res, 'Decision changed', { member });
 });
 
+exports.decide = catchAsync(async (req, res) => {
+  const out = await selection.decide(req.params.id, {
+    memberIds: req.body.memberIds,
+    decision: req.body.decision || null,
+  }, req.user);
+  ok(res, `${out.changed} updated`, out);
+});
+
+exports.moveToClan = catchAsync(async (req, res) => {
+  const out = await selection.moveToClan(req.params.id, { memberIds: req.body.memberIds, clanId: req.body.clanId }, req.user);
+  ok(res, `${out.summary.placed} moved`, out);
+});
+
 // ─── Placement ────────────────────────────────────────────────────────────────
 
 exports.placementPreview = catchAsync(async (req, res) => {

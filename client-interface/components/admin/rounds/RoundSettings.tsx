@@ -41,6 +41,10 @@ export function RoundSettings({ data, onChange, canManage }: {
     ])),
   );
   const [targets, setTargets] = useState<string[]>(round.settings.targetClanIds || []);
+  const [criteria, setCriteria] = useState({
+    minScorePct: String(round.settings.criteria?.minScorePct ?? 0),
+    minDonePct: String(round.settings.criteria?.minDonePct ?? 0),
+  });
   const [cohortId, setCohortId] = useState(round.cohort?.id || '');
   const [saving, setSaving] = useState(false);
 
@@ -53,6 +57,7 @@ export function RoundSettings({ data, onChange, canManage }: {
         qualificationDueAt: fromLocalInput(form.qualificationDueAt),
         scoringPolicy: { difficultyPoints: Object.fromEntries(DIFFICULTIES.map((d) => [d, Number(curve[d])])) },
         targetClanIds: targets,
+        criteria: { minScorePct: Number(criteria.minScorePct) || 0, minDonePct: Number(criteria.minDonePct) || 0 },
       });
       if ((round.cohort?.id || '') !== cohortId) await roundApi.attachIntake(round.id, cohortId || null);
       toast.success('Saved');
@@ -87,6 +92,36 @@ export function RoundSettings({ data, onChange, canManage }: {
             <p className="mt-1 text-xs text-muted-foreground">
               A shortlist drawn before this date warns, and never blocks — each piece of work has its own deadline.
             </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Selection criteria</h3>
+        <p className="mt-2 flex items-start gap-2 rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm text-slate-600">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          <span>
+            Who is ready to be selected. A candidate meets the criteria when they have earned at least this share of the
+            points their work is worth, and had at least this share of their work approved. The Selection tab filters on
+            these, and can select everybody who meets them in one go. 0 means no bar.
+          </span>
+        </p>
+        <div className="mt-2 grid gap-4 rounded-xl border border-border p-4 sm:grid-cols-2">
+          <div>
+            <label className={labelCls} htmlFor="min-score">Minimum score (%)</label>
+            <input
+              id="min-score" type="number" min={0} max={100} value={criteria.minScorePct} disabled={!canManage}
+              onChange={(e) => setCriteria((c) => ({ ...c, minScorePct: e.target.value }))} className={field}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">Points earned out of what their work is worth.</p>
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="min-done">Minimum work done (%)</label>
+            <input
+              id="min-done" type="number" min={0} max={100} value={criteria.minDonePct} disabled={!canManage}
+              onChange={(e) => setCriteria((c) => ({ ...c, minDonePct: e.target.value }))} className={field}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">Pieces approved out of the pieces they were given.</p>
           </div>
         </div>
       </section>

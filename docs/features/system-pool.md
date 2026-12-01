@@ -275,6 +275,23 @@ same three tabs (Overview, Candidates, Selection) and the same Manage drawer.
   or group discussion, which need per-assignment setup). Removing a picked step drops it from
   that level's rule and never deletes it from the programme roadmap. A level with no work gives
   its candidates nothing and tells them nothing.
+- **A course as level work.** Work by level offers the Course type when Edorax is connected. It is
+  a `course` step on the round's own roadmap, with the Edorax course id kept on the level's rule
+  (`courses: { stepId: courseId }`, since a step cannot carry one). Whenever a candidate is given
+  that step — the work being added, their level being set, joining at the level —
+  `poolClanService._enrollCourses` enrols them on Edorax against the task. A refused enrolment
+  cancels that task, so the next pass tries again.
+- **The level on the candidate card.** In the round's clan review the "New mentee" badge is the
+  candidate's level, as a picker; changing it hands out that level's work at once. Pause, Work
+  history across clans and Move to another clan are not offered on a round.
+- **Selection** (`RoundSelection`): criteria live in Manage round → Selection & settings
+  (`selectionSettings.criteria`: minimum score % and minimum work-approved %). The tab lists every
+  candidate with work done % and score %, whether they meet the criteria, and their decision;
+  filter by level, criteria and decision. Tick people to Select / Waitlist / Not selected /
+  Undecide (`POST /clans/:id/selection/decide`, no shortlist needed), or Select everyone who meets
+  the criteria. **Move to clan** (`POST /clans/:id/selection/move`) selects anybody not yet
+  selected and places them into the chosen programme clan through the ordinary placement, one
+  person at a time; a full clan or one with no lead mentor fails that person only.
 - **Clan review on a round** leaves out what a round does not have: no dated session, Finish,
   History, Schedule, live meeting, attendance, day plan or session tallies. The roster, search,
   each candidate's work, Assign, reviewing, the quick note and roadblocks stay.

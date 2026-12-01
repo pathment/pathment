@@ -44,7 +44,10 @@ class PoolClanReviewService {
    */
   async queue(clanId) {
     const clan = await this._round(clanId);
-    const rows = await require('./submissionService').approvalRows({ clanId, status: 'submitted' });
+    // Every task of the round. `approvalRows` keeps what is waiting on a
+    // person — handed-in work AND requests for more time — exactly as clan
+    // review's queue does; filtering on 'submitted' here dropped the latter.
+    const rows = await require('./submissionService').approvalRows({ clanId });
     if (!rows.length) return [];
 
     const members = await models.PoolMember.findAll({

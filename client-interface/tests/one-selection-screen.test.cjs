@@ -43,11 +43,18 @@ test('the Selection screen does not know which kind of round it is showing', () 
   assert.match(source, /queryKey: \[round\.scope, round\.id, 'placement'\]/);
 });
 
-test('there is one selection screen, and one page that opens it', () => {
-  const source = read(ROUND_PAGE);
-  assert.match(source, /import \{ SelectionTab \}/, 'the round page does not use the shared Selection screen');
-  assert.match(source, /<SelectionTab/, 'the round page does not render the shared Selection screen');
-  assert.match(source, /scope: 'rounds'/, "the round page does not scope the round's query keys");
+test('a round selects on its criteria and moves people into a clan, from one screen', () => {
+  // The round's Selection is criteria + a filterable list + "Move to clan".
+  // The shortlist/confirm flow is no longer what a round shows.
+  const page = read(ROUND_PAGE);
+  assert.match(page, /import \{ RoundSelection \}/, 'the round page does not use the round Selection screen');
+  assert.match(page, /<RoundSelection/, 'the round page does not render the round Selection screen');
+  assert.ok(!/<SelectionTab/.test(page), 'the round page still renders the old shortlist screen');
+
+  const screen = read('components/admin/rounds/RoundSelection.tsx');
+  assert.match(screen, /roundApi\.decide\(/, 'the Selection screen does not decide through the round api');
+  assert.match(screen, /roundApi\.moveToClan\(/, 'the Selection screen does not move people into a clan');
+  assert.match(screen, /settings\.criteria/, 'the Selection screen does not read the criteria');
 });
 
 test('the old pool page is a redirect, not a second way to run a round', () => {
