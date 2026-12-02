@@ -1,13 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Code2, Eye, GripVertical, Layers, Loader2, Mic, Plus, Save, Timer, Trash2, Video } from 'lucide-react';
+import { ChevronDown, ChevronUp, Code2, Eye, FileJson, GripVertical, Layers, Loader2, Mic, MonitorPlay, Plus, Save, Timer, Trash2, Video } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { assessmentApi, type Assessment, type AssessmentQuestionType } from '@/lib/services/assessment-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { Drawer } from '@/components/shared/Drawer';
 import { RubricField } from '@/components/admin/RubricField';
+import { AssessmentJsonPanel } from '@/components/admin/AssessmentJsonPanel';
+import { AssessmentPreview } from '@/components/admin/AssessmentPreview';
+import type { AssessmentJson } from '@/lib/utils/assessment-json';
 import { useConfirm } from '@/lib/context/ConfirmContext';
 
 interface Option { id: string; label: string }
@@ -73,10 +76,14 @@ export function AssessmentDrawer({
   const [saving, setSaving] = useState(false);
   const [meta, setMeta] = useState({ title: '', description: '', instructions: '', status: 'draft', passingScore: '' as string | number, timeLimitMins: '' as string | number, aiRubric: '', enforceTimeLimit: false, proctored: false });
   const [questions, setQuestions] = useState<QuestionDraft[]>([]);
+  const [jsonOpen, setJsonOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const reset = useCallback(() => {
     setMeta({ title: '', description: '', instructions: '', status: 'draft', passingScore: '', timeLimitMins: '', aiRubric: '', enforceTimeLimit: false, proctored: false });
     setQuestions([]);
+    setJsonOpen(false);
+    setPreviewOpen(false);
   }, []);
 
   // Load when editing; reset to blank when creating. Runs each time it opens.
@@ -192,6 +199,48 @@ export function AssessmentDrawer({
   };
 
   const totalPoints = questions.reduce((s, q) => s + (q.points || 0), 0);
+  const autoPoints = questions.filter((q) => AUTO_GRADED.includes(q.type)).reduce((s, q) => s + (q.points || 0), 0);
+
+  /** What is in the editor now, in the import/export shape (also what the preview shows). */
+  const toJson = (): AssessmentJson => ({
+    assessment: {
+      title: meta.title.trim(),
+      description: meta.description,
+      instructions: meta.instructions,
+      passingScore: meta.passingScore === '' ? null : Number(meta.passingScore),
+      timeLimitMins: meta.timeLimitMins === '' ? null : Number(meta.timeLimitMins),
+      enforceTimeLimit: meta.enforceTimeLimit,
+      proctored: meta.proctored,
+      aiRubric: meta.aiRubric,
+    },
+    questions: questions.map((q) => ({
+      type: q.type, prompt: q.prompt, required: q.required, points: q.points,
+      options: q.type === 'true_false' ? TRUE_FALSE : q.options,
+      correctOptionIds: q.correctOptionIds, rubric: q.rubric, config: q.config,
+    })),
+  });
+
+  const loadJson = async (data: AssessmentJson): Promise<boolean> => {
+    if (questions.length > 0 && !(await confirm({
+      title: 'Replace what is in the editor?',
+      description: `The ${questions.length} question${questions.length === 1 ? '' : 's'} here and the settings above will be replaced by the JSON. Nothing is saved until you press Save.`,
+      confirmLabel: 'Replace',
+    }))) return false;
+    const m = data.assessment;
+    setMeta((prev) => ({
+      ...prev,
+      title: m.title || prev.title,
+      description: m.description || '',
+      instructions: m.instructions || '',
+      passingScore: m.passingScore ?? '',
+      timeLimitMins: m.timeLimitMins ?? '',
+      aiRubric: m.aiRubric || '',
+      enforceTimeLimit: !!m.enforceTimeLimit,
+      proctored: !!m.proctored,
+    }));
+    setQuestions(data.questions.map((q) => ({ ...q, id: newId() })));
+    return true;
+  };
 
   return (
     <Drawer
@@ -201,6 +250,18 @@ export function AssessmentDrawer({
       {...(zClass ? { zClass } : {})}
       title={editing ? 'Edit assessment' : 'New assessment'}
       subtitle={editing ? 'Changes apply wherever this assessment is used.' : 'Build it here — no need to leave this page.'}
+      headerMeta={
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setPreviewOpen(true)} disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-300 text-brand-700 text-sm font-medium hover:bg-brand-50 dark:hover:bg-brand-500/10 disabled:opacity-50">
+            <MonitorPlay className="w-4 h-4" />Preview
+          </button>
+          <button type="button" onClick={() => setJsonOpen((v) => !v)} disabled={loading} aria-pressed={jsonOpen}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-medium disabled:opacity-50 ${jsonOpen ? 'border-brand-400 bg-brand-50 text-brand-700 dark:bg-brand-500/15' : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+            <FileJson className="w-4 h-4" />Import / export JSON
+          </button>
+        </div>
+      }
       footer={
         <>
           {editing && <button onClick={remove} className="px-3 py-2 rounded-xl border border-slate-200 text-rose-600 text-sm hover:bg-rose-50">Delete</button>}
@@ -215,6 +276,7 @@ export function AssessmentDrawer({
         <div className="flex justify-center py-16"><Loader2 className="w-7 h-7 animate-spin text-brand-600" /></div>
       ) : (
         <div className="space-y-5">
+          {jsonOpen && <AssessmentJsonPanel current={toJson} onLoad={loadJson} onClose={() => setJsonOpen(false)} />}
           {/* Meta */}
           <div className="space-y-3">
             <input value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} placeholder="Assessment title" className="w-full text-base font-semibold border-0 border-b border-slate-200 focus:border-brand-500 focus:outline-none bg-transparent pb-2 text-slate-900 dark:text-slate-700" />
@@ -265,7 +327,7 @@ export function AssessmentDrawer({
               />
               <p className="mt-1 text-xs text-slate-400">Used for the AI&apos;s overall fit score. Never shown to applicants.</p>
             </div>
-            <p className="text-xs text-slate-400">{questions.length} question{questions.length === 1 ? '' : 's'} · {totalPoints} auto-graded points</p>
+            <p className="text-xs text-slate-400">{questions.length} question{questions.length === 1 ? '' : 's'} · {totalPoints} points ({autoPoints} auto-graded)</p>
           </div>
 
           {/* Questions */}
@@ -287,6 +349,11 @@ export function AssessmentDrawer({
           </div>
         </div>
       )}
+      <AssessmentPreview
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        data={{ assessment: toJson().assessment, questions: questions.map((q) => ({ ...q, options: q.type === 'true_false' ? TRUE_FALSE : q.options })) }}
+      />
     </Drawer>
   );
 }
@@ -362,7 +429,8 @@ function QuestionCard({
               {q.type === 'audio' ? <Mic className="w-3.5 h-3.5 text-brand-600" /> : <Video className="w-3.5 h-3.5 text-brand-600" />}Longest recording
               <select value={Number(q.config.maxRecordingSeconds) || 120} onChange={(e) => setConfig({ maxRecordingSeconds: Number(e.target.value) })}
                 className="rounded-lg border border-slate-200 bg-card px-2 py-1 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
-                {RECORDING_CHOICES.map((sec) => <option key={sec} value={sec}>{sec / 60} min</option>)}
+                {[...new Set([...RECORDING_CHOICES, Number(q.config.maxRecordingSeconds) || 120])].sort((x, y) => x - y)
+                  .map((sec) => <option key={sec} value={sec}>{sec % 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} min` : `${sec / 60} min`}</option>)}
               </select>
               <span className="text-slate-400">{q.type === 'audio' ? 'They answer out loud, voice only; you listen and score it.' : 'They answer on camera; you watch it and score it. Needs a laptop or desktop.'}</span>
             </label>
