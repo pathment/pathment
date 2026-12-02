@@ -120,3 +120,21 @@ describe('clan add-member picker (mentee role)', () => {
     expect(old.status).toBe('removed');
   });
 });
+
+describe('clan add-member picker on a standing clan (mentee role)', () => {
+  it('finds a mentor too, so they can be added as a mentee', async () => {
+    await cleanDb();
+    const lead = await createMentor({ email: 'lead@test.com' });
+    const program = await createProgram({ createdBy: lead.id });
+    const standing = await models.Clan.create({ programId: program.id, name: 'Alumni Standing', kind: 'standing', leadMentorId: lead.id, createdBy: lead.id });
+    const mentor = await createMentor({ email: 'zee@test.com', firstName: 'Zee', lastName: 'Adil' });
+
+    const people = await clanService.listAvailableMembers({ q: 'zee', clanId: standing.id });
+    expect(find(people, 'zee@test.com')).toBeTruthy();
+
+    await clanService.addMember(standing.id, { userId: mentor.id, role: 'mentee' });
+    const after = await clanService.listAvailableMembers({ q: 'zee', clanId: standing.id });
+    expect(find(after, 'zee@test.com')).toBeFalsy();
+    expect(await models.MenteeProfile.findOne({ where: { userId: mentor.id } })).not.toBeNull();
+  });
+});

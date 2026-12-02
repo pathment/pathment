@@ -905,14 +905,16 @@ class ClanService {
     const selectedClan = clanId && await models.Clan.findByPk(clanId);
     if (isNonProgrammeClan(selectedClan)) {
       const current = await models.ClanMembership.findAll({ where: { clanId, role: 'mentee', status: { [Op.in]: ['active', 'paused'] } }, attributes: ['userId'] });
-      const profiles = await models.MenteeProfile.findAll({ attributes: ['userId'] });
+      // Anybody in the workspace may learn in a standing clan or a round — a
+      // mentor included. This used to list only people who already had a
+      // mentee profile, so a mentor could be added as a co-mentor but never
+      // found as a mentee. `addMember` makes the profile when they join.
       const workspaceMembers = await models.OrganizationMembership.findAll({ where: { organizationId: selectedClan.organizationId, status: 'active' }, attributes: ['userId'] });
-      const permitted = new Set(workspaceMembers.map(m => m.userId));
       const already = new Set(current.map(m => m.userId));
-      const ids = profiles.map(p => p.userId).filter(id => permitted.has(id) && !already.has(id));
+      const ids = [...new Set(workspaceMembers.map(m => m.userId))].filter(id => id && !already.has(id));
       const where = { id: { [Op.in]: ids }, status: 'active' };
       if (q?.trim()) where[Op.or] = ['firstName', 'lastName', 'email'].map(key => ({ [key]: { [Op.iLike]: `%${q.trim()}%` } }));
-      const users = await models.User.findAll({ where, attributes: ['id', 'firstName', 'lastName', 'email'], order: [['firstName', 'ASC']], limit: 100 });
+      const users = await models.User.findAll({ where, attributes: ['id', 'firstName', 'lastName', 'email', 'role'], order: [['firstName', 'ASC']], limit: 100 });
       return users.map(u => ({ ...u.toJSON(), name: `${u.firstName} ${u.lastName}` }));
     }
     const placements = await models.ClanMembership.findAll({
