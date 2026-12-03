@@ -18,14 +18,14 @@ forward** so the mentee never re-types it.
 placement. See migration 031/043.
 
 ## Backend
-- **Public (`/api/public`, no auth):** `GET /programs`, `GET /programs/:id`, `GET /cohorts/:slug` (apply info), `POST /cohorts/:slug/apply`, `GET /applications/:token` (status + sanitized assessment), `POST /applications/:token/assessment`, `POST /applications/:token/upload`.
+- **Public (`/api/public`, no auth):** `GET /programs`, `GET /programs/:id`, `GET /cohorts/:slug` (apply info), `POST /cohorts/:slug/apply`, `GET /applications/:token` (status + sanitized assessment), `POST /applications/:token/assessment`, `POST /applications/:token/upload`. `GET /assessment-preview/:token` (a shared, read-only assessment preview: the applicant's view, only while the admin keeps it switched on).
 - **Admin intake (`/api/intake`, `intake.manage`):** cohort CRUD, `public-link` enable/disable, `clone-intake`, get-or-create `assessment`, application list/import/detail/accept/reject, `assessment-submissions/:id/grade`.
-- **Assessment authoring (`/api/assessments`, `assessment.author`):** CRUD + `PUT /:id/questions`.
+- **Assessment authoring (`/api/assessments`, `assessment.author`):** CRUD + `PUT /:id/questions` + `PUT /:id/preview-share` (`{ enabled, regenerate }`: switch the outside-Pathment preview link on/off, or replace it; migration 169).
 - **Services:** `publicIntakeService` (catalog, apply, magic-link, auto-grade), `assessmentService` (authoring + grading + sanitize), `cohortIntakeService` (cohorts, public link, clone), `applicationService` (review, accept). Auto-grades MCQs on submit; correct answers are never sent to applicants. Carry-forward: `config/intakeProfileFields.js` maps application answers → User/MenteeProfile at register, auto-completing onboarding.
 
 ## Frontend
 - **Public:** `app/(public)/programs` (catalog), `/programs/[id]`, `/apply/[slug]` (form builder fields), `/apply/status/[token]` (status + assessment runner, all question types incl. file upload).
-- **Admin:** `/admin/cohorts` + `/admin/cohorts/[id]` (public-link panel, form builder, attach/create assessment, applicant review with submission + grading, live preview); `/admin/assessments` + `/admin/assessments/[id]` (assessment library + builder).
+- **Admin:** `/admin/cohorts` + `/admin/cohorts/[id]` (public-link panel, form builder, attach/create assessment, applicant review with submission + grading, live preview); `/admin/assessments` + `/admin/assessments/[id]` (assessment library + builder, with Preview, Import / export JSON and Share); `/w/<workspace>/assessment-preview/[token]` (the shared preview, no login).
 
 ## Role flows
 - **Applicant (no account):** browse `/programs` or open a cohort link → fill the form (name/email + admin-configured fields) → get an emailed magic link → take the assessment if required → track status.

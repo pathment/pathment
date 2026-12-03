@@ -198,6 +198,16 @@ const assessmentAttemptLimiter = make({
 // credentials private — it stops the endpoint being used as free lookup traffic
 // and keeps one scraper from crowding out people actually checking a CV. Read
 // only, so the cap is generous: a recruiter checking a dozen codes is normal.
+// A shared assessment preview (a reviewer outside Pathment). The token is 24
+// random bytes, so this is not what keeps the paper private; it keeps one link
+// from being used as free traffic. Read only, so a reviewer reloading is fine.
+const assessmentPreviewLimiter = make({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: 'Too many preview requests. Please try again shortly.',
+  skipSuccessfulRequests: false
+});
+
 const certificateVerifyLimiter = make({
   windowMs: 15 * 60 * 1000,
   max: 60,
@@ -245,6 +255,7 @@ module.exports = {
   publicIntakeLimiter,
   assessmentAttemptLimiter,
   certificateVerifyLimiter,
+  assessmentPreviewLimiter,
   // Exported for tests: the bucketing and exemption rules are the whole point of
   // the backstop, and they are easier to pin directly than through 3000 requests.
   callerKey,

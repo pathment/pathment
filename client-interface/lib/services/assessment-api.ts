@@ -33,7 +33,14 @@ export interface Assessment {
   questionCount?: number;
   totalPoints?: number;
   questions?: (AssessmentQuestionInput & { id: string })[];
+  /** A read-only preview link for people outside Pathment is switched on. */
+  previewShareEnabled?: boolean;
+  /** The secret in that link (kept while switched off, so the same link comes back). */
+  previewShareToken?: string | null;
 }
+
+/** The outside-Pathment preview link's state, after a change. */
+export interface AssessmentPreviewShare { enabled: boolean; token: string | null; workspace: string }
 
 /** A reusable piece of rubric text. */
 export interface RubricSnippet { id: string; title: string; body: string }
@@ -48,6 +55,9 @@ export const assessmentApi = {
   setQuestions: (id: string, questions: AssessmentQuestionInput[]) =>
     apiClient.put<any>(`/assessments/${id}/questions`, { questions }).then((r) => r.data?.assessment as Assessment),
   remove: (id: string) => apiClient.delete<any>(`/assessments/${id}`),
+  /** Switch the outside-Pathment preview link on or off, or replace it (`regenerate`). */
+  setPreviewShare: (id: string, body: { enabled?: boolean; regenerate?: boolean }) =>
+    apiClient.put<any>(`/assessments/${id}/preview-share`, body).then((r) => r.data?.share as AssessmentPreviewShare),
 
   // ── Reusable rubric snippets ────────────────────────────────────────────
   listSnippets: () =>

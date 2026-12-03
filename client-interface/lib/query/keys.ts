@@ -235,6 +235,7 @@ export const qk = {
   public: {
     program: (id: string) => ['public', 'program', id] as const,
     clanJoin: (token: string, viewer: string) => ['public', 'clan-join', token, viewer] as const,
+    assessmentPreview: (token: string) => ['public', 'assessment-preview', token] as const,
   },
 
   announcements: ['announcements'] as const,

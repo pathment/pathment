@@ -2,6 +2,7 @@ const { catchAsync } = require('../middlewares/errorHandler');
 const { successResponse } = require('../utils/responses');
 const publicIntakeService = require('../services/publicIntakeService');
 const certificateService = require('../services/certificateService');
+const assessmentService = require('../services/assessmentService');
 
 // ─── Catalog ─────────────────────────────────────────────────────────────────
 const listPrograms = catchAsync(async (req, res) => {
@@ -115,6 +116,12 @@ const verifyCertificate = catchAsync(async (req, res) => {
   ));
 });
 
+/** A shared, read-only assessment preview — the applicant's view, no answers. */
+const getAssessmentPreview = catchAsync(async (req, res) => {
+  const result = await assessmentService.getSharedPreview(req.params.token);
+  res.status(200).json(successResponse('Assessment preview retrieved', result));
+});
+
 module.exports = {
   listPrograms,
   getProgram,
@@ -133,5 +140,6 @@ module.exports = {
   updateInfo,
   withdraw,
   uploadFile,
-  verifyCertificate
+  verifyCertificate,
+  getAssessmentPreview
 };

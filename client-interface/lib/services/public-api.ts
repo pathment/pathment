@@ -56,6 +56,18 @@ export interface PublicAssessmentQuestion {
   config: Record<string, unknown>;
 }
 
+/** What a shared preview link returns: the applicant's view of the paper. */
+export interface SharedAssessmentPreview {
+  id: string;
+  title: string;
+  description?: string | null;
+  instructions?: string | null;
+  timeLimitMins?: number | null;
+  enforceTimeLimit?: boolean;
+  proctored?: boolean;
+  questions: PublicAssessmentQuestion[];
+}
+
 export interface AssessmentAnswer {
   optionIds?: string[];
   text?: string;
@@ -121,6 +133,11 @@ export const publicApi = {
 
   resume: (slug: string, email: string) =>
     apiClient.post<any>(`/public/cohorts/${encodeURIComponent(slug)}/resume`, { email }).then((r) => r.data as { ok: boolean; message: string }),
+
+  /** A read-only assessment preview an admin shared — the applicant's view, no answers. */
+  getAssessmentPreview: (token: string) =>
+    apiClient.get<any>(`/public/assessment-preview/${encodeURIComponent(token)}`)
+      .then((r) => r.data?.assessment as SharedAssessmentPreview),
 
   getStatus: (token: string) =>
     apiClient.get<any>(`/public/applications/${encodeURIComponent(token)}`).then((r) => r.data),

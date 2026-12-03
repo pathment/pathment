@@ -49,6 +49,15 @@ const deleteSnippet = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('Snippet deleted', result));
 });
 
+/** Switch the outside-Pathment preview link on/off, or replace it. */
+const setPreviewShare = catchAsync(async (req, res) => {
+  const share = await assessmentService.setPreviewShare(req.params.id, {
+    enabled: req.body?.enabled,
+    regenerate: req.body?.regenerate === true,
+  });
+  res.status(200).json(successResponse('Preview sharing updated', { share }));
+});
+
 module.exports = {
   listSnippets,
   createSnippet,
@@ -58,5 +67,6 @@ module.exports = {
   createAssessment,
   updateAssessment,
   setQuestions,
-  deleteAssessment
+  deleteAssessment,
+  setPreviewShare
 };

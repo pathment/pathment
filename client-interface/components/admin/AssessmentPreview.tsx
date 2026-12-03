@@ -27,24 +27,30 @@ const sectionOf = (q: { config?: Record<string, unknown> }) => (typeof q.config?
  * Answers are kept in this window only: nothing is sent, nothing is recorded,
  * the clock does not run. "Answer key" lays the correct options, points and
  * rubrics over the same page for a reviewer's read-through.
+ *
+ * `variant="page"` is the same paper as an ordinary page, for the shared
+ * preview link people outside Pathment open. It has no answer key: what it is
+ * given is the applicant's view, with no points, answers or rubrics in it.
  */
 export function AssessmentPreview({
-  open, onClose, data,
+  open, onClose, data, variant = 'overlay',
 }: {
   open: boolean;
   onClose: () => void;
   data: { assessment: AssessmentJson['assessment']; questions: PreviewQuestion[] };
+  variant?: 'overlay' | 'page';
 }) {
-  useScrollLock(open);
+  const overlay = variant === 'overlay';
+  useScrollLock(open && overlay);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [showKey, setShowKey] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !overlay) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, overlay, onClose]);
 
   const { assessment: a, questions } = data;
   const timed = !!(a.enforceTimeLimit && a.timeLimitMins);
@@ -94,31 +100,41 @@ export function AssessmentPreview({
 
   const jump = (id: string) => document.getElementById(`pq-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  return createPortal(
-    <div className="fixed inset-0 z-[70] flex flex-col bg-slate-100 dark:bg-slate-950" role="dialog" aria-modal="true" aria-label="Assessment preview">
-      {/* Admin bar — not part of what applicants see. */}
+  const tree = (
+    <div
+      className={overlay ? 'fixed inset-0 z-[70] flex flex-col bg-slate-100 dark:bg-slate-950' : 'flex flex-col'}
+      {...(overlay ? { role: 'dialog', 'aria-modal': true } : {})}
+      aria-label="Assessment preview"
+    >
+      {/* Preview bar — not part of what applicants see. */}
       <div className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-card px-4 sm:px-6 py-3">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-800 px-2.5 py-1 text-xs font-semibold">
-          <Eye className="w-3.5 h-3.5" />Preview
+          <Eye className="w-3.5 h-3.5" />{overlay ? 'Preview' : 'Shared preview'}
         </span>
-        <p className="text-sm text-slate-500 min-w-0">What applicants see. Nothing here is saved or sent.</p>
+        <p className="text-sm text-slate-500 min-w-0">
+          {overlay ? 'What applicants see. Nothing here is saved or sent.' : 'A read-only look at this assessment. Anything you type stays in this browser and is not sent.'}
+        </p>
         <div className="ml-auto flex items-center gap-2">
           {answeredCount > 0 && (
             <button type="button" onClick={() => setAnswers({})} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 dark:hover:bg-white/5">
               <RotateCcw className="w-3.5 h-3.5" />Clear answers
             </button>
           )}
-          <button type="button" onClick={() => setShowKey((v) => !v)} aria-pressed={showKey}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-medium ${showKey ? 'border-brand-400 bg-brand-50 text-brand-700 dark:bg-brand-500/15' : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
-            <KeyRound className="w-3.5 h-3.5" />Answer key
-          </button>
-          <button type="button" onClick={onClose} aria-label="Close preview" className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10">
-            <X className="w-5 h-5" />
-          </button>
+          {overlay && (
+            <>
+              <button type="button" onClick={() => setShowKey((v) => !v)} aria-pressed={showKey}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-medium ${showKey ? 'border-brand-400 bg-brand-50 text-brand-700 dark:bg-brand-500/15' : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+                <KeyRound className="w-3.5 h-3.5" />Answer key
+              </button>
+              <button type="button" onClick={onClose} aria-label="Close preview" className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10">
+                <X className="w-5 h-5" />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className={overlay ? 'flex-1 overflow-y-auto' : ''}>
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
           {/* Section outline */}
           <aside className="hidden lg:block">
@@ -301,9 +317,9 @@ export function AssessmentPreview({
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  return overlay ? createPortal(tree, document.body) : tree;
 }
 
 export default AssessmentPreview;

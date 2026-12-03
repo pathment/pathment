@@ -19,6 +19,7 @@ router.post('/', ...canAuthor, assessmentController.createAssessment);
 router.get('/:id', ...canAuthor, assessmentController.getAssessment);
 router.patch('/:id', ...canAuthor, assessmentController.updateAssessment);
 router.put('/:id/questions', ...canAuthor, assessmentController.setQuestions);
+router.put('/:id/preview-share', ...canAuthor, assessmentController.setPreviewShare);
 router.delete('/:id', ...canAuthor, assessmentController.deleteAssessment);
 
 module.exports = router;

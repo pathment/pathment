@@ -110,6 +110,48 @@ class AssessmentService {
     return assessment;
   }
 
+  // ── Shared preview (people outside Pathment) ────────────────────────────────
+  /**
+   * Turn the read-only preview link on or off. The token is made the first time
+   * it is turned on and kept when it is turned off, so the same link comes back;
+   * `regenerate` swaps it, which kills every copy of the old link.
+   */
+  async setPreviewShare(assessmentId, { enabled, regenerate = false } = {}) {
+    if (enabled !== undefined && typeof enabled !== 'boolean') throw new ValidationError('"enabled" must be true or false');
+    const assessment = await models.Assessment.findByPk(assessmentId);
+    if (!assessment) throw new NotFoundError('Assessment not found');
+    const patch = {};
+    if (enabled !== undefined) patch.previewShareEnabled = enabled;
+    const willBeOn = enabled !== undefined ? enabled : assessment.previewShareEnabled;
+    if (regenerate || (willBeOn && !assessment.previewShareToken)) {
+      patch.previewShareToken = crypto.randomBytes(24).toString('base64url');
+    }
+    await assessment.update(patch);
+    return {
+      enabled: assessment.previewShareEnabled,
+      token: assessment.previewShareToken,
+      workspace: require('../utils/links').tenantSlug(),
+    };
+  }
+
+  /**
+   * The applicant's view of an assessment, for anyone holding an enabled share
+   * link — no login. Looked up inside the workspace the link names (the
+   * request's scope), so a token never reaches across workspaces. Same shape an
+   * applicant gets: no points, no correct answers, no rubrics.
+   */
+  async getSharedPreview(token) {
+    const value = String(token || '');
+    // Not a token we could have made — answer exactly as for a revoked one.
+    if (!/^[A-Za-z0-9_-]{20,64}$/.test(value)) throw new NotFoundError('This preview link is not valid or has been turned off');
+    const assessment = await models.Assessment.findOne({
+      where: { previewShareToken: value, previewShareEnabled: true },
+      include: [{ model: models.AssessmentQuestion, as: 'questions' }],
+    });
+    if (!assessment) throw new NotFoundError('This preview link is not valid or has been turned off');
+    return { assessment: this.sanitizeForApplicant(assessment.toJSON()) };
+  }
+
   /**
    * Replace the full question set in one call (the builder sends the whole list).
    * Each question: { type, prompt, required?, points?, options?, correctOptionIds?, config? }.

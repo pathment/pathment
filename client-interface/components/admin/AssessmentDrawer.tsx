@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Code2, Eye, FileJson, GripVertical, Layers, Loader2, Mic, MonitorPlay, Plus, Save, Timer, Trash2, Video } from 'lucide-react';
+import { ChevronDown, ChevronUp, Code2, Eye, FileJson, GripVertical, Layers, Link2, Loader2, Mic, MonitorPlay, Plus, Save, Timer, Trash2, Video } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { assessmentApi, type Assessment, type AssessmentQuestionType } from '@/lib/services/assessment-api';
@@ -10,6 +10,7 @@ import { Drawer } from '@/components/shared/Drawer';
 import { RubricField } from '@/components/admin/RubricField';
 import { AssessmentJsonPanel } from '@/components/admin/AssessmentJsonPanel';
 import { AssessmentPreview } from '@/components/admin/AssessmentPreview';
+import { AssessmentSharePanel, type PreviewShareState } from '@/components/admin/AssessmentSharePanel';
 import type { AssessmentJson } from '@/lib/utils/assessment-json';
 import { useConfirm } from '@/lib/context/ConfirmContext';
 
@@ -78,12 +79,16 @@ export function AssessmentDrawer({
   const [questions, setQuestions] = useState<QuestionDraft[]>([]);
   const [jsonOpen, setJsonOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [share, setShare] = useState<PreviewShareState>({ enabled: false, token: null });
 
   const reset = useCallback(() => {
     setMeta({ title: '', description: '', instructions: '', status: 'draft', passingScore: '', timeLimitMins: '', aiRubric: '', enforceTimeLimit: false, proctored: false });
     setQuestions([]);
     setJsonOpen(false);
     setPreviewOpen(false);
+    setShareOpen(false);
+    setShare({ enabled: false, token: null });
   }, []);
 
   // Load when editing; reset to blank when creating. Runs each time it opens.
@@ -99,6 +104,7 @@ export function AssessmentDrawer({
           aiRubric: a.aiRubric ?? '',
           enforceTimeLimit: !!a.enforceTimeLimit, proctored: !!a.proctored,
         });
+        setShare({ enabled: !!a.previewShareEnabled, token: a.previewShareToken ?? null });
         setQuestions((a.questions || []).map((q) => ({
           id: q.id || newId(), type: q.type, prompt: q.prompt, required: q.required !== false,
           points: q.points || 0, options: (q.options || []).map((o) => ({ id: o.id || newId(), label: o.label })),
@@ -260,6 +266,11 @@ export function AssessmentDrawer({
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-medium disabled:opacity-50 ${jsonOpen ? 'border-brand-400 bg-brand-50 text-brand-700 dark:bg-brand-500/15' : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
             <FileJson className="w-4 h-4" />Import / export JSON
           </button>
+          <button type="button" onClick={() => setShareOpen((v) => !v)} disabled={loading} aria-pressed={shareOpen}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-medium disabled:opacity-50 ${shareOpen ? 'border-brand-400 bg-brand-50 text-brand-700 dark:bg-brand-500/15' : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+            <Link2 className="w-4 h-4" />Share
+            {share.enabled && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-label="Link is on" />}
+          </button>
         </div>
       }
       footer={
@@ -276,6 +287,7 @@ export function AssessmentDrawer({
         <div className="flex justify-center py-16"><Loader2 className="w-7 h-7 animate-spin text-brand-600" /></div>
       ) : (
         <div className="space-y-5">
+          {shareOpen && <AssessmentSharePanel assessmentId={assessmentId} share={share} onChange={setShare} onClose={() => setShareOpen(false)} />}
           {jsonOpen && <AssessmentJsonPanel current={toJson} onLoad={loadJson} onClose={() => setJsonOpen(false)} />}
           {/* Meta */}
           <div className="space-y-3">

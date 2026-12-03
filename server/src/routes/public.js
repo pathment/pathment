@@ -3,7 +3,7 @@ const router = express.Router();
 const publicController = require('../controllers/publicController');
 const clanController = require('../controllers/clanController');
 const upload = require('../middlewares/upload');
-const { publicIntakeLimiter, assessmentAttemptLimiter, certificateVerifyLimiter } = require('../middlewares/rateLimiter');
+const { publicIntakeLimiter, assessmentAttemptLimiter, certificateVerifyLimiter, assessmentPreviewLimiter } = require('../middlewares/rateLimiter');
 const { authenticate, optionalAuth } = require('../middlewares/auth');
 const { validateBody } = require('../middlewares/validate');
 const clanSchemas = require('../validations/clanValidation');
@@ -39,6 +39,8 @@ router.get('/applications/:token', publicController.getStatus);
 // is so a stranger reading a CV can check it. The response carries only what
 // confirms the claim — see certificateService.verifyByNumber.
 router.get('/verify/:number', certificateVerifyLimiter, publicController.verifyCertificate);
+// A read-only assessment preview an admin shared (and can switch off).
+router.get('/assessment-preview/:token', assessmentPreviewLimiter, publicController.getAssessmentPreview);
 router.patch('/applications/:token', publicIntakeLimiter, publicController.updateInfo);
 router.post('/applications/:token/withdraw', publicIntakeLimiter, publicController.withdraw);
 // Per private link, like the rest of the attempt: a classroom submitting together shares one IP.

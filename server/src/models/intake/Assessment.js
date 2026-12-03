@@ -66,6 +66,20 @@ module.exports = (sequelize, DataTypes) => {
     createdBy: {
       type: DataTypes.UUID,
       field: 'created_by'
+    },
+    // A read-only preview link for people outside Pathment (migration 169).
+    // The token is kept when sharing is switched off, so switching it back on
+    // revives the same link; a new token kills every copy of the old one.
+    previewShareToken: {
+      type: DataTypes.STRING(64),
+      allowNull: true,
+      field: 'preview_share_token'
+    },
+    previewShareEnabled: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      field: 'preview_share_enabled'
     }
   }, {
     tableName: 'assessments',
