@@ -285,6 +285,19 @@ class ApplicationService {
 
     const isLive = (inv) => inv && !inv.usedAt && !inv.revokedAt && new Date(inv.expiresAt) > new Date();
 
+    /*
+     * Accepting is what lets somebody into the selection round their intake
+     * feeds, and nothing before it does. Every way out of an accept runs it,
+     * the idempotent re-accept and resend included, so accepting somebody again
+     * is also how an applicant an earlier version left outside the round gets
+     * in. Best-effort and after the decision is recorded: a round that cannot
+     * take them must not undo an acceptance the admin has already been told about.
+     */
+    const joinTheRound = () => {
+      const automation = require('./poolAutomationService');
+      return automation.safely('join the round after accept', () => automation.processApplication(app.id, { review: false }));
+    };
+
     // Re-sending is a token ROTATION (we only store the hash, so the original
     // link can't be re-mailed). resendRegistrationInvite revokes the old invite
     // and issues + emails a fresh one carrying the same placement.
@@ -302,9 +315,11 @@ class ApplicationService {
         if (resend) {
           const fresh = await resendWithClan(existing);
           await app.update({ inviteId: fresh.id });
+          await joinTheRound();
           return { application: app, invite: fresh, resent: true, existingAccount: Boolean(existingUser) };
         }
         if (clanId && existing.clanId !== clanId) await existing.update({ clanId });
+        await joinTheRound();
         return { application: app, invite: existing, reused: true, existingAccount: Boolean(existingUser) };
       }
     }
@@ -365,19 +380,17 @@ class ApplicationService {
       decidedAt: new Date(),
       reviewedBy: acceptedBy,
       inviteId: invite.id,
+      /*
+       * Accepting somebody at the level on their application is a human
+       * settling that level, so it is recorded as confirmed. That is what lets
+       * the round place them and hand out the level's work straight away,
+       * instead of holding an accepted applicant until a second click that
+       * nobody knew they still owed. A level confirmed earlier is left as it was.
+       */
+      ...(app.level && !app.levelConfirmedAt ? { levelConfirmedAt: new Date(), levelConfirmedBy: acceptedBy } : {}),
     });
 
-    /*
-     * Accepting is what lets somebody into the selection round their intake
-     * feeds — nothing before it does. Best-effort and after the decision is
-     * recorded: a round that cannot take them must not undo an acceptance the
-     * admin has already been told about.
-     */
-    const automation = require('./poolAutomationService');
-    await automation.safely(
-      'join the round after accept',
-      () => automation.processApplication(app.id, { review: false }),
-    );
+    await joinTheRound();
 
     // Whether they were already on the platform decides which email they got,
     // so the admin's result says it rather than leaving them to guess.

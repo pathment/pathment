@@ -238,7 +238,7 @@ export const roundApi = {
 
   /** Point an intake at this round, or pass null to take it off the one it is on. */
   attachIntake: (id: string, cohortId: string | null) =>
-    apiClient.put<Envelope<{ attached: { id: string; name: string } | null }>>(`${at(id)}/intake`, { cohortId }).then((r) => r.data),
+    apiClient.put<Envelope<{ attached: { id: string; name: string } | null; placed?: number }>>(`${at(id)}/intake`, { cohortId }).then((r) => r.data),
 
   settings: (id: string) =>
     apiClient.get<Envelope<{ settings: RoundSettings; levelRules: LevelRule[]; work: RoundWorkItem[] }>>(`${at(id)}/settings`).then((r) => r.data),

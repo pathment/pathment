@@ -247,8 +247,9 @@ const setIntakePool = catchAsync(async (req, res) => {
 
 const applyLevelRecommendation = catchAsync(async (req, res) => {
   const application = await levelRecommendationService.applyRecommendation(req.params.id, req.user.id);
-  // The pool member follows, with their level-specific work swapped to match.
-  await require('../services/poolAutomationService').syncLevelFromApplication(application.id).catch(() => {});
+  // Same as a confirmed level: their work follows it, and an accepted applicant
+  // who was only waiting on a level joins the round now.
+  await require('../services/poolAutomationService').afterLevelSettled(application.id).catch(() => {});
   res.status(200).json(successResponse('Level applied', { application }));
 });
 

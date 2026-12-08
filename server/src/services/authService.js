@@ -167,7 +167,19 @@ class AuthService {
         await profile.findOrCreate({ where: { userId: actor.id }, transaction });
       }
       let membership = null;
-      if (invite.clanId) {
+      // Already a mentee there: an existing account accepted from an intake is
+      // placed in its round the moment it is accepted, before it ever opens the
+      // invitation that says so. Opening it must not then fail on "already a
+      // mentee of this clan".
+      const alreadyThere = invite.clanId && invite.role !== 'mentor'
+        ? await models.ClanMembership.findOne({
+          where: { clanId: invite.clanId, userId: actor.id, role: 'mentee', status: { [Op.in]: ['active', 'paused'] } },
+          transaction,
+        })
+        : null;
+      if (alreadyThere) {
+        membership = alreadyThere;
+      } else if (invite.clanId) {
         membership = await require('./clanService').addMember(invite.clanId, {
           userId: actor.id, role: invite.role === 'mentor' ? 'co_mentor' : 'mentee',
         }, null, { transaction });

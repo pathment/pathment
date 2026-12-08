@@ -178,16 +178,24 @@ class PoolAutomationService {
   }
 
   /**
-   * A confirmed applicant joins the selection round their intake feeds.
+   * An accepted applicant joins the selection round their intake feeds, at the
+   * level they hold, with that level's work.
    *
-   * Confirmation is the gate, not the paper: the assessment went out on the
-   * review's answer so nobody was blocked, but nobody is PLACED on a level no
-   * one has examined — unless the review and the applicant already agreed, in
-   * which case it confirmed itself.
+   * ACCEPTANCE is the only gate. It is a human looking at the applicant and
+   * their level and saying yes, and `acceptApplication` records it as the
+   * level being confirmed. Placement used to demand a separate confirmation as
+   * well, so an applicant accepted while the review disagreed with their own
+   * pick was never placed, and nothing ever came back for them. With no level
+   * at all they are placed with no work; it arrives when a level is set
+   * (`afterLevelSettled`).
    *
-   * Safe to run again. Joining is idempotent (one membership per person per
-   * clan) and the work handed out with it is too, so a retry neither doubles
-   * the roster nor the emails.
+   * This is also the REPAIR path: it finishes whatever an earlier step left
+   * half-done (a membership with no level, no selection record or no work,
+   * which registering with the round on the invitation used to leave), so
+   * every caller can simply run it again.
+   *
+   * Safe to replay: one membership per person per clan, and the level's work
+   * skips anything already held, so a retry doubles neither roster nor email.
    */
   async placeIntoPoolClan(applicationId) {
     const application = await models.Application.findByPk(applicationId);
@@ -195,54 +203,58 @@ class PoolAutomationService {
     if (['withdrawn', 'removed', 'rejected'].includes(application.status)) {
       return { placed: false, reason: application.status };
     }
-
-    /*
-     * Acceptance is the decision; the level only chooses the work once that
-     * decision is made. Both are required and they are not the same gate:
-     * the automatic review settles a level in seconds, and reading that as
-     * permission to join is how an unreviewed applicant came to be invited,
-     * given work and emailed before anybody had looked at them.
-     */
     if (application.status !== 'accepted') return { placed: false, reason: 'not_accepted' };
 
     const cohort = await models.Cohort.findByPk(application.cohortId, { attributes: ['id', 'poolClanId'] });
     if (!cohort?.poolClanId) return { placed: false, reason: 'no_round_attached' };
-    if (!application.levelConfirmedAt) return { placed: false, reason: 'level_not_confirmed' };
+
+    // The admin put them straight into a clan when accepting: that is their
+    // place, and the round is not a second one on top of it.
+    if (application.inviteId) {
+      const invite = await models.RegistrationInvite.findByPk(application.inviteId, { attributes: ['id', 'clanId'] });
+      if (invite?.clanId && invite.clanId !== cohort.poolClanId) return { placed: false, reason: 'placed_in_a_clan' };
+    }
 
     // They need an account before they can be a member of anything. An
     // applicant who has not registered yet is placed when they do.
-    const user = await models.User.findOne({
-      where: { email: (application.email || '').trim().toLowerCase() },
-      attributes: ['id'],
-    });
+    const user = application.userId
+      ? await models.User.findByPk(application.userId, { attributes: ['id'] })
+      : await models.User.findOne({ where: { email: (application.email || '').trim().toLowerCase() }, attributes: ['id'] });
     if (!user) return { placed: false, reason: 'no_account_yet' };
 
     const clan = await models.Clan.findByPk(cohort.poolClanId, { attributes: ['id', 'kind'] });
     if (!clan) return { placed: false, reason: 'round_missing' };
 
+    const level = application.level || null;
+    const poolClanService = require('./poolClanService');
     const existing = await models.ClanMembership.findOne({
       where: { clanId: clan.id, userId: user.id, role: 'mentee' },
     });
-    const poolClanService = require('./poolClanService');
-    if (existing) {
-      // Already in: keep their level in step, which re-aims their work.
-      if ((existing.level || null) !== (application.level || null)) {
-        await poolClanService.setMemberLevel(clan.id, user.id, application.level, null);
+    let reason = 'joined';
+    if (!existing) {
+      // Joining runs the round's own after-join step: selection record + work.
+      await require('./clanService').addMember(clan.id, { userId: user.id, role: 'mentee', level }, null);
+    } else {
+      // Taken out of the round by an admin (or moved on to a clan): a replayed
+      // placement must not quietly put them back.
+      if (!['active', 'paused'].includes(existing.status)) return { placed: false, reason: 'left_the_round' };
+      const record = await models.PoolMember.findOne({ where: { clanId: clan.id, userId: user.id }, attributes: ['id', 'decision'] });
+      if (record?.decision) return { placed: true, reason: 'already_decided', clanId: clan.id };
+      // A level on the application wins; an empty one never wipes a level an
+      // admin set in the round.
+      if (level && (existing.level || null) !== level) {
+        await poolClanService.setMemberLevel(clan.id, user.id, level, null);
       }
-      await poolClanService.linkApplication(clan.id, user.id, application.id);
-      return { placed: true, reason: 'already_a_member', clanId: clan.id };
+      // Record + work, both idempotent: this is what finishes a bare membership.
+      await poolClanService.afterJoin(clan.id, user.id);
+      reason = 'already_a_member';
     }
-
-    await require('./clanService').addMember(
-      clan.id, { userId: user.id, role: 'mentee', level: application.level || null }, null,
-    );
     // The selection record was opened by the join; this is where it came from.
     await poolClanService.linkApplication(clan.id, user.id, application.id);
     if (!application.userId) await application.update({ userId: user.id });
-    return { placed: true, clanId: clan.id, level: application.level || null };
+    return { placed: true, reason, clanId: clan.id, level };
   }
 
-  /** The application's level → every undecided pool member made from it. */
   /**
    * A human has just settled this applicant's level.
    *
@@ -270,23 +282,56 @@ class PoolAutomationService {
       where: { email: user.email.trim().toLowerCase(), status: 'accepted' },
       attributes: ['id'],
     });
+    return this._placeEach(applications);
+  }
+
+  /**
+   * Place everyone this intake has already accepted into the round it feeds.
+   *
+   * Run when a round is attached, so attaching means "this intake's accepted
+   * applicants are in the round", not "only the ones accepted from now on".
+   * It is also the repair for anybody an earlier version left behind.
+   */
+  async placeAcceptedForCohort(cohortId) {
+    const applications = await models.Application.findAll({
+      where: { cohortId, status: 'accepted' },
+      attributes: ['id'],
+    });
+    return this._placeEach(applications);
+  }
+
+  /** Place each of these applications; one bad row never stops the rest. */
+  async _placeEach(applications) {
     let placed = 0;
     for (const application of applications) {
       // eslint-disable-next-line no-await-in-loop
       const out = await safely('place an accepted applicant', () => this.placeIntoPoolClan(application.id));
       if (out?.placed) placed += 1;
     }
-    return { placed };
+    return { placed, considered: applications.length };
   }
 
+  /**
+   * The application's level → every undecided selection record made from it,
+   * with the work re-aimed to match. There are two shapes of record: an old
+   * pool's (`poolId`) and a round's (`clanId`, where the level lives on the
+   * round membership). Reading a round's record as a pool's is what crashed
+   * here, so a level changed after somebody joined a round never reached them.
+   */
   async syncLevelFromApplication(applicationId) {
     const application = await models.Application.findByPk(applicationId, { attributes: ['id', 'level'] });
     if (!application) return;
+    const level = application.level || null;
     const members = await models.PoolMember.findAll({ where: { applicationId, decision: null } });
     for (const member of members) {
-      if ((member.level || null) === (application.level || null)) continue;
-      // eslint-disable-next-line no-await-in-loop
-      await this.setMemberLevel(member, application.level || null, null);
+      if ((member.level || null) === level) continue;
+      if (member.poolId) {
+        // eslint-disable-next-line no-await-in-loop
+        await this.setMemberLevel(member, level, null);
+      } else if (member.clanId && member.userId && level) {
+        // eslint-disable-next-line no-await-in-loop
+        await safely('round level follows', () => require('./poolClanService').setMemberLevel(member.clanId, member.userId, level, null));
+      }
     }
   }
 

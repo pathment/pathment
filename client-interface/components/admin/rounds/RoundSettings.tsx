@@ -59,8 +59,14 @@ export function RoundSettings({ data, onChange, canManage }: {
         targetClanIds: targets,
         criteria: { minScorePct: Number(criteria.minScorePct) || 0, minDonePct: Number(criteria.minDonePct) || 0 },
       });
-      if ((round.cohort?.id || '') !== cohortId) await roundApi.attachIntake(round.id, cohortId || null);
-      toast.success('Saved');
+      let note = '';
+      if ((round.cohort?.id || '') !== cohortId) {
+        // Attaching brings in everyone the intake has already accepted.
+        const res = await roundApi.attachIntake(round.id, cohortId || null);
+        const placed = res?.placed || 0;
+        if (placed) note = ` — ${placed} accepted applicant${placed === 1 ? '' : 's'} added to the round`;
+      }
+      toast.success(`Saved${note}`);
       onChange();
     } catch (e) {
       toast.error(extractApiErrorMessage(e, 'Could not save the round'));

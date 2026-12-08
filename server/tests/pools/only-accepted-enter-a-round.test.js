@@ -107,18 +107,20 @@ describe('a round that is a clan', () => {
     expect(membership.level).toBe('beginner');
   });
 
-  it('still refuses an accepted applicant whose level nobody settled', async () => {
-    // Acceptance says they are in; the level says what they are given. Without
-    // one, placing them would hand out work chosen on an unexamined level.
+  it('takes an accepted applicant whose level nobody confirmed, at that level', async () => {
+    // Acceptance is the gate. Refusing these was how accepted applicants were
+    // left outside the round with nothing to bring them back.
     const { clan, cohort } = await intakeWithRound();
     const application = await applicant(cohort, 'accepted');
     await application.update({ level: 'senior', levelConfirmedAt: null });
-    await seed.createUser({ role: 'mentee', email: 'ada@test.com' });
+    const user = await seed.createUser({ role: 'mentee', email: 'ada@test.com' });
+    await models.MenteeProfile.destroy({ where: { userId: user.id } });
 
     const out = await automation.placeIntoPoolClan(application.id);
 
-    expect(out.reason).toBe('level_not_confirmed');
-    expect(await models.ClanMembership.findOne({ where: { clanId: clan.id } })).toBeNull();
+    expect(out.placed).toBe(true);
+    const membership = await models.ClanMembership.findOne({ where: { clanId: clan.id, userId: user.id } });
+    expect(membership.level).toBe('senior');
   });
 });
 

@@ -8,13 +8,11 @@
  * cohort's `poolClanId` — one round per intake, named on the intake itself,
  * rather than a list of cohort ids buried in the round's settings.
  *
- * Two gates, and they are not the same. ACCEPTANCE decides whether somebody
- * is in the round at all; CONFIRMATION of their level decides what they are
- * given once they are. The paper goes out on the review's answer so nobody is
- * blocked waiting, but nobody is placed on an unexamined level — with one
- * exception that earns its keep: when the review lands on the same level the
- * applicant chose for themselves, two independent judgements already agree and
- * there is nothing for a human to adjudicate. Only disagreements queue.
+ * ACCEPTANCE decides whether somebody is in the round; the level they hold
+ * decides what they are given. Accepting records the level as confirmed. A
+ * level the review and the applicant agree on confirms itself; a disagreement
+ * waits for a human to confirm it, but it no longer keeps an ACCEPTED applicant
+ * out of the round (see accepted-applicant-joins-the-round.test.js).
  */
 
 const { models } = require('../../src/db');
@@ -154,15 +152,21 @@ describe('an accepted applicant lands in the round at their confirmed level', ()
     expect(record.decision).toBeNull();
   });
 
-  it('does not place an applicant whose level nobody has confirmed', async () => {
+  it('places an accepted applicant at the level they hold even when the review disagreed', async () => {
+    // Acceptance is the human decision. Holding an accepted applicant back for
+    // a second confirmation is how they were lost: nothing ever came back.
     const { clan, cohort } = await intakeWithRound();   // review says senior, disagreeing
     const application = await applicant(cohort, 'beginner');
     const user = await seed.createUser({ role: 'mentee', email: 'ada@test.com' });
+    await models.MenteeProfile.destroy({ where: { userId: user.id } });
 
     await automation.autoLevel(application.id);
+    expect((await application.reload()).levelConfirmedAt).toBeNull();
     await automation.placeIntoPoolClan(application.id);
 
-    expect(await models.ClanMembership.findOne({ where: { clanId: clan.id, userId: user.id } })).toBeNull();
+    const membership = await models.ClanMembership.findOne({ where: { clanId: clan.id, userId: user.id } });
+    expect(membership.level).toBe('senior');
+    expect(await workTitles(user.id)).toEqual(['Knowledge agent']);
   });
 
   it('places them once a human confirms, at the confirmed level', async () => {

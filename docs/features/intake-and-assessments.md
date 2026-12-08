@@ -52,8 +52,27 @@ placement. See migration 031/043.
   how an applicant still marked `under_review` came to be invited by email, given a level's work
   and emailed about that too, before a human had looked at them. `poolAutomationService` requires
   `status === 'accepted'` in all three entry points — `onApplication` (old pools), `backfillCohort`
-  and `placeIntoPoolClan` (round-as-a-clan). The level is still required alongside it, because the
-  level is what chooses the work.
+  and `placeIntoPoolClan` (round-as-a-clan). Acceptance is the ONLY gate: it is a human saying yes
+  at the level shown, so `acceptApplication` stamps `levelConfirmedAt`/`levelConfirmedBy` when the
+  level was unconfirmed. An accepted applicant with no level is placed with no work; it arrives
+  when a level is set. (Placement used to also demand a confirmed level, and an applicant accepted
+  while the review disagreed with their pick was never placed and never retried.)
+- **`placeIntoPoolClan` is also the repair path** and every caller may replay it. It finishes a
+  half-done placement: a bare membership (no level, no `PoolMember`, no work — what registering
+  with the round on the invitation leaves) gets its level, selection record and work via
+  `poolClanService.afterJoin`. It never re-adds somebody whose round membership was removed
+  (`left_the_round`), never touches a decided record, and skips an applicant the admin placed in a
+  different clan on accept (`placed_in_a_clan`). Opening an invitation for a clan you are already a
+  mentee of is a no-op, not "already a mentee".
+- **Attaching a round to an intake** (`poolClanService.attachToIntake`) places everyone the intake has
+  already accepted (`placeAcceptedForCohort`); re-attaching sweeps up anyone left behind. Re-accepting
+  (or resending) an accepted applicant also re-runs placement. `scripts/place-accepted-into-rounds.js`
+  (`--dry` first) heals every workspace at once.
+- **A level change reaches a round.** `syncLevelFromApplication` handles both record shapes: an old
+  pool's (`poolId`) and a round's (`clanId` → `poolClanService.setMemberLevel`). Reading a round's
+  record as a pool's used to crash, so their work never followed the level.
+- **An intake with no round:** accepting is the invitation and nothing more. The admin places them
+  in a clan from the intake (the clan picked at accept rides on the invitation).
 - Accepting therefore has to *do* the joining: `applicationService.acceptApplication` runs
   `processApplication(..., { review: false })`, registration runs
   `poolAutomationService.placeAcceptedForUser` (acceptance emails an invitation, so the account

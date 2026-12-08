@@ -117,7 +117,19 @@ class PoolClanService {
       entityId: clan.id,
       newValues: { cohortId: cohort.id, cohortName: cohort.name },
     }).catch(() => {});
-    return { attached: { id: cohort.id, name: cohort.name } };
+    /*
+     * Everyone the intake has already accepted joins now, at their level. It
+     * used to take only people accepted after this moment, so attaching a round
+     * to a running intake left its accepted applicants outside it for good.
+     * Attaching the same intake again is safe, and it is the way to sweep up
+     * anybody left behind.
+     */
+    const automation = require('./poolAutomationService');
+    const placement = await automation.safely(
+      `place intake ${cohort.id}'s accepted applicants`,
+      () => automation.placeAcceptedForCohort(cohort.id),
+    );
+    return { attached: { id: cohort.id, name: cohort.name }, placed: placement?.placed || 0 };
   }
 
   /** The rules as stored, cleaned of anything malformed. */
