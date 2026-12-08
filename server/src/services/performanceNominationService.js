@@ -7,6 +7,7 @@ const certificateService = require('./certificateService');
 const notificationOrchestrator = require('./notificationOrchestrator');
 const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 const { VISIBLE_MEMBERSHIP_STATUSES } = require('../config/membership');
+const { PERMISSIONS: P } = require('../config/permissions');
 const logger = require('../utils/logger');
 
 /**
@@ -49,11 +50,18 @@ class PerformanceNominationService {
    * is now checked against the caller's own scope before anything is read.
    */
   async ranking({ user = null, programId = null, clanId = null, limit = 50 }) {
-    if (clanId && !(await authzService.actsAsAdmin(user))) {
-      const mine = await certificateService.getMentorScopedMenteeClans(user, programId, { clanId });
-      if (!mine.includes(clanId)) throw new ForbiddenError('You do not mentor this clan');
-    }
     const resolved = await this._resolveProgram(programId, clanId);
+    // An admin reads any clan's ranking — of a programme they run. Outside
+    // their programmes they are a mentor like anybody else: their own clans
+    // only, and never a whole programme they do not run.
+    const isAdmin = await authzService.actsAsAdmin(user);
+    const adminHere = isAdmin && (await authzService.canInProgram(user, P.MENTEE_VIEW, resolved));
+    if (clanId && !adminHere) {
+      const mine = await certificateService.getMentorScopedMenteeClans(user, resolved, { clanId });
+      if (!mine.includes(clanId)) throw new ForbiddenError('You do not mentor this clan');
+    } else if (!clanId && isAdmin && !adminHere) {
+      throw new ForbiddenError('That programme is outside your programmes');
+    }
     const menteeIds = await this._menteeIdsFor(resolved, clanId);
     /**
      * The same shape as every other return from here, including when there is
@@ -186,9 +194,9 @@ class PerformanceNominationService {
   async evidence(id, user, page = 1) {
     const nomination = await models.PerformanceNomination.findByPk(id);
     if (!nomination) throw new NotFoundError('Nomination not found');
-    if (await authzService.hasAdminAccess(user)) {
-      await authzService.assertProgramInScope(user, nomination.programId);
-    } else {
+    const asAdmin = (await authzService.actsAsAdmin(user))
+      && (await authzService.canInProgram(user, P.MENTEE_VIEW, nomination.programId));
+    if (!asAdmin) {
       const clans = await certificateService.getMentorScopedMenteeClans(user, nomination.programId);
       if (!clans.includes(nomination.clanId)) throw new ForbiddenError('This nomination is outside your clans');
     }
@@ -247,6 +255,16 @@ class PerformanceNominationService {
 
     const isAdmin = await authzService.actsAsAdmin(user);
     if (isAdmin) {
+      // Org-wide holders see every programme; a program_admin sees theirs,
+      // and asking for another programme returns nothing rather than it.
+      const scope = await authzService.programsWhereCan(user, P.MENTEE_VIEW);
+      if (scope !== null) {
+        if (programId && !scope.includes(programId)) return [];
+        if (!programId) {
+          if (!scope.length) return [];
+          where.programId = { [Op.in]: scope };
+        }
+      }
       if (clanId) where.clanId = clanId;
     } else {
       const clanIds = await certificateService.getMentorScopedMenteeClans(user, programId, { clanId });
@@ -276,6 +294,12 @@ class PerformanceNominationService {
 
     const nomination = await models.PerformanceNomination.findByPk(id);
     if (!nomination) throw new NotFoundError('Nomination not found');
+    // Deciding is managing the mentee's record: an org admin anywhere, a
+    // program_admin for their own programmes. An org analyst or moderator
+    // holds admin access but not this.
+    if (!(await authzService.canInProgram(user, P.MENTEE_MANAGE, nomination.programId))) {
+      throw new ForbiddenError('This award belongs to a programme you do not run');
+    }
 
     nomination.status = status;
     nomination.decisionNote = decisionNote ? String(decisionNote).trim() : null;
@@ -421,7 +445,10 @@ class PerformanceNominationService {
    */
   async _assertCanNominate(user, menteeId, programId, clanId) {
     if (!user) throw new ForbiddenError('You cannot nominate');
-    if (await authzService.hasAdminAccess(user)) return;
+    // As an admin, inside the programmes they run. Outside them they may
+    // still nominate as a mentor of the clan — checked below.
+    if ((await authzService.hasAdminAccess(user))
+      && (await authzService.canInProgram(user, P.MENTEE_MANAGE, programId))) return;
 
     const clanIds = await certificateService.getMentorScopedMenteeClans(user, programId, { clanId });
     if (!clanIds.length) throw new ForbiddenError('You do not mentor this clan');
@@ -438,7 +465,8 @@ class PerformanceNominationService {
 
   async _notifyAdmins(nomination) {
     try {
-      const admins = await require('./workspaceRecipients').admins();
+      // Org admins and the admins of THIS programme; never other programmes'.
+      const admins = await require('./workspaceRecipients').programAdmins(nomination.programId || null);
       if (!admins.length) return;
       const mentee = await models.User.findByPk(nomination.menteeId, { attributes: ['firstName', 'lastName'] });
       const name = mentee ? `${mentee.firstName} ${mentee.lastName}`.trim() : 'A mentee';

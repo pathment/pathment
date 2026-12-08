@@ -1,6 +1,7 @@
 const { Op } = require('sequelize');
 const { models } = require('../db');
-const { NotFoundError, ValidationError, ConflictError } = require('../utils/errors/errorTypes');
+const { NotFoundError, ValidationError, ConflictError, ForbiddenError } = require('../utils/errors/errorTypes');
+const { PERMISSIONS: P } = require('../config/permissions');
 const cohortService = require('./cohortService');
 const clanService = require('./clanService');
 const notificationOrchestrator = require('./notificationOrchestrator');
@@ -92,9 +93,10 @@ class PromotionService {
    * "idk". Honest-by-construction: the prompt is fed only the computed numbers,
    * and we fall back to a rule-based draft if the model output can't be parsed.
    */
-  async aiDraft(id) {
+  async aiDraft(id, user = null, { activeClanId = null } = {}) {
     const candidate = await models.PromotionCandidate.findByPk(id);
     if (!candidate) throw new NotFoundError('Candidate not found');
+    if (user) await this._assertCanAct(candidate, user, { activeClanId });
     const c = await this._enrich(candidate);
 
     const brief = [
@@ -153,9 +155,13 @@ class PromotionService {
    */
   async _notifyAdmins(candidate, kind) {
     try {
+      // The org-tier admins and the admins of THIS nomination's programme —
+      // the person running the fellowship is the one who should hear, and the
+      // admins of other programmes should not.
+      const [programId] = await this._programIdsOf(candidate);
       const [mentee, admins] = await Promise.all([
         models.User.findByPk(candidate.menteeId, { attributes: ['firstName', 'lastName'] }),
-        require('./workspaceRecipients').admins()
+        require('./workspaceRecipients').programAdmins(programId || null)
       ]);
       if (!admins.length) return;
       const who = mentee ? `${mentee.firstName} ${mentee.lastName}`.trim() : 'A mentee';
@@ -201,9 +207,88 @@ class PromotionService {
     return [...new Set(memberships.map((membership) => membership.userId))];
   }
 
-  async list({ actorId, isAdmin, activeClanId = null }) {
-    const menteeIds = isAdmin ? null : await this._mentorMenteeIds(actorId, activeClanId);
-    const where = isAdmin ? {} : { menteeId: { [Op.in]: menteeIds.length ? menteeIds : [null] } };
+  /**
+   * The programmes a nomination belongs to. The clan it targets decides when
+   * there is one (a co-mentor seat is a seat in a clan); otherwise the
+   * programmes the mentee is enrolled or placed in.
+   */
+  async _programIdsOf(candidate) {
+    if (candidate.targetClanId) {
+      const clan = await models.Clan.findByPk(candidate.targetClanId, { attributes: ['programId'], paranoid: false });
+      if (clan?.programId) return [clan.programId];
+    }
+    const [enrollments, memberships] = await Promise.all([
+      models.Enrollment.findAll({ where: { menteeId: candidate.menteeId }, attributes: ['programId'], raw: true }),
+      models.ClanMembership.findAll({
+        where: { userId: candidate.menteeId, role: 'mentee', status: { [Op.in]: ['active', 'paused'] } },
+        include: [{ model: models.Clan, as: 'clan', attributes: ['programId'] }],
+        attributes: ['clanId'],
+      }),
+    ]);
+    return [...new Set([
+      ...enrollments.map((e) => e.programId),
+      ...memberships.map((m) => m.clan?.programId),
+    ].filter(Boolean))];
+  }
+
+  /**
+   * May `user` act on this nomination?
+   *
+   * In the admin portal: they must hold mentee.manage for a programme the
+   * nomination belongs to — every programme for an org admin, their own for
+   * a program_admin. In the mentor portal: the mentee must be one of theirs
+   * (in the clan they have picked, when they have picked one). Before this,
+   * advance/decline/promote/draft took a bare id from anyone who reached the
+   * route, so any mentor could move anybody's nomination.
+   */
+  async _assertCanAct(candidate, user, { activeClanId = null } = {}) {
+    if (await authzService.actsAsAdmin(user)) {
+      const scope = await authzService.programsWhereCan(user, P.MENTEE_MANAGE);
+      if (scope === null) return;
+      const programs = await this._programIdsOf(candidate);
+      if (programs.some((id) => scope.includes(id))) return;
+      throw new ForbiddenError('This nomination belongs to a programme you do not run');
+    }
+    const allowed = await this._mentorMenteeIds(user.id, activeClanId);
+    if (!allowed.includes(candidate.menteeId)) throw new NotFoundError('Candidate not found');
+  }
+
+  /**
+   * Nominations a programme-scoped admin may see: those targeting a clan of
+   * their programmes, and — when no clan was named — those whose mentee is
+   * enrolled or placed in one of them. `null` = no narrowing.
+   */
+  async _whereForPrograms(programIds) {
+    if (!programIds.length) return null;
+    const clanIds = await authzService.clanIdsInPrograms(programIds);
+    const [enrollments, memberships] = await Promise.all([
+      models.Enrollment.findAll({ where: { programId: { [Op.in]: programIds } }, attributes: ['menteeId'], raw: true }),
+      clanIds.length ? models.ClanMembership.findAll({
+        where: { clanId: { [Op.in]: clanIds }, role: 'mentee', status: { [Op.in]: ['active', 'paused'] } },
+        attributes: ['userId'], raw: true,
+      }) : [],
+    ]);
+    const menteeIds = [...new Set([...enrollments.map((e) => e.menteeId), ...memberships.map((m) => m.userId)].filter(Boolean))];
+    const ors = [];
+    if (clanIds.length) ors.push({ targetClanId: { [Op.in]: clanIds } });
+    if (menteeIds.length) ors.push({ targetClanId: null, menteeId: { [Op.in]: menteeIds } });
+    return ors.length ? { [Op.or]: ors } : null;
+  }
+
+  async list({ actorId, user = null, isAdmin, activeClanId = null }) {
+    let where;
+    if (isAdmin) {
+      const scope = user ? await authzService.programsWhereCan(user, P.MENTEE_MANAGE) : null;
+      if (scope === null) {
+        where = {};
+      } else {
+        where = await this._whereForPrograms(scope);
+        if (!where) return [];
+      }
+    } else {
+      const menteeIds = await this._mentorMenteeIds(actorId, activeClanId);
+      where = { menteeId: { [Op.in]: menteeIds.length ? menteeIds : [null] } };
+    }
     const candidates = await models.PromotionCandidate.findAll({ where, order: [['created_at', 'DESC']] });
     return Promise.all(candidates.map((c) => this._enrich(c)));
   }
@@ -229,9 +314,15 @@ class PromotionService {
     return this._enrich(candidate);
   }
 
-  async advance(id, data) {
+  async advance(id, data, user = null, { activeClanId = null } = {}) {
     const candidate = await models.PromotionCandidate.findByPk(id);
     if (!candidate) throw new NotFoundError('Candidate not found');
+    if (user) await this._assertCanAct(candidate, user, { activeClanId });
+    // Retargeting to a clan the caller does not run would move the
+    // nomination out of their reach and into somebody else's programme.
+    if (user && data.targetClanId && data.targetClanId !== candidate.targetClanId) {
+      await this._assertClanInReach(data.targetClanId, user, { activeClanId });
+    }
     const order = ['nominated', 'interview', 'approved', 'promoted', 'rejected'];
     const prevStage = candidate.stage;
     if (data.stage) {
@@ -282,9 +373,10 @@ class PromotionService {
   }
 
   /** Admin (or nominating mentor) declines a candidate — closes the pipeline entry. */
-  async decline(id, { decisionNote } = {}) {
+  async decline(id, { decisionNote } = {}, user = null) {
     const candidate = await models.PromotionCandidate.findByPk(id);
     if (!candidate) throw new NotFoundError('Candidate not found');
+    if (user) await this._assertCanAct(candidate, user);
     candidate.stage = 'rejected';
     if (decisionNote !== undefined) candidate.decisionNote = decisionNote;
     await candidate.save();
@@ -293,9 +385,32 @@ class PromotionService {
   }
 
   /** Final promotion (admin): grant mentor capability + optional co_mentor clan role. */
-  async promote(id, { clanId } = {}) {
+  /**
+   * The clan a co-mentor would be seated in must be one the caller runs: a
+   * programme admin promotes into their own programmes' clans only.
+   */
+  async _assertClanInReach(clanId, user, { activeClanId = null } = {}) {
+    const clan = await models.Clan.findByPk(clanId, { attributes: ['id', 'programId'] });
+    if (!clan) throw new NotFoundError('Clan not found');
+    if (await authzService.actsAsAdmin(user)) {
+      if (await authzService.canInProgram(user, P.MENTEE_MANAGE, clan.programId)) return clan;
+      throw new ForbiddenError('That clan belongs to a programme you do not run');
+    }
+    const mine = await authzService.mentoredClanIds(user.id);
+    if (!mine.includes(clan.id) || (activeClanId && activeClanId !== clan.id)) {
+      throw new ForbiddenError('You can only target a clan you mentor');
+    }
+    return clan;
+  }
+
+  async promote(id, { clanId } = {}, actor = null) {
     const candidate = await models.PromotionCandidate.findByPk(id);
     if (!candidate) throw new NotFoundError('Candidate not found');
+    if (actor) {
+      await this._assertCanAct(candidate, actor);
+      const seat = clanId || candidate.targetClanId;
+      if (seat) await this._assertClanInReach(seat, actor);
+    }
 
     const user = await models.User.findByPk(candidate.menteeId);
     if (!user) throw new NotFoundError('User not found');

@@ -113,12 +113,16 @@ export const adminWorkspaces: { label: string; tabs: AdminWorkspaceTab[] }[] = [
       {
         href: "/admin/promotions",
         label: "Co-mentor nominations",
-        permission: "user.manage",
+        // Run per programme: a program_admin manages these for the programmes
+        // they hold; the server narrows every read and write to them.
+        permission: "mentee.manage",
       },
       {
         href: "/admin/top-performers",
         label: "Top performers",
-        permission: "user.manage",
+        // Run per programme: a program_admin manages these for the programmes
+        // they hold; the server narrows every read and write to them.
+        permission: "mentee.manage",
       },
       {
         href: "/admin/rewards",

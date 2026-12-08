@@ -405,6 +405,36 @@ class AuthzService {
     return [...new Set(ids)];
   }
 
+  /**
+   * The programmes in which `user` holds `permission`, for admin screens that
+   * run per programme (co-mentor nominations, top performers, ...).
+   *
+   *   null  → they hold it across the whole workspace (an org-scoped grant)
+   *   [ids] → only these programmes (a program_admin, or a custom role at
+   *           program scope)
+   *   []    → nowhere at programme level or above
+   *
+   * Unlike `adminProgramScope` this asks about the PERMISSION, not the admin
+   * tier, so an org-wide analyst or moderator does not become "unrestricted"
+   * on a screen whose permission they do not hold. Clan and self grants never
+   * count: a lead mentor's clan-scoped `mentee.manage` is not a programme.
+   */
+  async programsWhereCan(user, permission, opts = {}) {
+    if (!user) return [];
+    const custom = await loadCustomRoles();
+    const assignments = opts.assignments || (await this.getAssignments(user));
+    const granting = assignments.filter((a) => assignmentGrants(a, permission, custom));
+    if (granting.some((a) => a.scopeType === 'org')) return null;
+    return [...new Set(granting.filter((a) => a.scopeType === 'program' && a.scopeId).map((a) => a.scopeId))];
+  }
+
+  /** Does `user` hold `permission` for programme `programId` (org-wide counts)? */
+  async canInProgram(user, permission, programId, opts = {}) {
+    const scope = await this.programsWhereCan(user, permission, opts);
+    if (scope === null) return true;
+    return Boolean(programId) && scope.includes(programId);
+  }
+
   /** Throw unless `programId` is within the admin's program scope (org = any). */
   async assertProgramInScope(user, programId, opts = {}) {
     const scope = await this.adminProgramScope(user, opts);

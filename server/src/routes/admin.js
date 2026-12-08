@@ -162,29 +162,31 @@ router.patch(
 
 // ── Co-mentor promotions (admin review of mentor nominations) ────────────────
 // The mentor nominates / marks "awaiting admin" on /mentor/promotions; the admin
-// reviews, promotes, or declines here. Gated by user.manage.
+// reviews, promotes, or declines here. Gated by mentee.manage at programme
+// scope or above, so a program_admin runs the nominations of THEIR programmes
+// (the service narrows every read and write to them) and a clan mentor cannot.
 router.get(
   '/promotions',
   authenticate,
-  requirePermission(PERMISSIONS.USER_MANAGE),
+  requirePermissionMinScope(PERMISSIONS.MENTEE_MANAGE, 'program'),
   promotionController.list
 );
 router.patch(
   '/promotions/:id',
   authenticate,
-  requirePermission(PERMISSIONS.USER_MANAGE),
+  requirePermissionMinScope(PERMISSIONS.MENTEE_MANAGE, 'program'),
   promotionController.advance
 );
 router.post(
   '/promotions/:id/promote',
   authenticate,
-  requirePermission(PERMISSIONS.USER_MANAGE),
+  requirePermissionMinScope(PERMISSIONS.MENTEE_MANAGE, 'program'),
   promotionController.promote
 );
 router.post(
   '/promotions/:id/decline',
   authenticate,
-  requirePermission(PERMISSIONS.USER_MANAGE),
+  requirePermissionMinScope(PERMISSIONS.MENTEE_MANAGE, 'program'),
   promotionController.decline
 );
 

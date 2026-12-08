@@ -34,6 +34,8 @@ grants. `CustomRole` (admin-defined permission bundles). Derived grants come fro
 - Org scope covers everything beneath it; program covers its programId; clan its clanId; self the matching user.
 - A clan-role permission (e.g. `analytics.view` held by a lead mentor) does **not** grant admin-area access - only org/program admin-tier roles do.
 - Custom roles are merged into the engine via an in-memory cache, invalidated on change.
+- **Per-programme admin screens** ask `authzService.programsWhereCan(user, permission)`: `null` = held org-wide, otherwise the programme ids where it is held. Unlike `adminProgramScope` it asks about the permission, so an org analyst is not "unrestricted" on a screen they hold no permission for. Recognition uses it: **co-mentor nominations** and **top performers** need `mentee.manage` (`mentee.view` to read rankings and evidence) at programme scope or above, so a `program_admin` lists, decides, promotes and is notified for their own programmes only, and a co-mentor can only be seated in a clan of those programmes. In the mentor portal a mentor acts only on nominations of their own mentees.
+- Mentors / Mentees directories stay on `user.manage`: they delete and suspend workspace accounts, which no single programme owns. A program admin sees their programme's mentees under Enrollments.
 - Most routes already moved from `authorize([role])` to `requirePermission`; mixed mentor+admin and self routes stay role-based by design.
 
 ## Related

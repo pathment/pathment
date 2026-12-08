@@ -13,7 +13,7 @@ const mentorshipPauseController = require('../controllers/mentorshipPauseControl
 const menteeTransferController = require('../controllers/menteeTransferController');
 const taskProgressController = require('../controllers/taskProgressController');
 const { authenticate, authorize } = require('../middlewares/auth');
-const { requirePermission, requirePermissionAnyScope } = require('../middlewares/authz');
+const { requirePermission, requirePermissionAnyScope, requirePermissionMinScope } = require('../middlewares/authz');
 const { PERMISSIONS } = require('../config/permissions');
 
 const mentorOnly = [authenticate, authorize(['mentor', 'admin'])];
@@ -157,6 +157,6 @@ router.get('/promotions', mentorOnly, promotionController.list);
 router.post('/promotions', mentorOnly, promotionController.nominate);
 router.patch('/promotions/:id', mentorOnly, promotionController.advance);
 router.post('/promotions/:id/draft', mentorOnly, promotionController.draft);
-router.post('/promotions/:id/promote', authenticate, requirePermission(PERMISSIONS.USER_MANAGE), promotionController.promote);
+router.post('/promotions/:id/promote', authenticate, requirePermissionMinScope(PERMISSIONS.MENTEE_MANAGE, 'program'), promotionController.promote);
 
 module.exports = router;
