@@ -212,6 +212,19 @@ describe('what placement leaves alone', () => {
     expect(await inRound(clan.id, user.id)).toBeNull();
   });
 
+  it('does not hand back work an admin took from somebody already in the round', async () => {
+    const clan = await round();
+    const cohort = await intake(clan.id);
+    const application = await applicant(cohort);
+    const user = await account();
+    await applicationService.acceptApplication(application.id, {}, ctx.admin.id);
+    await PoolTask().update({ status: 'cancelled' }, { where: { menteeId: user.id, clanId: clan.id } });
+
+    await automation.placeIntoPoolClan(application.id);   // a replay: invite opened, re-accept…
+
+    expect(await workTitles(user.id)).toEqual([]);
+  });
+
   it('does not also put them in the round when the admin placed them in a clan on accept', async () => {
     const clan = await round();
     const cohort = await intake(clan.id);

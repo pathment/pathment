@@ -241,12 +241,18 @@ class PoolAutomationService {
       const record = await models.PoolMember.findOne({ where: { clanId: clan.id, userId: user.id }, attributes: ['id', 'decision'] });
       if (record?.decision) return { placed: true, reason: 'already_decided', clanId: clan.id };
       // A level on the application wins; an empty one never wipes a level an
-      // admin set in the round.
+      // admin set in the round. A changed level hands out the new level's work.
       if (level && (existing.level || null) !== level) {
         await poolClanService.setMemberLevel(clan.id, user.id, level, null);
       }
-      // Record + work, both idempotent: this is what finishes a bare membership.
-      await poolClanService.afterJoin(clan.id, user.id);
+      /*
+       * No selection record = a bare membership that never went through the
+       * join step: give it the record and its level's work now. One that HAS a
+       * record already went through it, and its work is left alone — handing
+       * it out again would undo work an admin took back (a cancelled task is
+       * not "held", so assignLevelWork would re-issue it).
+       */
+      if (!record) await poolClanService.afterJoin(clan.id, user.id);
       reason = 'already_a_member';
     }
     // The selection record was opened by the join; this is where it came from.
