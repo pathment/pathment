@@ -35,21 +35,90 @@ export function videoFormData(questionId: string, blob: Blob): FormData {
   return fd;
 }
 
-/** POST a file straight to a signed upload URL, reporting progress. */
-function postDirect(url: string, fields: Record<string, string>, blob: Blob, filename: string, onProgress?: (f: number) => void): Promise<void> {
+/**
+ * How big each piece of a large upload is. Cloudinary needs every piece but
+ * the last to be at least 5MB; 6MB keeps one piece short enough to get through
+ * a weak connection between drops.
+ */
+export const CHUNK_BYTES = 6 * 1024 * 1024;
+
+/** The byte ranges ([start, end), end exclusive) a file of `size` is sent in. */
+export function uploadRanges(size: number, chunk = CHUNK_BYTES): { start: number; end: number }[] {
+  if (size <= 0) return [];
+  const out: { start: number; end: number }[] = [];
+  for (let start = 0; start < size; start += chunk) out.push({ start, end: Math.min(size, start + chunk) });
+  // A last piece under the minimum joins the one before it.
+  if (out.length > 1 && out[out.length - 1].end - out[out.length - 1].start < 5 * 1024 * 1024) {
+    const last = out.pop()!;
+    out[out.length - 1].end = last.end;
+  }
+  return out;
+}
+
+/** How long to wait before retry number `attempt` (0-based) of one piece. */
+export const pieceRetryDelay = (attempt: number) => Math.min(30_000, 2000 * 2 ** attempt);
+
+/** One POST of the whole file, or of one piece of it, to a signed upload URL. */
+function postOnce(url: string, fields: Record<string, string>, body: Blob, filename: string, headers: Record<string, string>,
+  onProgress?: (loaded: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const fd = new FormData();
     Object.entries(fields).forEach(([k, v]) => fd.append(k, v));
-    fd.append('file', blob, filename);
+    fd.append('file', body, filename);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
-    xhr.timeout = 10 * 60 * 1000;
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`upload failed (${xhr.status})`)));
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    // Per piece, not per file: a slow line gets its time on each piece.
+    xhr.timeout = 5 * 60 * 1000;
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded); };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(Object.assign(new Error(`upload failed (${xhr.status})`), { status: xhr.status })));
     xhr.onerror = () => reject(new Error('network error'));
     xhr.ontimeout = () => reject(new Error('upload timed out'));
     xhr.send(fd);
   });
+}
+
+/**
+ * POST a file straight to a signed upload URL, reporting progress.
+ *
+ * A file bigger than one piece goes in pieces (Cloudinary's chunked upload),
+ * each retried on its own while the connection comes and goes. A drop near the
+ * end of a 20MB answer used to throw the whole upload away and start again from
+ * zero, which on a slow connection meant it never finished.
+ */
+async function postDirect(url: string, fields: Record<string, string>, blob: Blob, filename: string, onProgress?: (f: number) => void): Promise<void> {
+  const ranges = uploadRanges(blob.size);
+  if (ranges.length <= 1) {
+    await postOnce(url, fields, blob, filename, {}, (loaded) => onProgress?.(loaded / Math.max(1, blob.size)));
+    return;
+  }
+  const uploadId = `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  for (const { start, end } of ranges) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await postOnce(url, fields, blob.slice(start, end, blob.type), filename, {
+          'X-Unique-Upload-Id': uploadId,
+          'Content-Range': `bytes ${start}-${end - 1}/${blob.size}`,
+        }, (loaded) => onProgress?.((start + loaded) / blob.size));
+        break;
+      } catch (e) {
+        const status = (e as { status?: number }).status;
+        // Refused outright (a bad signature, say): another try won't help.
+        if ((status && status >= 400 && status < 500 && status !== 408 && status !== 429) || attempt >= 4) throw e;
+        // Offline: wait for the connection (up to a minute) rather than burning
+        // the retries. Never forever: a submit is waiting on this.
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          await new Promise<void>((r) => {
+            const done = () => { clearTimeout(timer); window.removeEventListener('online', done); r(); };
+            const timer = setTimeout(done, 60_000);
+            window.addEventListener('online', done);
+          });
+        } else {
+          await new Promise((r) => setTimeout(r, pieceRetryDelay(attempt)));
+        }
+      }
+    }
+  }
 }
 
 /** Send one video answer and attach it. Resolves with the stored URL; throws if neither path worked. */

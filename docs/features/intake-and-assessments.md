@@ -47,6 +47,20 @@ placement. See migration 031/043.
   is skipped when the evidence behind the last run is unchanged (`levelEvidence.fingerprint`) — a
   re-rolled level swaps the candidate's level-targeted pool work and emails them about it.
 - The standalone Assessments library lets you reuse an assessment across cohorts.
+- **No camera or microphone is not a dead end.** A video or audio question may be answered by
+  TYPING instead unless its `config.allowTyped` is `false` (only a "no" is stored; the builder's
+  checkbox is on by default). One rule, `proctoring/rules.typedAllowed`, drives the server:
+  `validateAnswers` accepts the typed text, `startAssessment` only demands the `video` capability
+  for a video question that must be recorded, and `_answerText` lets the AI read the typed text.
+  The client mirror is `lib/assessments/recorded.ts`. The runner asks for the camera and the mic
+  separately, shows each one's state with a fix (`lib/proctoring/devices.ts`) and a mic level
+  meter, and a question it can't record switches to a textarea; the answer carries
+  `typedInstead` + `typedReason`, shown to the reviewer as a badge. Proctoring still needs a
+  camera, and a question with typing switched off still needs a recording.
+- **Slow connections.** Recordings upload in resumable pieces, are recorded smaller on a slow
+  line, survive a reload in IndexedDB, and time running out while offline waits for the
+  connection (the server finalises at the deadline from what was saved) instead of retrying the
+  submit every second. See `client-interface/lib/proctoring/README.md`.
 - **Acceptance is what lets somebody into a selection round.** Not a settled level: the automatic
   review settles one within seconds of the form being submitted, and reading that as permission is
   how an applicant still marked `under_review` came to be invited by email, given a level's work

@@ -444,7 +444,17 @@ function QuestionCard({
                 {[...new Set([...RECORDING_CHOICES, Number(q.config.maxRecordingSeconds) || 120])].sort((x, y) => x - y)
                   .map((sec) => <option key={sec} value={sec}>{sec % 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} min` : `${sec / 60} min`}</option>)}
               </select>
-              <span className="text-slate-400">{q.type === 'audio' ? 'They answer out loud, voice only; you listen and score it.' : 'They answer on camera; you watch it and score it. Needs a laptop or desktop.'}</span>
+              <span className="text-slate-400">{q.type === 'audio' ? 'They answer out loud, voice only; you listen and score it.' : 'They answer on camera; you watch it and score it.'}</span>
+            </label>
+          )}
+          {(q.type === 'video' || q.type === 'audio') && (
+            <label className="mt-2 flex items-start gap-2 text-xs text-slate-500">
+              <input type="checkbox" className="mt-0.5 accent-brand-600" checked={q.config.allowTyped !== false}
+                onChange={(e) => setConfig({ allowTyped: e.target.checked ? undefined : false })} />
+              <span>
+                Let them type the answer if their device has no {q.type === 'audio' ? 'microphone' : 'camera or microphone'}
+                <span className="block text-slate-400">Recommended. You&apos;ll see that it was typed and why. Off: anyone who can&apos;t record can&apos;t take this assessment.</span>
+              </span>
             </label>
           )}
 

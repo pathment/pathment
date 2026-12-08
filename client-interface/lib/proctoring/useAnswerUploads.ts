@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { uploadVideoAnswer, type VideoUploadEndpoints } from '@/lib/proctoring/videoUpload';
+import { forgetTake, keepTake, takesFor } from '@/lib/proctoring/recordingStore';
 
 export type RecordingKind = 'voice' | 'video';
 
@@ -34,10 +35,21 @@ export interface AnswerUploadTargets {
  * - Each upload retries with a growing pause; a clip that never makes it stays
  *   held here, and `flush` tries all of them again before submitting.
  * - When the connection comes back, anything still held is sent again by itself.
- * - While anything is unsent, closing or reloading the tab asks first: the
- *   recording only exists in this page until it is uploaded.
+ * - While anything is unsent, closing or reloading the tab asks first.
+ * - With a `storageKey`, an unsent recording is also kept on the device
+ *   (IndexedDB), so a reload, a crash or a dead battery on a slow connection
+ *   doesn't lose it: it comes back (`restored`) and is sent the next time the
+ *   attempt opens.
+ * - Offline, it doesn't spend its retries against a dead connection: it
+ *   waits, and the connection coming back sends it.
  */
-export function useAnswerUploads(targets: AnswerUploadTargets) {
+export function useAnswerUploads(
+  targets: AnswerUploadTargets,
+  { storageKey = null, sessionId = null }: { storageKey?: string | null; sessionId?: string | null } = {},
+) {
+  const storeRef = useRef(storageKey);
+  useEffect(() => { storeRef.current = storageKey; }, [storageKey]);
+  const [restored, setRestored] = useState<Record<string, { kind: RecordingKind; blob: Blob }>>({});
   const targetsRef = useRef(targets);
   useEffect(() => { targetsRef.current = targets; }, [targets]);
   const [status, setStatus] = useState<Record<string, UploadStatus>>({});
@@ -65,14 +77,21 @@ export function useAnswerUploads(targets: AnswerUploadTargets) {
     held.current.set(questionId, { kind, blob });
     lastSession.current = sessionId;
     sync();
+    const scope = storeRef.current;
+    if (scope) void keepTake(scope, questionId, kind, blob);
     const run = async () => {
       // A newer take arrived while we waited our turn: let that one go instead.
       if (held.current.get(questionId)?.blob !== blob) return true;
       for (let attempt = 0; attempt < attempts; attempt += 1) {
+        // No connection: stop here; coming back online sends it again.
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
         patch(questionId, { kind, state: 'uploading', progress: 0 });
         try {
           const url = await sendOnce(sessionId, questionId, kind, blob);
-          if (held.current.get(questionId)?.blob === blob) held.current.delete(questionId);
+          if (held.current.get(questionId)?.blob === blob) {
+            held.current.delete(questionId);
+            if (storeRef.current) void forgetTake(storeRef.current, questionId);
+          }
           sync();
           patch(questionId, { kind, state: 'saved', progress: 1, url });
           return true;
@@ -102,7 +121,32 @@ export function useAnswerUploads(targets: AnswerUploadTargets) {
   }, [upload]);
 
   /** Give up on a question's recording (they chose to submit without it). */
-  const drop = useCallback((questionId: string) => { held.current.delete(questionId); sync(); }, []);
+  const drop = useCallback((questionId: string) => {
+    held.current.delete(questionId);
+    if (storeRef.current) void forgetTake(storeRef.current, questionId);
+    sync();
+  }, []);
+
+  // Opening the attempt again: whatever never reached the server comes back
+  // from the device, is shown as theirs, and is sent.
+  useEffect(() => {
+    // Only once there is an attempt to send to (an attempt not started yet
+    // would refuse the upload, and nothing would ask again).
+    if (!storageKey || !sessionId) return;
+    let cancelled = false;
+    void takesFor(storageKey).then((rows) => {
+      if (cancelled || !rows.length) return;
+      const back: Record<string, { kind: RecordingKind; blob: Blob }> = {};
+      for (const row of rows) {
+        if (held.current.has(row.questionId)) continue;
+        back[row.questionId] = { kind: row.kind, blob: row.blob };
+      }
+      if (!Object.keys(back).length) return;
+      setRestored((cur) => ({ ...cur, ...back }));
+      for (const [questionId, { kind, blob }] of Object.entries(back)) void upload(sessionId, questionId, kind, blob);
+    });
+    return () => { cancelled = true; };
+  }, [storageKey, sessionId, upload]);
 
   // Back online: send what's still held, without waiting for Finish.
   useEffect(() => {
@@ -119,5 +163,5 @@ export function useAnswerUploads(targets: AnswerUploadTargets) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [unsent]);
 
-  return { status, upload, flush, drop, unsent };
+  return { status, upload, flush, drop, unsent, restored };
 }

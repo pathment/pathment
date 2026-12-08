@@ -37,6 +37,7 @@ import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import type { IntakeFormField } from '@/lib/config/intakeFields';
 import { Kiko } from '@/components/shared/Kiko';
 import { shareableUrl } from '@/lib/services/workspace-scope';
+import { TYPED_REASON_TEXT, type TypedReason } from '@/lib/assessments/recorded';
 
 /** Same level-key normalization the server uses, so locally-derived keys match
  *  what the server stores (and the assessment pool's level tags line up). */
@@ -1045,6 +1046,14 @@ function AssessmentSubmissionView({ assessment, submission, onChanged }: { asses
               <p className="mt-1 text-xs text-slate-600 whitespace-pre-wrap bg-slate-50 dark:bg-white/5 rounded-lg p-2">{a.transcript}</p>
             </details>
           )}
+        </div>
+      ) : a.text?.trim() ? (
+        // Typed instead of recorded (no camera or mic on their device).
+        <div className="space-y-1.5">
+          <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+            Typed instead of {q.type === 'audio' ? 'recorded' : 'filmed'}{a.typedReason && TYPED_REASON_TEXT[a.typedReason as TypedReason] ? ` · ${TYPED_REASON_TEXT[a.typedReason as TypedReason]}` : ''}
+          </span>
+          <p className="whitespace-pre-wrap text-slate-700">{a.text}</p>
         </div>
       ) : <span className="text-amber-700">No {q.type === 'audio' ? 'recording' : 'video'} was made.</span>;
     }

@@ -3,8 +3,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, Clock, Code2, Eye, FileUp, ListChecks, Loader2,
-  Maximize2, Mic, Monitor, Pencil, Play, ShieldCheck, Timer, Upload, Video,
+  AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, Clock, Code2, Eye, FileUp, Keyboard, ListChecks, Loader2,
+  Maximize2, Mic, Monitor, Pencil, Play, RotateCcw, ShieldCheck, Timer, Upload, Video, WifiOff,
 } from 'lucide-react';
 import {
   publicApi, assessmentProctorApi, assessmentVideoEndpoints,
@@ -24,6 +24,22 @@ import {
 } from '@/components/proctoring/ProctorUI';
 import { useOfflineSave, readUnsent } from '@/lib/proctoring/useOfflineSave';
 import { useOnline } from '@/lib/proctoring/useOnline';
+import { requestDevice, mediaProblemText, slowConnection, type MediaProblem } from '@/lib/proctoring/devices';
+import { useAudioLevel } from '@/lib/hooks/mentee/useAudioLevel';
+import {
+  answered, cannotRecordReason, isRecorded, typedAllowed, type TypedReason,
+} from '@/lib/assessments/recorded';
+
+/** Shown above a typed stand-in for a recording: why they are typing. */
+const TYPING_BECAUSE: Record<TypedReason, string> = {
+  no_camera: 'There’s no camera on this device.',
+  no_mic: 'Your microphone isn’t working.',
+  cannot_record: 'This browser can’t record.',
+  chose_to_type: '',
+};
+
+/** A device's state in setup: not asked yet, working, or why not. */
+type DeviceState = 'ok' | MediaProblem | null;
 
 /** The answers, kept on the device until the server has them. */
 const unsentKey = (token: string) => `pathment.answers.assessment.${token}`;
@@ -55,22 +71,6 @@ const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(undefin
 const mmss = (secs: number) => `${Math.floor(Math.max(0, secs) / 60)}:${String(Math.max(0, secs) % 60).padStart(2, '0')}`;
 const input = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-card';
 
-/** Has this question been answered? (Code left as the starter isn't.) */
-function answered(q: PublicAssessmentQuestion, a?: AssessmentAnswer, take?: Blob | null): boolean {
-  if (!a && !take) return false;
-  switch (q.type) {
-    case 'mcq': case 'multi_select': case 'true_false': return !!a?.optionIds?.length;
-    case 'file_upload': return !!a?.fileUrl;
-    case 'external_link': return !!a?.link?.trim();
-    case 'video': case 'audio': return !!(a?.videoUrl || take);
-    case 'code': {
-      const starter = String(q.config?.starterCode || '').trim();
-      return !!a?.text?.trim() && a.text.trim() !== starter;
-    }
-    default: return !!a?.text?.trim();
-  }
-}
-
 /**
  * An applicant taking their intake assessment, through their private link.
  *
@@ -100,13 +100,26 @@ export function AssessmentRunner({
   const timed = !!(assessment.enforceTimeLimit && assessment.timeLimitMins);
   const hasVideo = questions.some((q) => q.type === 'video');
   const hasAudio = questions.some((q) => q.type === 'audio');
-  const cameraRequired = proctored || hasVideo;
+  /*
+   * Wanted vs required. A recorded question may be typed instead unless it says
+   * otherwise, so a camera or mic is only REQUIRED by proctoring or by a
+   * question that must be recorded. Everyone with a camera or mic still uses
+   * it; somebody without one types those answers rather than being turned away.
+   */
+  const mustRecordVideo = questions.some((q) => q.type === 'video' && !typedAllowed(q));
+  const mustRecordAudio = questions.some((q) => q.type === 'audio' && !typedAllowed(q));
+  const anyTypable = questions.some((q) => typedAllowed(q));
+  const cameraWanted = proctored || hasVideo;
+  const cameraRequired = proctored || mustRecordVideo;
+  const micWanted = hasVideo || hasAudio;
+  const micRequired = mustRecordVideo || mustRecordAudio;
+  const needsSetup = cameraWanted || micWanted;
   const oneSitting = proctored || timed;
-  const deviceProblem = deviceProblemFor({ screenRequired: proctored, hasVideo });
+  const deviceProblem = deviceProblemFor({ screenRequired: proctored, hasVideo: mustRecordVideo });
   const submitted = !!submission && submission.status !== 'in_progress';
   const inProgress = submission?.status === 'in_progress' && !!submission.startedAt;
 
-  const [phase, setPhase] = useState<Phase>(() => (inProgress && !cameraRequired ? 'answering' : 'overview'));
+  const [phase, setPhase] = useState<Phase>(() => (inProgress && !needsSetup ? 'answering' : 'overview'));
   const [answers, setAnswers] = useState<Record<string, AssessmentAnswer>>(() => {
     const server = submission?.answers || {};
     if (submitted) return server;
@@ -132,6 +145,17 @@ export function AssessmentRunner({
   const [missing, setMissing] = useState<Set<string>>(new Set());
   const skewRef = useRef(serverNow ? Date.parse(serverNow) - Date.now() : 0);
   const submittingRef = useRef(false);
+  /** Time ran out and the submit failed: when the clock may try again. */
+  const autoRetryAt = useRef(0);
+  const timeUpToldRef = useRef(false);
+  // What setup found, and what the attempt runs with.
+  const [devices, setDevices] = useState<{ camera: DeviceState; mic: DeviceState }>({ camera: null, mic: null });
+  const [asking, setAsking] = useState(false);
+  const [sessionCamera, setSessionCamera] = useState(false);
+  const [micOk, setMicOk] = useState(true);
+  /** Questions switched to a typed answer (they chose to, or a take couldn't start). */
+  const [typedFor, setTypedFor] = useState<Record<string, TypedReason>>({});
+  const slow = useMemo(() => slowConnection(), []);
 
   // Setup and the session camera.
   const [setupStream, setSetupStream] = useState<MediaStream | null>(null);
@@ -145,14 +169,19 @@ export function AssessmentRunner({
   const uploadTargets = useMemo(() => ({ video: assessmentVideoEndpoints(token) }), [token]);
   const logRef = useRef<(type: string, meta?: Record<string, unknown>) => void>(() => { });
   const screen = useScreenShare((type, meta) => logRef.current(type, meta));
-  const uploads = useAnswerUploads(uploadTargets);
   const answering = phase === 'answering';
+  // Unsent takes are kept on the device, so a reload or a crash on a slow
+  // connection doesn't lose a recording; they're sent when the attempt reopens.
+  const uploads = useAnswerUploads(uploadTargets, { storageKey: `assessment.${token}`, sessionId: answering ? token : null });
+  const takeOf = (qId: string): Blob | null => takes[qId] || uploads.restored[qId]?.blob || null;
   const proctor = useProctor({
     // The private link stands in for a session id: these endpoints are keyed on it.
     sessionId: answering ? token : null,
-    active: answering && cameraRequired,
+    // Watched when the attempt runs with a camera (proctoring, or video
+    // answers on a device that has one).
+    active: answering && sessionCamera,
     videoRef,
-    cameraRequired,
+    cameraRequired: sessionCamera,
     cameraSnapshots: proctored,
     screenStream: proctored ? screen.stream : null,
     currentQuestionId: focusedId,
@@ -161,6 +190,8 @@ export function AssessmentRunner({
     fullscreen: proctored ? 'required' : 'off',
   });
   const online = useOnline();
+  // The mic check in setup: the bar moves when they speak.
+  const micLevel = useAudioLevel(phase === 'setup' ? setupStream : null);
 
   // Autosave goes through the device: kept there until the server has it.
   const draftSaves = useOfflineSave<Record<string, AssessmentAnswer>>({
@@ -189,6 +220,15 @@ export function AssessmentRunner({
     onCaptions: (qId, text) => setAnswer(qId, { transcript: text }),
     log: proctor.log,
     captureNow: proctor.captureNow,
+    // The take couldn't start (no mic, a blocked camera...): where typing is
+    // allowed, that question switches to a typed answer.
+    onCannotRecord: (qId, reason) => {
+      const q = questions.find((x) => x.id === qId);
+      if (!q || !typedAllowed(q)) return false;
+      setTypedFor((cur) => ({ ...cur, [qId]: reason === 'mic' ? 'no_mic' : reason === 'camera' ? 'no_camera' : 'cannot_record' }));
+      if (reason === 'mic') setMicOk(false);
+      return true;
+    },
   });
   // A finished upload is what the server holds: show it as saved.
   useEffect(() => {
@@ -217,7 +257,13 @@ export function AssessmentRunner({
       const left = Math.round((end - (Date.now() + skewRef.current)) / 1000);
       setRemaining(left);
       if (left <= 0 && !submittingRef.current) {
-        toast.message('Time is up — submitting what you have.');
+        // Offline: what they saved is already with us, and the server submits
+        // it at the deadline on its own. Wait for the connection instead of
+        // firing a submit at a dead line every second.
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        // A submit that just failed waits a little before the next one.
+        if (Date.now() < autoRetryAt.current) return;
+        if (!timeUpToldRef.current) { timeUpToldRef.current = true; toast.message('Time is up — submitting what you have.'); }
         void submit({ auto: true });
       }
     };
@@ -229,15 +275,33 @@ export function AssessmentRunner({
 
   // ── Setup ──────────────────────────────────────────────────────────────────
   const releaseSetup = () => { setupRef.current?.getTracks().forEach((t) => t.stop()); setupRef.current = null; setSetupStream(null); };
+  /*
+   * The camera and the mic are asked for ONE AT A TIME. Asking for both in one
+   * call meant a laptop with a camera and no working mic (or the other way
+   * round) got neither, and every failure read "access is needed" -- even when
+   * the device simply isn't there or another app is holding it.
+   */
   const enterSetup = async () => {
     setPhase('setup');
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: hasVideo || hasAudio });
-      setupRef.current = stream;
-      setSetupStream(stream);
-    } catch {
-      toast.error(hasVideo ? 'Camera and microphone access are needed. Allow them and try again.' : 'Camera access is needed. Allow it and try again.');
+    releaseSetup();
+    setAsking(true);
+    const found: { camera: DeviceState; mic: DeviceState } = { camera: null, mic: null };
+    const tracks: MediaStreamTrack[] = [];
+    if (cameraWanted) {
+      const cam = await requestDevice('camera');
+      found.camera = cam.problem || 'ok';
+      if (cam.stream) tracks.push(...cam.stream.getVideoTracks());
     }
+    if (micWanted) {
+      const mic = await requestDevice('mic');
+      found.mic = mic.problem || 'ok';
+      if (mic.stream) tracks.push(...mic.stream.getAudioTracks());
+    }
+    const stream = tracks.length ? new MediaStream(tracks) : null;
+    setupRef.current = stream;
+    setSetupStream(stream);
+    setDevices(found);
+    setAsking(false);
   };
   useEffect(() => {
     if (phase === 'setup' && setupVideoRef.current && setupStream) {
@@ -271,10 +335,15 @@ export function AssessmentRunner({
     if (proctored && !screen.live) { toast.error('Share your entire screen to start.'); return; }
     const video = setupRef.current?.getVideoTracks() ?? [];
     if (cameraRequired && !video.length) { toast.error('Turn your camera on to start.'); return; }
+    if (micRequired && devices.mic !== 'ok') { toast.error(mediaProblemText('mic', (devices.mic || 'unknown') as MediaProblem)); return; }
     // The session camera is the setup's own video track; the preview is only let
     // go once the start has worked, so a failed start leaves them ready to retry.
-    camRef.current = new MediaStream(video);
+    // No camera (and none required): the attempt runs without one, and its
+    // video questions are typed.
+    camRef.current = video.length ? new MediaStream(video) : null;
     setCamStream(camRef.current);
+    setSessionCamera(video.length > 0);
+    setMicOk(!micWanted || devices.mic === 'ok');
     if (proctored) await proctor.requestFullscreen(); // must ride this click
     if (await begin()) {
       setupRef.current?.getAudioTracks().forEach((t) => t.stop());
@@ -324,13 +393,13 @@ export function AssessmentRunner({
     } catch (e) { toast.error(extractApiErrorMessage(e, 'Upload failed')); } finally { setUploadingId(null); }
   };
 
-  const answeredCount = questions.filter((q) => answered(q, answers[q.id], takes[q.id])).length;
+  const answeredCount = questions.filter((q) => answered(q, answers[q.id], takeOf(q.id))).length;
 
   // ── Submit ─────────────────────────────────────────────────────────────────
   const submit = async ({ auto = false, force = false }: { auto?: boolean; force?: boolean } = {}) => {
     if (submittingRef.current) return;
     if (!auto && !force) {
-      const gaps = questions.filter((q) => q.required && !answered(q, answers[q.id], takes[q.id])).map((q) => q.id);
+      const gaps = questions.filter((q) => q.required && !answered(q, answers[q.id], takeOf(q.id))).map((q) => q.id);
       if (gaps.length) {
         setMissing(new Set(gaps));
         document.getElementById(`aq-${gaps[0]}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -352,6 +421,7 @@ export function AssessmentRunner({
       }
       await proctor.flush();
       await publicApi.submitAssessment(token, answersRef.current);
+      autoRetryAt.current = 0;
       clearDraft();
       camRef.current?.getTracks().forEach((t) => t.stop());
       screen.stop();
@@ -363,6 +433,8 @@ export function AssessmentRunner({
     } catch (e) {
       const msg = extractApiErrorMessage(e, 'Could not submit your assessment');
       submittingRef.current = false;
+      // The clock tries again by itself, but not every second.
+      if (auto) autoRetryAt.current = Date.now() + 15_000;
       if (/time is up|already submitted/i.test(msg)) { toast.message(msg); setPhase('done'); onChanged(); return; }
       toast.error(msg);
       setPhase('answering');
@@ -432,42 +504,96 @@ export function AssessmentRunner({
             {proctored && <li className="flex gap-2"><Monitor className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Proctored: your camera stays on and your entire screen is shared the whole time. Pictures of both are taken at random moments, and leaving the page is noted.</li>}
             {hasVideo && <li className="flex gap-2"><Video className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Some questions are answered on camera — you record a short video.</li>}
             {hasAudio && <li className="flex gap-2"><Mic className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Some questions are answered out loud — you record your voice.</li>}
+            {(hasVideo || hasAudio) && anyTypable && <li className="flex gap-2"><Keyboard className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />No camera or microphone on this device? You can still take it — type the answers you can&apos;t record. The reviewers will see they were typed.</li>}
+            {(hasVideo || hasAudio) && <li className="flex gap-2"><WifiOff className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Slow connection? Recordings keep sending in the background and pick up where they stopped. Keep this page open until they&apos;re sent.{slow ? ' Yours looks slow, so recordings are made smaller.' : ''}</li>}
             {oneSitting && <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />One sitting: once you submit, you can&apos;t change your answers.</li>}
           </ul>
         )}
         {deviceProblem ? (
           <div className="mt-5"><DeviceProblemNotice problem={deviceProblem} noun="assessment" tone="light" /></div>
         ) : (
-          <button onClick={() => (cameraRequired ? void enterSetup() : void begin())}
+          <button onClick={() => (needsSetup ? void enterSetup() : void begin())}
             className="mt-6 inline-flex items-center gap-2 px-6 h-11 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-medium">
-            <Play className="w-4 h-4" />{inProgress ? 'Continue my assessment' : cameraRequired ? 'Continue to setup' : 'Start assessment'}
+            <Play className="w-4 h-4" />{inProgress ? 'Continue my assessment' : needsSetup ? 'Check my camera and microphone' : 'Start assessment'}
           </button>
         )}
       </div>
     );
   }
 
-  // ── Setup (camera / screen) ────────────────────────────────────────────────
+  // ── Setup (camera, microphone, screen) ────────────────────────────────────────────
   if (phase === 'setup') {
     const camReady = !!setupStream?.getVideoTracks().length;
+    const micReady = devices.mic === 'ok';
+    // A device that is missing but not required: they can go on and type.
+    const canStart = !asking
+      && (!cameraRequired || camReady)
+      && (!micRequired || micReady)
+      && !(proctored && !screen.live);
+    const missingButOk = !asking && ((cameraWanted && !camReady && !cameraRequired) || (micWanted && !micReady && !micRequired));
+    const row = (device: 'camera' | 'mic', state: DeviceState, required: boolean) => {
+      const label = device === 'camera' ? 'Camera' : 'Microphone';
+      const Icon = device === 'camera' ? Video : Mic;
+      return (
+        <div className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
+          <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${state === 'ok' ? 'text-emerald-600' : state ? 'text-amber-600' : 'text-slate-400'}`} />
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="font-medium text-slate-800">
+              {label}{' '}
+              <span className={`font-normal ${state === 'ok' ? 'text-emerald-700' : state ? 'text-amber-700' : 'text-slate-400'}`}>
+                {asking && !state ? '· checking…' : state === 'ok' ? '· working' : state ? `· not working${required ? '' : ' (you can type instead)'}` : ''}
+              </span>
+            </p>
+            {state && state !== 'ok' && <p className="mt-0.5 text-xs text-slate-500">{mediaProblemText(device, state)}</p>}
+            {device === 'mic' && state === 'ok' && (
+              <div className="mt-2 flex items-center gap-2">
+                <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
+                  <div className="h-full bg-emerald-500 transition-[width] duration-100" style={{ width: `${Math.round(micLevel * 100)}%` }} />
+                </div>
+                <span className="text-[11px] text-slate-400 shrink-0">Say something — the bar should move</span>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    };
     return (
       <div className="mt-6 rounded-2xl border border-slate-200 bg-card p-6">
-        <h2 className="font-semibold text-slate-900">Set up for your assessment</h2>
-        <p className="text-sm text-slate-500 mt-1">{proctored ? 'Turn on your camera and share your entire screen.' : 'Turn on your camera — some answers are recorded on video.'}</p>
-        <div className="mt-4 rounded-xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center">
-          {camReady
-            ? <video ref={setupVideoRef} muted playsInline className="w-full h-full object-cover -scale-x-100" />
-            : <span className="text-slate-400 text-sm inline-flex items-center gap-2"><Video className="w-4 h-4" />Waiting for your camera…</span>}
+        <h2 className="font-semibold text-slate-900">Check your camera and microphone</h2>
+        <p className="text-sm text-slate-500 mt-1">
+          {proctored ? 'Turn on your camera and share your entire screen.' : 'Some answers are recorded. We check your devices before the clock starts.'}
+        </p>
+        {cameraWanted && (
+          <div className="mt-4 rounded-xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center">
+            {camReady
+              ? <video ref={setupVideoRef} muted playsInline className="w-full h-full object-cover -scale-x-100" />
+              : <span className="text-slate-400 text-sm inline-flex items-center gap-2"><Video className="w-4 h-4" />{asking ? 'Waiting for your camera…' : 'No camera picture'}</span>}
+          </div>
+        )}
+        <div className="mt-4 space-y-2">
+          {cameraWanted && row('camera', devices.camera, cameraRequired)}
+          {micWanted && row('mic', devices.mic, micRequired)}
         </div>
-        {!camReady && <button type="button" onClick={() => void enterSetup()} className="mt-2 text-xs text-brand-600 hover:text-brand-700">Ask for the camera again</button>}
+        {!asking && (!camReady && cameraWanted || !micReady && micWanted) && (
+          <button type="button" onClick={() => void enterSetup()} className="mt-2 inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700">
+            <RotateCcw className="w-3.5 h-3.5" />Check again
+          </button>
+        )}
+        {missingButOk && (
+          <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+            <Keyboard className="w-4 h-4 shrink-0" />
+            You can still take it: the questions you can&apos;t record will ask you to type your answer instead, and the reviewers will see they were typed.
+          </p>
+        )}
         {proctored && <div className="mt-4"><ScreenShareStep screen={screen} tone="light" /></div>}
         <div className="mt-4 flex items-start gap-2 text-xs text-slate-500 bg-slate-50 dark:bg-white/5 rounded-lg p-3 border border-slate-200">
           <ShieldCheck className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />
-          {timed ? 'The clock starts when you press Start and keeps running if you leave. ' : ''}Turning the camera off{proctored ? ' or stopping the screen share' : ''} pauses you until it&apos;s back, and is noted for the reviewers.
+          {timed ? 'The clock starts when you press Start and keeps running if you leave. ' : ''}
+          {cameraWanted && camReady ? `Turning the camera off${proctored ? ' or stopping the screen share' : ''} pauses you until it’s back, and is noted for the reviewers.` : 'Your answers save as you go.'}
         </div>
         <div className="mt-5 flex items-center justify-between gap-3">
           <button onClick={() => { releaseSetup(); screen.stop(); setPhase('overview'); }} className="px-4 py-2 text-slate-600 text-sm hover:text-slate-900">Back</button>
-          <button onClick={() => void startFromSetup()} disabled={!camReady || (proctored && !screen.live)}
+          <button onClick={() => void startFromSetup()} disabled={!canStart}
             className="inline-flex items-center gap-2 px-6 h-11 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-medium disabled:opacity-50">
             {inProgress ? 'Continue' : 'Start'} <ArrowRight className="w-4 h-4" />
           </button>
@@ -500,6 +626,9 @@ export function AssessmentRunner({
           </div>
         </div>
         {!online && <div className="mt-2"><ConnectionBanner online={online} /></div>}
+        {!online && remaining !== null && remaining <= 0 && (
+          <p className="mt-2 text-xs text-amber-700">Time&apos;s up. Everything you saved is already with us; we&apos;ll finish submitting as soon as you&apos;re back online.</p>
+        )}
       </div>
 
       <div className="p-6">
@@ -565,26 +694,63 @@ export function AssessmentRunner({
                       />
                     </div>
                   )}
-                  {(q.type === 'video' || q.type === 'audio') && (
-                    <VideoAnswer
-                      tone="light"
-                      audioOnly={q.type === 'audio'}
-                      supported={q.type === 'audio' ? audioRecordingSupported() : videoRecordingSupported()}
-                      recording={take.recording && take.questionId === q.id}
-                      elapsed={take.elapsed}
-                      maxSeconds={Number(q.config?.maxRecordingSeconds) || 120}
-                      liveStream={take.stream}
-                      cameraStream={camStream}
-                      takeBlob={takes[q.id] || null}
-                      savedUrl={a?.videoUrl || null}
-                      upload={uploads.status[q.id]}
-                      transcript={a?.transcript || ''}
-                      disabled={take.recording || (q.type === 'video' && cameraRequired && !proctor.cameraLive)}
-                      onStart={() => { setFocusedId(q.id); void take.start(q.id, Number(q.config?.maxRecordingSeconds) || 120, { audioOnly: q.type === 'audio' }); }}
-                      onStop={() => void take.stop()}
-                      onRetry={() => { const b = takes[q.id]; if (b) void uploads.upload(token, q.id, 'video', b); }}
-                    />
-                  )}
+                  {isRecorded(q) && (() => {
+                    const take0 = takeOf(q.id);
+                    const supported = q.type === 'audio' ? audioRecordingSupported() : videoRecordingSupported();
+                    const forced = typedAllowed(q)
+                      ? cannotRecordReason(q, { recordingSupported: supported, camera: sessionCamera, mic: micOk })
+                      : null;
+                    const reason = typedFor[q.id] || forced;
+                    // A recording they already made always shows; otherwise a
+                    // question that can't be recorded here is typed.
+                    if (reason && typedAllowed(q) && !a?.videoUrl && !take0) {
+                      return (
+                        <div>
+                          <p className="mb-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+                            <Keyboard className="w-3.5 h-3.5 shrink-0 mt-px" />
+                            {TYPING_BECAUSE[reason] ? `${TYPING_BECAUSE[reason]} ` : ''}Type what you would have said. The reviewers will see it was typed.
+                          </p>
+                          <textarea rows={6} value={a?.text || ''} placeholder="Write your answer…"
+                            onChange={(e) => setAnswer(q.id, { text: e.target.value, typedInstead: true, typedReason: reason })}
+                            className={input} />
+                          {!forced && (
+                            <button type="button" onClick={() => setTypedFor((cur) => { const n = { ...cur }; delete n[q.id]; return n; })}
+                              className="mt-1.5 inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700">
+                              {q.type === 'audio' ? <Mic className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}Record instead
+                            </button>
+                          )}
+                        </div>
+                      );
+                    }
+                    return (
+                      <div>
+                        <VideoAnswer
+                          tone="light"
+                          audioOnly={q.type === 'audio'}
+                          supported={supported}
+                          recording={take.recording && take.questionId === q.id}
+                          elapsed={take.elapsed}
+                          maxSeconds={Number(q.config?.maxRecordingSeconds) || 120}
+                          liveStream={take.stream}
+                          cameraStream={camStream}
+                          takeBlob={take0}
+                          savedUrl={a?.videoUrl || null}
+                          upload={uploads.status[q.id]}
+                          transcript={a?.transcript || ''}
+                          disabled={take.recording || (q.type === 'video' && sessionCamera && !proctor.cameraLive)}
+                          onStart={() => { setFocusedId(q.id); void take.start(q.id, Number(q.config?.maxRecordingSeconds) || 120, { audioOnly: q.type === 'audio' }); }}
+                          onStop={() => void take.stop()}
+                          onRetry={() => { const b = takeOf(q.id); if (b) void uploads.upload(token, q.id, 'video', b); }}
+                        />
+                        {typedAllowed(q) && !a?.videoUrl && !take0 && !(take.recording && take.questionId === q.id) && (
+                          <button type="button" onClick={() => setTypedFor((cur) => ({ ...cur, [q.id]: 'chose_to_type' }))}
+                            className="mt-1.5 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-brand-700">
+                            <Keyboard className="w-3.5 h-3.5" />Can&apos;t record? Type your answer instead
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
               </Fragment>
@@ -607,7 +773,7 @@ export function AssessmentRunner({
       </div>
 
       {/* Corner camera preview — the snapshots are taken from it. */}
-      {cameraRequired && (
+      {sessionCamera && (
         <div className="fixed bottom-6 right-6 z-20">
           <video ref={videoRef} muted playsInline className="w-36 h-24 rounded-xl object-cover bg-slate-900 border border-slate-200 shadow-lg -scale-x-100" />
           <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-black/50 text-white">
@@ -616,7 +782,7 @@ export function AssessmentRunner({
         </div>
       )}
 
-      {cameraRequired && !proctor.cameraLive && <CameraOffOverlay noun="assessment" onRetry={recoverCamera} />}
+      {sessionCamera && !proctor.cameraLive && <CameraOffOverlay noun="assessment" onRetry={recoverCamera} />}
       {proctored && !screen.live && proctor.cameraLive && (
         <ScreenOffOverlay noun="assessment" screen={screen} onShared={() => { proctor.log('screen_share_restored'); void proctor.requestFullscreen(); }} />
       )}

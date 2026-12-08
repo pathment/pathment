@@ -26,9 +26,25 @@ const LATE_UPLOAD_GRACE_MS = 15 * 60 * 1000;
 
 const CAPABILITIES = ['video', 'screen'];
 
-/** `proctored`: the mentor's "full proctoring" switch (interviews call it cameraRequired). */
+/**
+ * May this recorded question be answered by typing instead?
+ *
+ * Yes unless the question says otherwise (`config.allowTyped: false`). Many
+ * applicants take an assessment on a device with no microphone or camera, or
+ * one whose browser cannot record; refusing them outright lost them. A typed
+ * answer is marked as such, so the reviewer knows it was not recorded.
+ */
+function typedAllowed(config) {
+  return !(config && config.allowTyped === false);
+}
+
+/**
+ * `proctored`: the mentor's "full proctoring" switch (interviews call it cameraRequired).
+ * A video question that may be typed instead (`typedAllowed: true`) does not
+ * require recording: a client that cannot record answers it by typing.
+ */
 function requirementsFor({ proctored, questions = [] }) {
-  const video = questions.some((q) => q && q.kind === VIDEO_KIND);
+  const video = questions.some((q) => q && q.kind === VIDEO_KIND && !q.typedAllowed);
   return { camera: Boolean(proctored) || video, screen: Boolean(proctored), video };
 }
 
@@ -87,6 +103,7 @@ module.exports = {
   RECORDING,
   LATE_UPLOAD_GRACE_MS,
   requirementsFor,
+  typedAllowed,
   parseCapabilities,
   missingCapability,
   unsupportedClientMessage,

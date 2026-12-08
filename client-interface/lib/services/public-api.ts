@@ -77,6 +77,9 @@ export interface AssessmentAnswer {
   /** Video answers: stored by the server once uploaded; captions while recording. */
   videoUrl?: string;
   transcript?: string;
+  /** A recorded question answered by typing instead (no camera/mic), and why. */
+  typedInstead?: boolean;
+  typedReason?: import('@/lib/assessments/recorded').TypedReason;
 }
 
 /** Where an applicant's video answers go, through their private link (see video-upload). */

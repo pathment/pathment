@@ -7,7 +7,7 @@ const QUESTION_TYPES = ['mcq', 'multi_select', 'true_false', 'short_text', 'long
 const RECORDED = ['video', 'audio'];
 const AUTO_GRADED = ['mcq', 'multi_select', 'true_false'];
 const TRUE_FALSE_OPTIONS = [{ id: 'true', label: 'True' }, { id: 'false', label: 'False' }];
-const { maxRecordingSeconds } = require('../proctoring/rules');
+const { maxRecordingSeconds, typedAllowed } = require('../proctoring/rules');
 
 /**
  * Assessment authoring (admin) + grading. An assessment is a reusable set of
@@ -194,6 +194,9 @@ class AssessmentService {
       }
       if (RECORDED.includes(q.type)) config.maxRecordingSeconds = maxRecordingSeconds(config);
       else delete config.maxRecordingSeconds;
+      // Typing instead of recording is the default; only a "no" is stored.
+      if (RECORDED.includes(q.type) && config.allowTyped === false) config.allowTyped = false;
+      else delete config.allowTyped;
       if (q.type === 'code') {
         config.codeLanguage = String(config.codeLanguage || 'javascript').trim().slice(0, 30) || 'javascript';
         config.starterCode = config.starterCode ? String(config.starterCode) : '';
@@ -384,7 +387,8 @@ class AssessmentService {
         (q.type === 'mcq' || q.type === 'multi_select' || q.type === 'true_false') ? !(a.optionIds && a.optionIds.length)
           : q.type === 'file_upload' ? !a.fileUrl
             : q.type === 'external_link' ? !a.link
-              : RECORDED.includes(q.type) ? !a.videoUrl
+              // A recording, or (where allowed) a typed answer instead of one.
+              : RECORDED.includes(q.type) ? !(a.videoUrl || (typedAllowed(q.config) && a.text && String(a.text).trim()))
                 // Code left exactly as the starter is no answer.
                 : q.type === 'code' ? !(a.text && String(a.text).trim() && String(a.text).trim() !== starter)
                   : !(a.text && String(a.text).trim());
@@ -416,9 +420,16 @@ class AssessmentService {
    *  already auto-graded; file/link have no gradable text, so they stay manual. */
   _aiGradableTypes() { return ['short_text', 'long_text', 'code', 'video', 'audio']; }
 
-  /** The text the AI reads for an answer: what they wrote, or a video's live captions. */
+  /**
+   * The text the AI reads for an answer: what they wrote, or a recording's live
+   * captions. A recorded question answered by typing instead has no recording,
+   * so the typed text is read; a real recording always wins over a draft.
+   */
   _answerText(q, answer = {}) {
-    if (RECORDED.includes(q.type)) return String(answer.transcript || '').trim();
+    if (RECORDED.includes(q.type)) {
+      if (answer.videoUrl) return String(answer.transcript || '').trim();
+      return String((answer.typedInstead ? answer.text : answer.transcript || answer.text) || '').trim();
+    }
     return String(answer.text || '').trim();
   }
 

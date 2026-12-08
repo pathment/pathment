@@ -25,13 +25,16 @@ The package knows nothing about any host. A host gives it a **transport**, the p
 - **Behaviour.** Tab and window switches are counted. Copy and right-click are blocked and logged. Paste in a code editor is blocked and logged.
 - **Video and audio answers.**
   - Recorded in the browser and sent straight to Cloudinary with a signed upload, falling back to the host's server.
-  - Retried with backoff, and again when the connection comes back.
-  - Kept in the page until stored; closing the tab asks first.
+  - A file over 6MB goes up in pieces (Cloudinary chunked upload, `uploadRanges`), each retried on its own, so a drop near the end doesn't restart it from zero.
+  - Retried with backoff, and again when the connection comes back. Offline, retries are not spent against a dead line.
+  - On a slow connection or with data saver on (`slowConnection()`), takes are recorded at about half the bitrate.
+  - Kept in IndexedDB (`recordingStore`, pass `storageKey` to `useAnswerUploads`) until stored, so a reload or a crash doesn't lose one; restored takes come back as `restored` and are sent when the attempt reopens. Closing the tab asks first.
 
 ### When things go wrong
 
 | What happens | What the package does |
 | --- | --- |
+| **No camera or mic, or one that's blocked or busy** | Camera and mic are asked for separately (`requestDevice`), and a failure says which device and what to do (`mediaProblemText`: blocked, not found, in use, needs https). In intake assessments a recorded question can be typed instead unless it sets `config.allowTyped: false`; the answer carries `typedInstead` and `typedReason` and the reviewer sees it. |
 | **Connection lost** | The candidate keeps answering, and an offline banner (`ConnectionBanner`) says so. Answers are saved on the device (`useOfflineSave`) and sent when the connection is back; events wait the same way. The drop and its length are logged. |
 | **Crash, closed tab, power cut** | Unsent answers and events stay on the device (localStorage) and go out the next time the attempt opens. The clock lives on the host's server, so it kept running. Every opening is logged, and on the same device we also know how long they were away. |
 | **Reopened on another device** | The second opening is logged, so the reviewer still sees that they came back. |

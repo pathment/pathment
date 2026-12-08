@@ -101,7 +101,8 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
 
   const logRef = useRef<(type: string, meta?: Record<string, unknown>) => void>(() => { });
   const screen = useScreenShare((type, meta) => logRef.current(type, meta));
-  const uploads = useAnswerUploads(VIDEO_UPLOADS);
+  // Unsent takes are kept on the device until they land (slow connections, reloads).
+  const uploads = useAnswerUploads(VIDEO_UPLOADS, { storageKey: sessionId ? `quiz.${sessionId}` : null, sessionId });
   const proctor = useProctor({
     sessionId,
     // An ordinary quiz isn't watched at all; one with a camera is.

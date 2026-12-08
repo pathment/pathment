@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { VideoAnswerRecorder, createRecognizer, MAX_VIDEO_BYTES } from '@/lib/proctoring/media';
+import { mediaProblemText } from '@/lib/proctoring/devices';
 
 interface Options {
   /** The proctoring camera's track; the recorder records a clone of it. */
@@ -15,6 +16,12 @@ interface Options {
   log?: (type: string, meta?: Record<string, unknown>) => void;
   /** Snapshot now — called as a take starts and ends. */
   captureNow?: (reason?: string) => void;
+  /**
+   * A take could not start because the device can't record (no camera, no
+   * mic, blocked, or the browser can't). A host that allows typing instead
+   * switches that question over; the toast below then says so.
+   */
+  onCannotRecord?: (questionId: string, reason: 'camera' | 'mic' | 'unsupported') => boolean | void;
 }
 
 /**
@@ -25,7 +32,7 @@ interface Options {
  * one stop, so a take is never cut twice or handed over twice, and it's always
  * pinned to the question it was recorded for, even if the page has moved on.
  */
-export function useVideoTake({ getCameraTrack, onTake, onCaptions, log, captureNow }: Options) {
+export function useVideoTake({ getCameraTrack, onTake, onCaptions, log, captureNow, onCannotRecord }: Options) {
   const [recording, setRecording] = useState(false);
   const [questionId, setQuestionId] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -36,8 +43,8 @@ export function useVideoTake({ getCameraTrack, onTake, onCaptions, log, captureN
   const capRef = useRef(120);
   const stoppingRef = useRef<Promise<void> | null>(null);
   const recognizerRef = useRef<ReturnType<typeof createRecognizer>>(null);
-  const cbs = useRef({ onTake, onCaptions, log, captureNow, getCameraTrack });
-  useEffect(() => { cbs.current = { onTake, onCaptions, log, captureNow, getCameraTrack }; });
+  const cbs = useRef({ onTake, onCaptions, log, captureNow, getCameraTrack, onCannotRecord });
+  useEffect(() => { cbs.current = { onTake, onCaptions, log, captureNow, getCameraTrack, onCannotRecord }; });
 
   const stop = useCallback((): Promise<void> => {
     if (stoppingRef.current) return stoppingRef.current;
@@ -80,9 +87,13 @@ export function useVideoTake({ getCameraTrack, onTake, onCaptions, log, captureN
     });
     const problem = await rec.start(audioOnly ? null : cbs.current.getCameraTrack(), { audioOnly });
     if (problem) {
-      toast.error(problem === 'mic' ? `Microphone access is needed to answer ${audioOnly ? 'out loud' : 'on video'}.`
-        : problem === 'camera' ? 'Camera access is needed to answer on video.'
-          : `This browser can’t record ${audioOnly ? 'audio' : 'video'}. Use Chrome, Edge or Firefox on a computer.`);
+      cbs.current.log?.('recording_unavailable', { reason: problem, detail: rec.problem, questionId: forQuestion });
+      const why = problem === 'unsupported'
+        ? `This browser can’t record ${audioOnly ? 'audio' : 'video'}. Use Chrome, Edge or Firefox on a computer.`
+        : mediaProblemText(problem === 'mic' ? 'mic' : 'camera', rec.problem || 'unknown');
+      const typing = cbs.current.onCannotRecord?.(forQuestion, problem) === true;
+      if (typing) toast.message(`${why} You can type your answer instead.`);
+      else toast.error(why);
       return false;
     }
     recRef.current = rec;

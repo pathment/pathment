@@ -139,7 +139,11 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
   // The screen share reports into the proctor log, which exists a line later.
   const logRef = useRef<(type: string, meta?: Record<string, unknown>) => void>(() => { });
   const screen = useScreenShare((type, meta) => logRef.current(type, meta));
-  const uploads = useAnswerUploads({ video: interviewVideoEndpoints, voice: interviewApi.uploadAnswerAudio });
+  // Unsent takes are kept on the device until they land (slow connections, reloads).
+  const uploads = useAnswerUploads(
+    { video: interviewVideoEndpoints, voice: interviewApi.uploadAnswerAudio },
+    { storageKey: sessionId ? `interview.${sessionId}` : null, sessionId },
+  );
 
   const proctor = useProctor({
     sessionId,

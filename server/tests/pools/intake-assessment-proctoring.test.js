@@ -102,10 +102,11 @@ describe('the gate before the clock starts', () => {
     expect(await models.AssessmentSubmission.count()).toBe(0);
   });
 
-  it('turns away a client that cannot record, when the paper asks for video', async () => {
+  it('turns away a client that cannot record, when a video question must be recorded', async () => {
+    // Typing instead is allowed by default; this question switched it off.
     const assessment = await publish('Video paper', [
       mcq,
-      { type: 'video', prompt: 'Tell us about a project', points: 5, config: { maxRecordingSeconds: 60 } },
+      { type: 'video', prompt: 'Tell us about a project', points: 5, config: { maxRecordingSeconds: 60, allowTyped: false } },
     ]);
     const { token } = await applicant(assessment);
 

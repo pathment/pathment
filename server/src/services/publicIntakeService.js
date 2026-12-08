@@ -612,7 +612,10 @@ class PublicIntakeService {
    */
   async startAssessment(rawToken, { capabilities } = {}) {
     const { application, assessment, submission } = await this._attempt(rawToken);
-    const requirements = proctoring.requirementsFor({ proctored: assessment.proctored, questions: (assessment.questions || []).map((q) => ({ kind: q.type })) });
+    const requirements = proctoring.requirementsFor({
+      proctored: assessment.proctored,
+      questions: (assessment.questions || []).map((q) => ({ kind: q.type, typedAllowed: proctoring.typedAllowed(q.config) })),
+    });
     const missing = proctoring.missingCapability(requirements, proctoring.parseCapabilities(capabilities));
     if (missing) throw new ConflictError(proctoring.unsupportedClientMessage(missing, 'assessment'));
     if (submission && submission.status !== 'in_progress' && oneShot(assessment)) {

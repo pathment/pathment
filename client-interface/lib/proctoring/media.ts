@@ -10,6 +10,8 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { mediaProblemOf, slowConnection, type MediaProblem } from '@/lib/proctoring/devices';
+
 export const speechSupported = () =>
   typeof window !== 'undefined' && 'speechSynthesis' in window;
 
@@ -217,6 +219,14 @@ export const audioRecordingSupported = () => recorderSupported() && pickAudioMim
  */
 const VIDEO_BITS = 450_000;
 const AUDIO_BITS = 64_000;
+/**
+ * On a slow connection (or with data saver on) a take is recorded smaller, so
+ * it actually finishes uploading: about half the size, still clear enough to
+ * read a face and hear a voice.
+ */
+const SLOW_VIDEO_BITS = 220_000;
+const SLOW_AUDIO_BITS = 32_000;
+const bits = () => (slowConnection() ? { video: SLOW_VIDEO_BITS, audio: SLOW_AUDIO_BITS } : { video: VIDEO_BITS, audio: AUDIO_BITS });
 /** Largest video we will try to send; the server's fallback path takes 25MB. */
 export const MAX_VIDEO_BYTES = 24 * 1024 * 1024;
 
@@ -236,6 +246,8 @@ export class VideoAnswerRecorder {
   private mime = 'video/webm';
   private stopping: Promise<Blob | null> | null = null;
   startedAt = 0;
+  /** Why the camera or mic could not be used, when `start` said 'camera' or 'mic'. */
+  problem: MediaProblem | null = null;
 
   constructor(private readonly onInterrupted?: (reason: 'camera' | 'mic' | 'error') => void) {}
 
@@ -255,23 +267,23 @@ export class VideoAnswerRecorder {
     } else {
       try {
         video = (await navigator.mediaDevices.getUserMedia({ video: true })).getVideoTracks()[0] || null;
-      } catch { return 'camera'; }
+      } catch (e) { this.problem = mediaProblemOf(e); return 'camera'; }
     }
-    if (!video) return 'camera';
+    if (!video) { this.problem = 'not_found'; return 'camera'; }
     // Keep the file small; a camera that can't honour this just records as is.
     video.applyConstraints?.({ width: { ideal: 854 }, height: { ideal: 480 }, frameRate: { max: 24 } }).catch(() => { });
 
     let audio: MediaStreamTrack | null = null;
     try {
       audio = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })).getAudioTracks()[0] || null;
-    } catch { video.stop(); return 'mic'; }
-    if (!audio) { video.stop(); return 'mic'; }
+    } catch (e) { this.problem = mediaProblemOf(e); video.stop(); return 'mic'; }
+    if (!audio) { this.problem = 'not_found'; video.stop(); return 'mic'; }
 
     this.stream = new MediaStream([video, audio]);
     this.chunks = [];
     try {
       this.recorder = new (window as any).MediaRecorder(this.stream, {
-        mimeType: mime, videoBitsPerSecond: VIDEO_BITS, audioBitsPerSecond: AUDIO_BITS,
+        mimeType: mime, videoBitsPerSecond: bits().video, audioBitsPerSecond: bits().audio,
       });
     } catch {
       this.cleanup();
@@ -293,12 +305,12 @@ export class VideoAnswerRecorder {
     let audio: MediaStreamTrack | null = null;
     try {
       audio = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })).getAudioTracks()[0] || null;
-    } catch { return 'mic'; }
-    if (!audio) return 'mic';
+    } catch (e) { this.problem = mediaProblemOf(e); return 'mic'; }
+    if (!audio) { this.problem = 'not_found'; return 'mic'; }
     this.stream = new MediaStream([audio]);
     this.chunks = [];
     try {
-      this.recorder = new (window as any).MediaRecorder(this.stream, { mimeType: this.mime, audioBitsPerSecond: AUDIO_BITS });
+      this.recorder = new (window as any).MediaRecorder(this.stream, { mimeType: this.mime, audioBitsPerSecond: bits().audio });
     } catch {
       this.cleanup();
       return 'unsupported';
