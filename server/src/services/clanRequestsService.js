@@ -276,12 +276,15 @@ class ClanRequestsService {
      */
     const destinations = require('./clanDestinationService');
     const requests = await this.myClanChangeRequests(userId);
-    const optionsFor = async (clan) => (await destinations.list({ fromClan: clan, excludeClanIds: mineIds }))
+    const optionsFor = async (clan) => (await destinations.list({ fromClan: clan, excludeClanIds: mineIds, menteeId: userId }))
       .map((d) => ({
         id: d.id, name: d.name, avatarUrl: d.avatarUrl, mentor: d.mentor, mentees: d.mentees,
         programId: d.programId, programName: d.programName, kind: d.kind, status: d.status,
         activity: d.activity, reviewWeeks: d.reviewWeeks, lastReviewAt: d.lastReviewAt,
         sameProgram: d.sameProgram, suggested: d.suggested,
+        // The same clan facts every placement screen shows (clanBoard).
+        active: d.active, paused: d.paused, seated: d.seated, cap: d.cap, room: d.room, full: d.full,
+        audience: d.audience, audienceSource: d.audienceSource, levels: d.levels, fit: d.fit, blocked: d.blocked,
       }));
     const optionsByClan = Object.fromEntries(await Promise.all(mine.map(async (m) => [m.clanId, await optionsFor(m.clan)])));
 
@@ -710,6 +713,7 @@ class ClanRequestsService {
       preferredClanId: req.toClanId,
       excludeClanIds: current.map((m) => m.clanId),
       programIds,
+      menteeId: req.menteeId,
     });
   }
 

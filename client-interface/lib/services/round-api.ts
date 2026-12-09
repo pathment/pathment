@@ -362,6 +362,9 @@ export const roundApi = {
     apiClient.post<Envelope<BatchResult>>(`${at(id)}/move`, { memberIds, clanId }).then((r) => r.data),
 
   placementPreview: (id: string) => apiClient.get<Envelope<PlacementPreview>>(`${at(id)}/placement/preview`).then((r) => r.data),
+  /** A suggested clan for each of these candidates, selected yet or not. */
+  placementPreviewFor: (id: string, memberIds: string[]) =>
+    apiClient.post<Envelope<PlacementPreview>>(`${at(id)}/placement/preview`, { memberIds }).then((r) => r.data),
   setTargets: (id: string, targets: { memberId: string; clanId: string | null }[]) =>
     apiClient.put(`${at(id)}/placement/targets`, { targets }),
   place: (id: string, memberIds?: string[]) =>

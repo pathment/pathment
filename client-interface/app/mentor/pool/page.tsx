@@ -128,6 +128,18 @@ export default function MentorPoolPage() {
     staleTime: STALE.medium,
   });
 
+  // A suggested clan per offer, by the same rules an admin's "place all" uses,
+  // bounded server-side to the clans this mentor can take people into.
+  const { data: suggestions } = useApiQuery({
+    queryKey: qk.handoverPool.suggestions(null),
+    queryFn: () => handoverPoolApi.suggestions(null),
+    staleTime: STALE.short,
+  });
+  const suggestedFor = useMemo(
+    () => new Map((suggestions?.suggestions ?? []).map((s) => [s.entryId, s.toClanId])),
+    [suggestions],
+  );
+
   const { cohort, loading: cohortLoading, refetch: refetchCohort } = useMentorCohort();
 
   const refresh = useCallback(() => {
@@ -453,6 +465,7 @@ export default function MentorPoolPage() {
         busy={!!busyId}
         onClose={() => setClaiming(null)}
         onConfirm={claim}
+        suggestedClanId={claiming ? suggestedFor.get(claiming.id) : undefined}
       />
       <PoolMenteeProfileDrawer entry={viewingProfile} onClose={() => setViewingProfile(null)} />
     </div>

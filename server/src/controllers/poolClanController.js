@@ -224,7 +224,9 @@ exports.moveToClan = catchAsync(async (req, res) => {
 
 exports.placementPreview = catchAsync(async (req, res) => {
   const clanIds = req.query.clanIds ? String(req.query.clanIds).split(',').filter(Boolean) : null;
-  ok(res, 'Placement preview', await poolPlacementService.preview(req.params.id, { clanIds }));
+  // POST carries the people being moved, who may not be selected yet.
+  const memberIds = Array.isArray(req.body?.memberIds) ? req.body.memberIds.filter((x) => typeof x === 'string').slice(0, 500) : null;
+  ok(res, 'Placement preview', await poolPlacementService.preview(req.params.id, { clanIds, memberIds }));
 });
 
 exports.setPlacementTargets = catchAsync(async (req, res) => {

@@ -1,7 +1,9 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
-import { CalendarCheck, Check, Moon, Search, Sparkles, Star, Users, X } from 'lucide-react';
+import { Search, Sparkles, X } from 'lucide-react';
+import { ClanCard } from '@/components/shared/clan-suggest/ClanCard';
+import type { ClanCardData, ClanFit } from '@/lib/clans/suggest';
 
 /**
  * Choose the clan someone moves into — any programme, standing clans included.
@@ -30,6 +32,36 @@ export interface DestinationOption {
   /** "Continues <closed clan>": the standing clan a closed one became. */
   continues?: string | null;
   suggested?: boolean;
+  // The shared clan card (lib/clans/suggest), when the server sends it.
+  active?: number;
+  paused?: number;
+  seated?: number;
+  cap?: number | null;
+  room?: number | null;
+  full?: boolean;
+  audience?: ClanCardData['audience'];
+  audienceSource?: ClanCardData['audienceSource'];
+  levels?: string[];
+  lead?: ClanCardData['lead'];
+  problem?: string | null;
+  /** How it fits the person moving. */
+  fit?: ClanFit | null;
+  /** Why the system will not suggest it — still choosable. */
+  blocked?: string | null;
+}
+
+/** An option as the shared clan card, filling what an older response leaves out. */
+function asCard(c: DestinationOption): ClanCardData {
+  return {
+    ...c,
+    status: c.status ?? null,
+    kind: c.kind ?? null,
+    active: c.active ?? c.mentees,
+    paused: c.paused ?? 0,
+    seated: c.seated ?? c.mentees,
+    cap: c.cap ?? null,
+    lead: c.lead ?? (c.mentor ? { id: '', name: c.mentor } : null),
+  };
 }
 
 export function ClanDestinationPicker({
@@ -114,64 +146,21 @@ function Group({ title, icon, children }: { title: string; icon?: React.ReactNod
 function Row({ clan: c, selected, onPick, preferredLabel }: {
   clan: DestinationOption; selected: boolean; onPick: (c: DestinationOption) => void; preferredLabel: string;
 }) {
-  const inactive = c.status === 'inactive';
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={() => onPick(c)}
-      className={`flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-        selected ? 'border-brand-500 bg-brand-50/60 ring-1 ring-brand-500/30' : 'border-slate-200 bg-card hover:border-brand-300 hover:bg-slate-50'
-      }`}
-    >
-      <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300'}`}>
-        {selected && <Check className="h-3 w-3" strokeWidth={3} />}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-1.5">
-          <span className="text-sm font-medium text-slate-900">{c.name}</span>
-          {c.kind === 'standing' && <Chip tone="bg-sky-50 text-sky-700">Standing</Chip>}
-          {inactive && <Chip tone="bg-slate-100 text-slate-600"><Moon className="h-3 w-3" />Inactive</Chip>}
-          {c.preferred && <Chip tone="bg-violet-100 text-violet-700"><Star className="h-3 w-3" />{preferredLabel}</Chip>}
-          {c.continues && <Chip tone="bg-emerald-50 text-emerald-700">Continues {c.continues}</Chip>}
+    <ClanCard
+      clan={asCard(c)}
+      fit={c.fit}
+      selected={selected}
+      onSelect={() => onPick(c)}
+      preferred={!!c.preferred}
+      preferredLabel={preferredLabel}
+      showProgram={false}
+      note={c.blocked && !c.preferred ? `Not suggested: ${c.blocked}` : null}
+      badges={c.continues ? (
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+          Continues {c.continues}
         </span>
-        <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-          {c.activity && <Activity clan={c} />}
-          <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" />{c.mentees} mentee{c.mentees === 1 ? '' : 's'}</span>
-          {c.mentor && <span className="truncate">Lead: {c.mentor}</span>}
-        </span>
-      </span>
-    </button>
+      ) : null}
+    />
   );
-}
-
-/** Whether its mentors are holding the weekly review — the thing that makes a clan worth joining. */
-function Activity({ clan: c }: { clan: DestinationOption }) {
-  const weeks = c.reviewWeeks ?? 0;
-  const last = c.lastReviewAt ? ago(c.lastReviewAt) : null;
-  if (c.activity === 'none') {
-    return (
-      <span className="inline-flex items-center gap-1 font-medium text-rose-600" title={last ? `Last review ${last}` : 'No review on record'}>
-        <CalendarCheck className="h-3 w-3" />No reviews in 4 weeks{last ? ` · last one ${last}` : ''}
-      </span>
-    );
-  }
-  return (
-    <span className={`inline-flex items-center gap-1 font-medium ${c.activity === 'regular' ? 'text-emerald-700' : 'text-amber-700'}`}>
-      <CalendarCheck className="h-3 w-3" />Reviews {weeks} of last 4 weeks{last ? ` · ${last}` : ''}
-    </span>
-  );
-}
-
-function Chip({ tone, children }: { tone: string; children: React.ReactNode }) {
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${tone}`}>{children}</span>;
-}
-
-function ago(iso: string) {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-  if (days <= 0) return 'today';
-  if (days === 1) return 'yesterday';
-  if (days < 14) return `${days} days ago`;
-  return `${Math.round(days / 7)} weeks ago`;
 }

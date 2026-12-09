@@ -237,12 +237,21 @@ export function IntakeScoreToolbar({
           <Upload className="w-4 h-4" /> Import scores
         </button>
         <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); if (fileRef.current) fileRef.current.value = ''; }} />
-        {selectedIds.length > 0 && (
+        {selectedIds.length > 0 ? (
           <button
             onClick={() => setAssignOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
           >
             <Users2 className="w-4 h-4" /> Assign to clans ({selectedIds.length})
+          </button>
+        ) : (
+          /* With nobody selected: the programme's clans, and everyone accepted
+             who still has no clan, with a suggested clan each. */
+          <button
+            onClick={() => setAssignOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:border-brand-300 hover:text-brand-700"
+          >
+            <Users2 className="w-4 h-4" /> Clans &amp; placement
           </button>
         )}
         {selectedIds.length > 0 && (

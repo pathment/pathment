@@ -1,30 +1,47 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Loader2, X, Users2, Check, Wand2, AlertTriangle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Loader2, Check, Wand2, AlertTriangle, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
+import { Drawer } from '@/components/shared/Drawer';
+import { ClanBoard } from '@/components/shared/clan-suggest/ClanBoard';
+import { PlacementRows, type PlacementRow } from '@/components/shared/clan-suggest/PlacementRows';
 import { applicationApi, type ClanAssignSettings } from '@/lib/services/intake-api';
+import { audienceLabel, plannedBy, type ClanCardData, type ClanFit } from '@/lib/clans/suggest';
 
 interface Row {
   applicationId: string;
   userId: string | null;
   name: string; email: string;
-  level: string | null; levelLabel: string | null; gender: string;
+  level: string | null; levelLabel: string | null; gender: string; country?: string | null;
   clanId: string | null; clanName: string | null;
   status: 'assigned' | 'unassigned' | 'already_placed';
   reason: string;
+  fit?: ClanFit | null;
   /** Why an accepted person is still unplaced (expired invite, never registered…). */
   note?: string | null;
 }
 type Mode = 'candidates' | 'unplaced';
-/** `inactive` clans are never auto-filled but can still be picked by hand. */
-interface ClanInfo { id: string; name: string; levels: string[]; leadGender: string; cap: number; projectedFill: number; inactive?: boolean }
+type Clan = ClanCardData & { excluded?: boolean };
+interface Summary { assigned: number; unassigned: number; alreadyAccepted: number; stuck?: number }
+
+const genderWord = (g: string) => {
+  const s = (g || '').toLowerCase();
+  if (['f', 'female', 'woman', 'girl'].includes(s)) return 'Female';
+  if (['m', 'male', 'man', 'boy'].includes(s)) return 'Male';
+  return null;
+};
 
 /**
- * Assign selected intake candidates to clans. Configure the run (capacity,
- * level/gender matching, exclusions, balance), preview the proposed clan per
- * candidate, override any row, then commit — which accepts each candidate with
- * their clan so registration drops them straight into it.
+ * Assign intake candidates to the programme's clans — for an intake that does
+ * not feed a selection round, this is where everyone accepted gets a clan.
+ *
+ * The board on top is the programme's clans as they stand: which are taking
+ * people and which are not, seats left once this run lands, who each is for
+ * (girls, boys, mixed) and how many attend. Each candidate arrives with a clan
+ * already suggested by the shared rules — their level, then their gender, then
+ * the lightest clan — and any row can be changed before committing, which
+ * accepts each candidate with their clan so registering drops them into it.
  */
 export function AssignToClansDrawer({
   cohortId, applicationIds, onClose, onDone,
@@ -35,16 +52,18 @@ export function AssignToClansDrawer({
   onDone: () => void;
 }) {
   const [settings, setSettings] = useState<ClanAssignSettings>({
-    capacity: null, matchLevel: true, matchGender: false, matchCountry: false,
+    capacity: null, matchLevel: true, matchGender: true, matchCountry: false,
     excludeClanIds: [], balanceMode: 'even', allowLevelOverflow: false,
   });
   const [rows, setRows] = useState<Row[]>([]);
-  const [clans, setClans] = useState<ClanInfo[]>([]);
-  const [summary, setSummary] = useState<{ assigned: number; unassigned: number; alreadyAccepted: number; stuck?: number } | null>(null);
+  const [suggested, setSuggested] = useState<Record<string, string | null>>({});
+  const [clans, setClans] = useState<Clan[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [mode, setMode] = useState<Mode>('candidates');
+  const [mode, setMode] = useState<Mode>(applicationIds.length ? 'candidates' : 'unplaced');
+  const [showRules, setShowRules] = useState(false);
 
   const preview = useCallback(async () => {
     setLoading(true);
@@ -52,8 +71,10 @@ export function AssignToClansDrawer({
       const call = mode === 'unplaced'
         ? applicationApi.previewUnassignedAssignment(cohortId, settings)
         : applicationApi.previewClanAssignment(cohortId, applicationIds, settings);
-      const res = await call as { data?: { rows: Row[]; clans: ClanInfo[]; summary: { assigned: number; unassigned: number; alreadyAccepted: number } } };
-      setRows(res?.data?.rows ?? []);
+      const res = await call as { data?: { rows: Row[]; clans: Clan[]; summary: Summary } };
+      const next = res?.data?.rows ?? [];
+      setRows(next);
+      setSuggested(Object.fromEntries(next.map((r) => [r.applicationId, r.clanId])));
       setClans(res?.data?.clans ?? []);
       setSummary(res?.data?.summary ?? null);
     } catch { toast.error('Could not build the assignment preview'); }
@@ -63,16 +84,37 @@ export function AssignToClansDrawer({
   // Re-preview whenever the run settings change.
   useEffect(() => { preview(); }, [preview]);
 
-  const setClan = (applicationId: string, clanId: string) => {
+  const setClan = (applicationId: string, clanId: string | null) => {
     const clan = clans.find((c) => c.id === clanId);
     setRows((prev) => prev.map((r) => r.applicationId === applicationId
-      ? { ...r, clanId: clanId || null, clanName: clan?.name ?? null, status: clanId ? 'assigned' : 'unassigned', reason: clanId ? 'Manually chosen' : 'Not assigned' }
+      ? { ...r, clanId, clanName: clan?.name ?? null, status: clanId ? 'assigned' : 'unassigned' }
       : r));
   };
   const toggleExclude = (clanId: string) => setSettings((s) => {
     const set = new Set(s.excludeClanIds ?? []);
-    set.has(clanId) ? set.delete(clanId) : set.add(clanId);
+    if (set.has(clanId)) set.delete(clanId); else set.add(clanId);
     return { ...s, excludeClanIds: [...set] };
+  });
+
+  const assigned = rows.filter((r) => r.status === 'assigned' && r.clanId).length;
+  const unassigned = rows.filter((r) => r.status === 'unassigned').length;
+  const planned = useMemo(() => plannedBy(rows.filter((r) => r.status !== 'already_placed')), [rows]);
+  // The board shows each clan's own seats; the run's capacity override is a rule, not a clan fact.
+  const boardClans = useMemo(() => clans.map((c) => ({ ...c, cap: settings.capacity ?? c.cap })), [clans, settings.capacity]);
+
+  const placementRows: PlacementRow[] = rows.map((r) => {
+    const g = genderWord(r.gender);
+    return {
+      key: r.applicationId,
+      person: { id: r.userId, name: r.name, email: r.email },
+      detail: [r.levelLabel, g, r.country].filter(Boolean).join(' · ') || r.email,
+      note: r.note,
+      clanId: r.clanId,
+      suggestedClanId: suggested[r.applicationId] ?? null,
+      reason: r.reason,
+      fit: r.fit,
+      locked: r.status === 'already_placed' ? (r.clanName ? `Already in ${r.clanName}` : r.reason) : null,
+    };
   });
 
   const commit = async () => {
@@ -88,7 +130,6 @@ export function AssignToClansDrawer({
         // Send applicationId as well as userId, and DON'T drop rows without a
         // userId: someone accepted who never registered has no account yet, and
         // the server re-issues their clan-stamped invite from the applicationId.
-        // Filtering them out here is what made them unrecoverable.
         const items = ready.map((r) => ({ userId: r.userId, applicationId: r.applicationId, clanId: r.clanId }));
         let invited = 0;
         for (let i = 0; i < items.length; i += CHUNK) {
@@ -114,164 +155,125 @@ export function AssignToClansDrawer({
     finally { setCommitting(false); setProgress(null); }
   };
 
-  const inp = 'px-2.5 py-1.5 border border-slate-200 rounded-lg text-sm bg-card focus:outline-none focus:ring-2 focus:ring-brand-500';
+  const inp = 'px-2.5 py-1.5 border border-border rounded-lg text-sm bg-card focus:outline-none focus:ring-2 focus:ring-brand-500';
+  const check = (key: keyof ClanAssignSettings, label: string, title?: string) => (
+    <label className="flex cursor-pointer items-center gap-1.5" title={title}>
+      <input type="checkbox" className="accent-brand-600" checked={!!settings[key]} onChange={(e) => setSettings((s) => ({ ...s, [key]: e.target.checked }))} />
+      {label}
+    </label>
+  );
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={() => !committing && onClose()}>
-      <div className="w-full max-w-3xl h-full overflow-hidden bg-card shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
-        <div className="px-5 py-4 border-b border-slate-200">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Users2 className="w-5 h-5 text-brand-600" />
-              <h3 className="font-semibold text-slate-900">Assign to clans</h3>
-            </div>
-            <button onClick={onClose} disabled={committing} className="p-1.5 text-slate-400 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5" /></button>
-          </div>
-          {/* Mode: place the selected candidates (accept + invite), or place
-              already-accepted mentees who registered without a clan. */}
-          <div className="mt-3 inline-flex rounded-lg border border-slate-200 p-0.5 text-sm">
-            <button onClick={() => setMode('candidates')} className={`px-3 py-1.5 rounded-md ${mode === 'candidates' ? 'bg-brand-600 text-white' : 'text-slate-600'}`}>
-              Selected candidates ({applicationIds.length})
-            </button>
-            <button onClick={() => setMode('unplaced')} className={`px-3 py-1.5 rounded-md ${mode === 'unplaced' ? 'bg-brand-600 text-white' : 'text-slate-600'}`}>
-              Unplaced accepted mentees
-            </button>
-          </div>
-        </div>
-
-        {/* Run settings */}
-        <div className="px-5 py-3 border-b border-slate-100 space-y-3">
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <label className="flex items-center gap-1.5 text-slate-700">
-              Capacity per clan
-              <input
-                type="number" min={1} placeholder="clan default"
-                value={settings.capacity ?? ''}
-                onChange={(e) => setSettings((s) => ({ ...s, capacity: e.target.value ? parseInt(e.target.value, 10) : null }))}
-                className={`w-28 ${inp}`}
-              />
-            </label>
-            <label className="flex items-center gap-1.5 text-slate-700">
-              Balance
-              <select value={settings.balanceMode} onChange={(e) => setSettings((s) => ({ ...s, balanceMode: e.target.value as 'even' | 'fill' }))} className={inp}>
-                <option value="even">Spread evenly</option>
-                <option value="fill">Fill one, then next</option>
-              </select>
-            </label>
-          </div>
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={settings.matchLevel} onChange={(e) => setSettings((s) => ({ ...s, matchLevel: e.target.checked }))} /> Match level</label>
-            <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={settings.matchGender} onChange={(e) => setSettings((s) => ({ ...s, matchGender: e.target.checked }))} /> Match gender to clan lead</label>
-            <label className="flex items-center gap-1.5 cursor-pointer" title="Send candidates to a clan that serves their country. Clans with no country set take anyone."><input type="checkbox" checked={settings.matchCountry} onChange={(e) => setSettings((s) => ({ ...s, matchCountry: e.target.checked }))} /> Match country</label>
-            <label className="flex items-center gap-1.5 cursor-pointer" title="When a candidate's level clans are all full, allow placing them in another level's clan"><input type="checkbox" checked={settings.allowLevelOverflow} onChange={(e) => setSettings((s) => ({ ...s, allowLevelOverflow: e.target.checked }))} /> Allow level overflow</label>
-          </div>
-          {/* Exclusions */}
-          {clans.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-slate-500 mr-1">Exclude:</span>
-              {clans.map((c) => {
-                // Inactive clans are already left out of the auto-fill; say so
-                // instead of offering a toggle that would do nothing.
-                if (c.inactive) {
-                  return (
-                    <span key={c.id} title="Inactive: works normally, never auto-filled. Pick it on a row to place someone here."
-                      className="px-2 py-1 rounded-full text-xs border border-amber-200 bg-amber-50 text-amber-700">
-                      {c.name} <span className="opacity-70">inactive</span>
-                    </span>
-                  );
-                }
-                const excluded = (settings.excludeClanIds ?? []).includes(c.id);
-                return (
-                  <button key={c.id} onClick={() => toggleExclude(c.id)}
-                    className={`px-2 py-1 rounded-full text-xs border ${excluded ? 'border-rose-300 bg-rose-50 text-rose-600 line-through' : 'border-slate-200 text-slate-600 hover:border-brand-300'}`}>
-                    {c.name} <span className="tabular-nums opacity-70">{c.projectedFill}/{c.cap}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Summary bar */}
-        {summary && (
-          <div className="px-5 py-2 border-b border-slate-100 flex gap-4 text-sm">
-            <span className="text-emerald-700 font-medium">{summary.assigned} assigned</span>
-            {summary.unassigned > 0 && <span className="text-amber-700 font-medium inline-flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" />{summary.unassigned} need a clan</span>}
-            {summary.alreadyAccepted > 0 && <span className="text-slate-500">{summary.alreadyAccepted} already in a clan</span>}
-            {(summary.stuck ?? 0) > 0 && <span className="text-brand-700 font-medium">{summary.stuck} accepted but unplaced — assigning fixes them</span>}
-          </div>
-        )}
-
-        {/* Preview rows */}
-        <div className="flex-1 overflow-y-auto">
-          {loading ? (
-            <div className="py-16 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-brand-600" /></div>
-          ) : rows.length === 0 ? (
-            <div className="py-16 px-6 text-center text-sm text-slate-500">
-              {mode === 'unplaced'
-                ? 'No accepted mentees are waiting for a clan — everyone accepted is placed.'
-                : 'No candidates in this selection.'}
-            </div>
-          ) : (
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-slate-500 sticky top-0">
-                <tr>
-                  <th className="text-left font-medium px-4 py-2">Candidate</th>
-                  <th className="text-left font-medium px-4 py-2">Level</th>
-                  <th className="text-left font-medium px-4 py-2">Clan</th>
-                  <th className="text-left font-medium px-4 py-2">Why</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((r) => (
-                  <tr key={r.applicationId} className={r.status === 'unassigned' ? 'bg-amber-50/40' : ''}>
-                    <td className="px-4 py-2">
-                      <p className="font-medium text-slate-900">{r.name}</p>
-                      <p className="text-xs text-slate-500">{r.gender || '—'}</p>
-                      {/* Where an accepted person is stuck — this is what tells you
-                          the invite expired / was never sent, instead of leaving
-                          you hunting the Invites page for a link that isn't there. */}
-                      {r.note && <p className="text-[11px] text-brand-700 mt-0.5">{r.note}</p>}
-                    </td>
-                    <td className="px-4 py-2 text-slate-600">{r.levelLabel || '—'}</td>
-                    <td className="px-4 py-2">
-                      {r.status === 'already_placed' ? (
-                        <span className="text-xs text-slate-500" title="Move them from the mentee's profile or Clans page">
-                          {r.clanName ?? r.reason}
-                        </span>
-                      ) : (
-                        <select value={r.clanId ?? ''} onChange={(e) => setClan(r.applicationId, e.target.value)} className={`${inp} ${!r.clanId ? 'border-amber-300' : ''}`}>
-                          <option value="">— pick a clan —</option>
-                          {clans.map((c) => <option key={c.id} value={c.id}>{c.name}{c.inactive ? ' · inactive' : ''}</option>)}
-                        </select>
-                      )}
-                    </td>
-                    <td className="px-4 py-2 text-xs text-slate-500 max-w-xs">{r.reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="px-5 py-4 border-t border-slate-200 flex items-center justify-between gap-2">
-          <p className="text-[11px] text-slate-400 inline-flex items-center gap-1">
-            <Wand2 className="w-3.5 h-3.5" />
+    <Drawer
+      open
+      onClose={() => !committing && onClose()}
+      width="xl"
+      title="Assign to clans"
+      subtitle="Every candidate gets a suggested clan. Change any row, then commit."
+      footer={(dismiss) => (
+        <div className="flex items-center justify-between gap-2">
+          <p className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+            <Wand2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
             {mode === 'unplaced'
               ? 'Places registered mentees straight into their clan; anyone who never registered gets a fresh clan-stamped invite.'
               : 'Accepts each candidate and emails a clan-stamped invite.'}
           </p>
-          <div className="flex gap-2 shrink-0">
-            <button onClick={onClose} disabled={committing} className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-700">Cancel</button>
-            <button onClick={commit} disabled={committing || loading || !(summary?.assigned)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50">
-              {committing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+          <div className="flex shrink-0 gap-2">
+            <button onClick={dismiss} disabled={committing} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground">Cancel</button>
+            <button onClick={commit} disabled={committing || loading || !assigned} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
+              {committing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
               {progress ? `Working ${progress.done}/${progress.total}…`
-                : mode === 'unplaced' ? `Place ${summary?.assigned ?? 0} into clans` : `Assign ${summary?.assigned ?? 0} & send invites`}
+                : mode === 'unplaced' ? `Place ${assigned} into clans` : `Assign ${assigned} & send invites`}
             </button>
           </div>
         </div>
+      )}
+    >
+      <div className="space-y-4">
+        {/* Who: the selected candidates (accept + invite), or accepted people still without a clan. */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-lg border border-border p-0.5 text-sm" role="group" aria-label="Who to assign">
+            <button onClick={() => setMode('candidates')} disabled={!applicationIds.length} aria-pressed={mode === 'candidates'}
+              className={`rounded-md px-3 py-1.5 disabled:opacity-50 ${mode === 'candidates' ? 'bg-brand-600 text-white' : 'text-muted-foreground'}`}>
+              Selected candidates ({applicationIds.length})
+            </button>
+            <button onClick={() => setMode('unplaced')} aria-pressed={mode === 'unplaced'}
+              className={`rounded-md px-3 py-1.5 ${mode === 'unplaced' ? 'bg-brand-600 text-white' : 'text-muted-foreground'}`}>
+              Accepted, no clan yet
+            </button>
+          </div>
+          <button onClick={() => setShowRules((v) => !v)} aria-expanded={showRules}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm text-foreground hover:bg-muted">
+            <SlidersHorizontal className="h-4 w-4" aria-hidden />How to distribute
+          </button>
+        </div>
+
+        {showRules && (
+          <div className="space-y-3 rounded-2xl border border-border p-4 text-sm">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5 text-foreground">
+                Seats per clan
+                <input type="number" min={1} placeholder="clan's own" value={settings.capacity ?? ''}
+                  onChange={(e) => setSettings((s) => ({ ...s, capacity: e.target.value ? parseInt(e.target.value, 10) : null }))}
+                  className={`w-28 ${inp}`} />
+              </label>
+              <label className="flex items-center gap-1.5 text-foreground">
+                Spread
+                <select value={settings.balanceMode} onChange={(e) => setSettings((s) => ({ ...s, balanceMode: e.target.value as 'even' | 'fill' }))} className={inp}>
+                  <option value="even">Evenly — lightest clan first</option>
+                  <option value="fill">Fill one clan, then the next</option>
+                </select>
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-4">
+              {check('matchGender', "Girls to girls' clans, boys to boys'", "A clan is for girls or boys when an admin set it, or when nearly all its mentees are. Mixed clans take anyone.")}
+              {check('matchLevel', 'Match level')}
+              {check('allowLevelOverflow', 'Use another level\'s clan when theirs is full')}
+              {check('matchCountry', 'Match country', 'Send candidates to a clan that serves their country. Clans with no country set take anyone.')}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Inactive clans and clans with no lead mentor are never suggested — you can still choose them on a row.
+              Leave a clan out of this run from its card below.
+            </p>
+          </div>
+        )}
+
+        {summary && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <span className="font-medium text-emerald-700 dark:text-emerald-400">{assigned} with a clan</span>
+            {unassigned > 0 && <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300"><AlertTriangle className="h-3.5 w-3.5" aria-hidden />{unassigned} need a clan</span>}
+            {summary.alreadyAccepted > 0 && <span className="text-muted-foreground">{summary.alreadyAccepted} already in a clan</span>}
+            {(summary.stuck ?? 0) > 0 && <span className="font-medium text-brand-700 dark:text-brand-300">{summary.stuck} accepted but unplaced — assigning fixes them</span>}
+          </div>
+        )}
+
+        <ClanBoard
+          clans={boardClans}
+          planned={planned}
+          excluded={settings.excludeClanIds ?? []}
+          onToggleExclude={toggleExclude}
+          unplaced={unassigned}
+          title="The programme's clans"
+          description={`Grey is who is in each clan now; colour is who this run adds. ${audienceLabel('female')} and ${audienceLabel('male')} clans only get their own; mixed clans take anyone.`}
+          collapsible
+          defaultOpen
+        />
+
+        {loading ? (
+          <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-brand-600" aria-hidden /></div>
+        ) : (
+          <PlacementRows
+            rows={placementRows}
+            clans={boardClans}
+            onChange={setClan}
+            allowProblemPick
+            limit={0}
+            emptyText={mode === 'unplaced'
+              ? 'No accepted mentees are waiting for a clan — everyone accepted is placed.'
+              : 'No candidates in this selection.'}
+          />
+        )}
       </div>
-    </div>
+    </Drawer>
   );
 }

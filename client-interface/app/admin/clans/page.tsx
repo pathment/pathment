@@ -15,6 +15,8 @@ import { personOptions } from '@/components/shared/Person';
 import { CoMentorPermissionsDrawer } from '@/components/shared/CoMentorPermissionsDrawer';
 import { ReassignClanModal } from '@/components/admin/ReassignClanModal';
 import { ClanLevelsField } from '@/components/admin/ClanLevelsField';
+import { ClanAudienceField } from '@/components/shared/clan-suggest/ClanAudienceField';
+import { audienceFromTags, setAudienceTags, type Audience } from '@/lib/clans/suggest';
 import { useAdminClanPublicJoin, useAdminClans, type Clan, type ClanMembershipRow } from '@/lib/hooks/admin';
 import { clanApi } from '@/lib/services/clan-api';
 import { programsApi } from '@/lib/services/program-api';
@@ -46,6 +48,7 @@ function CreateClanDrawer({ programs, mentors, onClose, onCreated }: {
   const [levels, setLevels] = useState<string[]>([]);
   const [countries, setCountries] = useState('');
   const [tags, setTags] = useState('');
+  const [audience, setAudience] = useState<Audience>(null);
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
@@ -58,7 +61,7 @@ function CreateClanDrawer({ programs, mentors, onClose, onCreated }: {
         levelLabel: levelLabel.trim() || undefined,
         levels,
         countries: countries.split(',').map((c) => c.trim()).filter(Boolean),
-        tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
+        tags: setAudienceTags(tags.split(',').map((t) => t.trim()).filter(Boolean), audience),
       });
       toast.success('Clan created');
       onCreated(); onClose();
@@ -131,6 +134,10 @@ function CreateClanDrawer({ programs, mentors, onClose, onCreated }: {
           <ClanLevelsField programId={programId} value={levels} onChange={setLevels} />
         </div>
         <div>
+          <label id="new-clan-audience-label" className="block text-sm font-medium text-slate-700 mb-1">Who it&apos;s for</label>
+          <ClanAudienceField id="new-clan-audience" value={audience} onChange={setAudience} />
+        </div>
+        <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Countries served <span className="text-slate-400 font-normal">(comma-separated, optional)</span></label>
           <input value={countries} onChange={(e) => setCountries(e.target.value)} placeholder="e.g. Pakistan, India" className={field} />
         </div>
@@ -155,7 +162,7 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
   const [permMember, setPermMember] = useState<any | null>(null);
   const [levelsDraft, setLevelsDraft] = useState<string[]>([]);
   const [savingLevels, setSavingLevels] = useState(false);
-  const [details, setDetails] = useState({ name: '', description: '', whatsappGroupLink: '', leadMentorId: '', maxMentees: '25', status: 'active', tags: '', countries: '' });
+  const [details, setDetails] = useState({ name: '', description: '', whatsappGroupLink: '', leadMentorId: '', maxMentees: '25', status: 'active', tags: '', countries: '', audience: null as Audience });
   const {
     publicJoin,
     publicJoinLoading,
@@ -180,12 +187,15 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
       setDetails({
         name: c?.name ?? '', description: c?.description ?? '', whatsappGroupLink: c?.whatsappGroupLink ?? '', leadMentorId: c?.leadMentor?.id ?? '',
         maxMentees: String(c?.maxMentees ?? 25), status: c?.status ?? 'active',
-        tags: (c?.tags ?? []).join(', '), countries: (c?.countries ?? []).join(', '),
+        // The audience lives in a reserved tag; it gets its own control, so it is kept out of the free text.
+        tags: setAudienceTags(c?.tags ?? [], null).join(', '), countries: (c?.countries ?? []).join(', '),
+        audience: audienceFromTags(c?.tags ?? []),
       });
     }
     finally { setLoading(false); }
   };
 
+  const finalTags = () => setAudienceTags(details.tags.split(',').map((t) => t.trim()).filter(Boolean), details.audience);
   // Save all clan detail edits (incl. levels) in one call.
   const detailsDirty = !!clan && (
     details.name !== (clan.name ?? '') ||
@@ -194,7 +204,7 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
     details.leadMentorId !== (clan.leadMentor?.id ?? '') ||
     details.maxMentees !== String(clan.maxMentees ?? 25) ||
     details.status !== (clan.status ?? 'active') ||
-    details.tags !== (clan.tags ?? []).join(', ') ||
+    JSON.stringify(finalTags()) !== JSON.stringify(clan.tags ?? []) ||
     details.countries !== (clan.countries ?? []).join(', ') ||
     JSON.stringify(levelsDraft) !== JSON.stringify(clan.levels ?? [])
   );
@@ -209,7 +219,7 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
         leadMentorId: details.leadMentorId || null,
         maxMentees: Math.max(1, parseInt(details.maxMentees, 10) || 25),
         status: details.status,
-        tags: details.tags.split(',').map((t) => t.trim()).filter(Boolean),
+        tags: finalTags(),
         countries: details.countries.split(',').map((c) => c.trim()).filter(Boolean),
         levels: levelsDraft,
       });
@@ -328,6 +338,10 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
                   <label className="block text-xs font-medium text-slate-500 mb-1">Levels served <span className="text-slate-400 font-normal">(intake matching)</span></label>
                   <ClanLevelsField programId={clan?.programId} value={levelsDraft} onChange={setLevelsDraft} />
                   <p className="text-xs text-slate-400 mt-1">Candidates of these levels are matched here during assignment. None = any level.</p>
+                </div>
+                <div>
+                  <label id="clan-audience-label" className="block text-xs font-medium text-slate-500 mb-1">Who it&apos;s for</label>
+                  <ClanAudienceField value={details.audience} onChange={(audience) => setDetails((d) => ({ ...d, audience }))} />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-500 mb-1">Countries served <span className="text-slate-400 font-normal">(comma-separated)</span></label>

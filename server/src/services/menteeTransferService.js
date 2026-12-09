@@ -98,7 +98,7 @@ class MenteeTransferService {
       attributes: ['clanId'],
     });
     let destinations = await require('./clanDestinationService').list({
-      fromClan: current, excludeClanIds: [current.id, ...mine.map((m) => m.clanId)],
+      fromClan: current, excludeClanIds: [current.id, ...mine.map((m) => m.clanId)], menteeId,
     });
     if (q && q.trim()) {
       const needle = q.trim().toLowerCase();

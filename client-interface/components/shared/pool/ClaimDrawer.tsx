@@ -1,9 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Loader2, Users, AlertTriangle, Map as MapIcon, CheckCircle2, CircleDot, Sparkles } from 'lucide-react';
+import { Loader2, AlertTriangle, Map as MapIcon, CheckCircle2, CircleDot } from 'lucide-react';
 import { Drawer } from '@/components/shared/Drawer';
-import { ClanStatusBadge } from '@/components/shared/ClanStatusBadge';
+import { ClanBoard } from '@/components/shared/clan-suggest/ClanBoard';
 import { Avatar } from '@/components/shared/Avatar';
 import type { PoolEntry, ClaimableClan } from '@/lib/services/handover-pool-api';
 
@@ -36,7 +36,7 @@ export function ClaimDrawer({
   busy: boolean;
   onClose: () => void;
   onConfirm: (toClanId: string) => void;
-  /** The system's pick (fewest active mentees). Pre-selected so one click confirms. */
+  /** The system's pick (shared rules: gender, then the lightest clan). Pre-selected so one click confirms. */
   suggestedClanId?: string;
 }) {
   const [clanId, setClanId] = useState('');
@@ -50,15 +50,10 @@ export function ClaimDrawer({
     return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [clans]);
   const effectiveProgramId = programId || entry?.program?.id || programs[0]?.id || '';
-  // Least-loaded first, the way the system would suggest; inactive and
-  // unavailable clans sink to the bottom but stay choosable by hand.
+  // The board orders them: the suggestion, then clans taking people (lightest
+  // first), then the rest — still choosable by hand.
   const options = useMemo(
-    () => clans
-      .filter((c) => c.id !== entry?.fromClan?.id && c.programId === effectiveProgramId)
-      .sort((a, b) => Number(!a.available || a.full) - Number(!b.available || b.full)
-        || Number(a.inactive) - Number(b.inactive)
-        || a.activeMentees - b.activeMentees
-        || a.name.localeCompare(b.name)),
+    () => clans.filter((c) => c.id !== entry?.fromClan?.id && c.programId === effectiveProgramId),
     [clans, entry?.fromClan?.id, effectiveProgramId],
   );
   const suggested = options.find((c) => c.id === suggestedClanId && c.available && !c.full) || null;
@@ -75,7 +70,7 @@ export function ClaimDrawer({
     <Drawer
       open={!!entry}
       onClose={close}
-      width="md"
+      width="lg"
       title="Take this mentee into your clan"
       subtitle={entry?.mentee?.name ? `${entry.mentee.name} will move out of ${entry.fromClan?.name || 'their clan'} and into yours.` : undefined}
       footer={(dismiss) => (
@@ -183,55 +178,16 @@ export function ClaimDrawer({
             </select>
           </div>
 
-          <fieldset>
-            <legend className="text-sm font-medium text-foreground">Which of your clans?</legend>
-            {!options.length ? (
-              <p className="mt-2 rounded-xl border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-                You have no open clan to take them into. Create one, or reopen a clan&apos;s programme, first.
-              </p>
-            ) : (
-              <ul className="mt-2 space-y-2">
-                {options.map((clan) => (
-                  <li key={clan.id}>
-                    <label
-                      className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors ${
-                        chosen?.id === clan.id ? 'border-brand-400 bg-brand-50/60 dark:bg-brand-950/20' : 'border-border hover:bg-muted/50'
-                      } ${clan.full || !clan.available ? 'cursor-not-allowed opacity-60' : ''}`}
-                    >
-                      <input
-                        type="radio" name="claim-clan" value={clan.id}
-                        checked={chosen?.id === clan.id}
-                        disabled={clan.full || !clan.available}
-                        onChange={() => setClanId(clan.id)}
-                        className="h-4 w-4 accent-brand-600"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2">
-                          <span className="truncate text-sm font-medium text-foreground">{clan.name}</span>
-                          {suggested?.id === clan.id && (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
-                              <Sparkles className="h-3 w-3" aria-hidden />Suggested
-                            </span>
-                          )}
-                          <ClanStatusBadge status={clan.status} />
-                        </span>
-                        <span className="block text-xs text-muted-foreground">
-                          {clan.programName || 'No programme'}
-                          {' '}· {clan.kind === 'standing' ? 'Standing clan' : 'Cohort clan'}
-                          {' '}&middot;{' '}
-                          <Users className="inline h-3 w-3" aria-hidden />{' '}
-                          {clan.activeMentees} active{clan.pausedMentees ? `, ${clan.pausedMentees} paused` : ''}
-                          {clan.maxMentees ? ` · ${clan.seated} of ${clan.maxMentees} seats` : ''}
-                          {clan.full && ' — full'}
-                        </span>
-                        {!clan.available && <span className="mt-0.5 block text-xs text-amber-700 dark:text-amber-300">{clan.unavailableReason}</span>}
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </fieldset>
+          <ClanBoard
+            clans={options}
+            title="Which clan?"
+            description="Suggested by the same rules as everywhere else: their gender's clan first, then the lightest. Inactive clans can still be chosen."
+            suggestedId={suggested?.id ?? null}
+            value={chosen?.id ?? null}
+            onChange={(clan) => setClanId(clan.id)}
+            disabledReason={(clan) => (!clan.available ? clan.unavailableReason || 'Not taking people' : clan.full ? 'Full' : null)}
+            planned={chosen ? { [chosen.id]: 1 } : {}}
+          />
 
           {/*
             * Said for the clan actually chosen, not in general. Which of these

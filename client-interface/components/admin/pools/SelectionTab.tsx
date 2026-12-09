@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Info, ListOrdered, Loader2, Lock,
-  RotateCcw, Search, ShieldCheck, Sparkles, Target, Users, Waypoints,
+  RotateCcw, Search, Sparkles, Target, Waypoints,
 } from 'lucide-react';
 import { useApiQuery } from '@/lib/query';
 import { useConfirm } from '@/lib/context/ConfirmContext';
@@ -12,9 +12,10 @@ import { Person } from '@/components/shared/Person';
 import type { Blocker, ScoredWork } from '@/lib/services/pool-api';
 import type { SelectionApi } from '@/lib/services/round-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
-import { ClanStatusBadge } from '@/components/shared/ClanStatusBadge';
+import { ClanBoard } from '@/components/shared/clan-suggest/ClanBoard';
+import { plannedBy } from '@/lib/clans/suggest';
 import {
-  Chip, DECISION, EmptyState, Spinner, WORK_SCORE, card, field, panel, primaryBtn, pts, secondaryBtn,
+  Chip, DECISION, EmptyState, Spinner, WORK_SCORE, field, panel, primaryBtn, pts, secondaryBtn,
 } from './poolUi';
 
 /**
@@ -437,49 +438,19 @@ export function SelectionTab({ round, api, onChange, canSelect, canPlace }: {
         <Checks items={checks} />
       </section>
 
-      {/* Where the selected people are going. Only once there are selected people. */}
+      {/* Where the selected people are going. Only once there are selected people.
+          The shared board: who each clan is for, seats left once this plan
+          lands, attending and paused, and why a clan cannot take anyone. */}
       {stage === 'placing' && canPlace && placement.data && placement.data.clans.length > 0 && (
-        <section className={panel}>
-          <details className="group">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3.5 text-sm font-medium text-slate-800 transition-colors hover:bg-muted sm:px-6">
-              <Users className="h-4 w-4 text-slate-400" aria-hidden="true" />
-              <span className="flex-1">Clan capacity</span>
-              {placement.data.insufficientCapacity && <span className="text-xs font-medium text-rose-700">Not enough room</span>}
-              <ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" />
-            </summary>
-            <div className="grid gap-3 border-t border-border px-5 py-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-3">
-              {placement.data.clans.map((c) => {
-                const total = c.fill + c.planned;
-                return (
-                  <div key={c.id} className={`${card} p-4`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="flex min-w-0 items-center gap-1.5 font-medium text-slate-900"><span className="truncate">{c.name}</span><ClanStatusBadge status={c.status} /></p>
-                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-slate-600 tabular-nums">
-                        {c.cap ? `${total}/${c.cap}` : `${total}, no limit`}
-                      </span>
-                    </div>
-                    {c.cap && (
-                      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
-                        <div className="flex h-full">
-                          <div className="bg-slate-400" style={{ width: `${Math.min(100, (c.fill / c.cap) * 100)}%` }} />
-                          <div className="bg-brand-500" style={{ width: `${Math.min(100, (c.planned / c.cap) * 100)}%` }} />
-                        </div>
-                      </div>
-                    )}
-                    <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
-                      <ShieldCheck className="h-3.5 w-3.5" /> {c.lead ? `Lead: ${c.lead.name}` : 'No lead mentor'}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500 tabular-nums">
-                      {c.active} active{c.paused ? ` · ${c.paused} paused` : ''}
-                      {c.inactive && <span className="text-amber-700"> · not suggested</span>}
-                    </p>
-                    {c.problem && <p className="mt-1 text-xs font-medium text-rose-700">{c.problem}</p>}
-                  </div>
-                );
-              })}
-            </div>
-          </details>
-        </section>
+        <ClanBoard
+          clans={placement.data.clans}
+          planned={plannedBy(Object.values(plan).map((clanId) => ({ clanId })))}
+          title="Clan capacity"
+          description={placement.data.insufficientCapacity ? 'Not enough room in these clans for everyone selected.' : undefined}
+          unplaced={placement.data.unplaceable}
+          collapsible
+          defaultOpen={false}
+        />
       )}
 
       {/* The list. One row per person, at any size of round. */}

@@ -7,6 +7,9 @@ import { useApiQuery } from '@/lib/query';
 import { useConfirm } from '@/lib/context/ConfirmContext';
 import { Person } from '@/components/shared/Person';
 import { Drawer } from '@/components/shared/Drawer';
+import { ClanBoard } from '@/components/shared/clan-suggest/ClanBoard';
+import { PlacementRows, type PlacementRow } from '@/components/shared/clan-suggest/PlacementRows';
+import { plannedBy } from '@/lib/clans/suggest';
 import { roundApi, type RoundDetail } from '@/lib/services/round-api';
 import type { ScoreRow } from '@/lib/services/pool-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
@@ -333,39 +336,82 @@ function Bar({ pct }: { pct: number }) {
 }
 
 /**
- * Choose a clan, and move the chosen candidates into it.
+ * Move the chosen candidates into the programme's clans.
  *
- * The clans are the programme's own, with how full each is and why one cannot
- * take anybody (full, no lead mentor, closed). Moving selects anybody not yet
- * selected, then places each person; whoever cannot be placed is named.
+ * Every person arrives with a suggested clan, by the same rules every
+ * placement screen uses (their level, then their gender, then the lightest
+ * clan), so "Spread as suggested" places a mixed batch in one click: girls into
+ * girls' clans, boys into boys', nobody over a clan's limit. "All into one
+ * clan" is the other way, for when the admin already knows where they go.
+ * Moving selects anybody not yet selected, then places each person; whoever
+ * cannot be placed is named and stays here.
  */
 function MoveToClan({ roundId, people, onClose, onDone }: {
   roundId: string; people: View[]; onClose: () => void; onDone: () => void | Promise<void>;
 }) {
+  const memberIds = useMemo(() => people.map((p) => p.memberId), [people]);
   const preview = useApiQuery({
-    queryKey: ['rounds', roundId, 'placement'],
-    queryFn: () => roundApi.placementPreview(roundId),
+    queryKey: ['rounds', roundId, 'placement', 'for', ...memberIds],
+    queryFn: () => roundApi.placementPreviewFor(roundId, memberIds),
     errorMessage: 'Could not load the clans',
   });
-  const [clanId, setClanId] = useState('');
+  const clans = useMemo(() => preview.data?.clans || [], [preview.data]);
+  const suggestions = useMemo(() => preview.data?.rows || [], [preview.data]);
+  const [mode, setMode] = useState<'spread' | 'one'>(people.length > 1 ? 'spread' : 'one');
+  const [plan, setPlan] = useState<Record<string, string | null>>({});
+  const [oneClanId, setOneClanId] = useState('');
   const [saving, setSaving] = useState(false);
-  const clans = preview.data?.clans || [];
+
+  const suggestedFor = useMemo(() => new Map(suggestions.map((r) => [r.memberId, r])), [suggestions]);
+  // For "all into one": the clan most of them were suggested for.
+  const commonPick = useMemo(() => {
+    const counts = plannedBy(suggestions.map((r) => ({ clanId: r.proposedClanId })));
+    return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  }, [suggestions]);
+  const one = people.length === 1 ? suggestedFor.get(people[0].memberId) : null;
+  const chosenOne = oneClanId || commonPick || '';
+
+  const rows: PlacementRow[] = people.map((p) => {
+    const s = suggestedFor.get(p.memberId);
+    return {
+      key: p.memberId,
+      person: { id: p.memberId, name: p.name, email: p.email, avatarUrl: p.avatarUrl },
+      detail: [p.level, s?.gender].filter(Boolean).join(' · ') || p.email,
+      clanId: p.memberId in plan ? plan[p.memberId] : s?.proposedClanId ?? null,
+      suggestedClanId: s?.proposedClanId ?? null,
+      reason: s?.reason ?? (preview.loading ? 'Working out a clan…' : null),
+      fit: s?.fit ?? null,
+    };
+  });
+  const groups = mode === 'one'
+    ? (chosenOne ? [{ clanId: chosenOne, ids: memberIds }] : [])
+    : Object.entries(rows.reduce<Record<string, string[]>>((acc, r) => {
+      if (r.clanId) (acc[r.clanId] ||= []).push(r.key);
+      return acc;
+    }, {})).map(([clanId, ids]) => ({ clanId, ids }));
+  const moving = groups.reduce((n, g) => n + g.ids.length, 0);
 
   const move = async () => {
-    if (!clanId) return;
+    if (!moving) return;
     setSaving(true);
+    let placed = 0;
+    const failed: { reason?: string | null }[] = [];
     try {
-      const out = await roundApi.moveToClan(roundId, people.map((p) => p.memberId), clanId);
-      const failed = out.results.filter((r) => r.result === 'failed');
+      // One call per clan: the same move the single-clan path makes.
+      for (const g of groups) {
+        const out = await roundApi.moveToClan(roundId, g.ids, g.clanId);
+        placed += out.summary.placed ?? 0;
+        failed.push(...out.results.filter((r) => r.result === 'failed'));
+      }
       if (failed.length) {
         const why = [...new Set(failed.map((f) => f.reason).filter(Boolean))].slice(0, 2).join(' · ');
-        toast.warning(`${out.summary.placed ?? 0} moved, ${failed.length} could not be`, { description: why });
+        toast.warning(`${placed} moved, ${failed.length} could not be`, { description: why });
       } else {
-        toast.success(`${out.summary.placed ?? 0} moved into the clan`);
+        toast.success(`${placed} moved into ${groups.length === 1 ? 'the clan' : `${groups.length} clans`}`);
       }
       await onDone();
     } catch (e) {
-      toast.error(extractApiErrorMessage(e, 'Could not move them'));
+      toast.error(extractApiErrorMessage(e, placed ? `${placed} moved before it failed` : 'Could not move them'));
       setSaving(false);
     }
   };
@@ -374,50 +420,56 @@ function MoveToClan({ roundId, people, onClose, onDone }: {
     <Drawer
       open
       onClose={onClose}
+      width="xl"
       title="Move to clan"
       subtitle={`${people.length} candidate${people.length === 1 ? '' : 's'} · anybody not yet selected is selected on the way`}
       footer={(dismiss) => (
         <div className="flex justify-end gap-2">
           <button onClick={dismiss} className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-muted">Cancel</button>
-          <button onClick={move} disabled={!clanId || saving} className={primaryBtn}>
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />} Move {people.length}
+          <button onClick={move} disabled={!moving || saving} className={primaryBtn}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />} Move {moving}
           </button>
         </div>
       )}
     >
       <div className="space-y-4">
-        <ul className="flex flex-wrap gap-1.5">
-          {people.slice(0, 12).map((p) => (
-            <li key={p.memberId} className="rounded-full bg-muted px-2.5 py-1 text-xs text-slate-700">{p.name}</li>
-          ))}
-          {people.length > 12 && <li className="px-1 py-1 text-xs text-muted-foreground">+{people.length - 12} more</li>}
-        </ul>
-
-        {preview.loading && !preview.data ? <Spinner /> : clans.length === 0 ? (
-          <p className="text-sm text-muted-foreground">This programme has no clans to move people into yet.</p>
-        ) : (
-          <div className="space-y-2" role="radiogroup" aria-label="Clan">
-            {clans.map((c) => {
-              const problem = (c as { problem?: string | null }).problem || null;
-              const room = c.room;
-              const tooSmall = room !== null && room < people.length;
-              return (
-                <label
-                  key={c.id}
-                  className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors ${clanId === c.id ? 'border-brand-400 bg-brand-50 dark:bg-brand-500/10' : 'border-border hover:border-slate-300'} ${problem ? 'opacity-60' : ''}`}
-                >
-                  <input type="radio" name="clan" value={c.id} checked={clanId === c.id} onChange={() => setClanId(c.id)} className="text-brand-600" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium text-slate-900">{c.name}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {c.fill} in it{c.cap ? ` · ${room} place${room === 1 ? '' : 's'} left of ${c.cap}` : ' · no limit'}
-                      {problem ? ` · ${problem}` : tooSmall ? ' · not enough room for everybody' : ''}
-                    </span>
-                  </span>
-                </label>
-              );
-            })}
+        {people.length > 1 && (
+          <div className="inline-flex rounded-lg border border-border p-0.5 text-sm" role="group" aria-label="How to move them">
+            <button type="button" onClick={() => setMode('spread')} aria-pressed={mode === 'spread'}
+              className={`rounded-md px-3 py-1.5 ${mode === 'spread' ? 'bg-brand-600 text-white' : 'text-slate-600'}`}>
+              Spread as suggested
+            </button>
+            <button type="button" onClick={() => setMode('one')} aria-pressed={mode === 'one'}
+              className={`rounded-md px-3 py-1.5 ${mode === 'one' ? 'bg-brand-600 text-white' : 'text-slate-600'}`}>
+              All into one clan
+            </button>
           </div>
+        )}
+
+        {preview.loading && !preview.data ? <Spinner /> : mode === 'spread' ? (
+          <>
+            <PlacementRows rows={rows} clans={clans} onChange={(key, clanId) => setPlan((p) => ({ ...p, [key]: clanId }))} limit={0} />
+            <ClanBoard
+              clans={clans}
+              planned={plannedBy(rows)}
+              title="The programme's clans"
+              collapsible
+              defaultOpen={false}
+              unplaced={rows.filter((r) => !r.clanId).length}
+            />
+          </>
+        ) : (
+          <ClanBoard
+            clans={clans}
+            title="Which clan?"
+            suggestedId={one?.proposedClanId ?? commonPick}
+            value={chosenOne}
+            onChange={(c) => setOneClanId(c.id)}
+            disabledReason={(c) => c.problem || null}
+            planned={chosenOne ? { [chosenOne]: people.length } : {}}
+            fits={one?.proposedClanId && one.fit ? { [one.proposedClanId]: one.fit } : {}}
+            description={one ? one.reason : 'Suggested: where most of them would go.'}
+          />
         )}
         <p className="text-xs text-muted-foreground">
           Each person gets an enrolment and a place in the clan, and the clan&apos;s mentors are told. A full clan, or one

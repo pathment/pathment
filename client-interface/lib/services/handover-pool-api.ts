@@ -1,4 +1,5 @@
 import { apiClient } from './api-client';
+import type { ClanCardData, ClanFit } from '@/lib/clans/suggest';
 import type { MenteeProfile } from '@/lib/hooks/mentor/useMenteeProfile';
 
 /**
@@ -46,16 +47,17 @@ export interface PoolEntry {
   carried: { tasks?: number; submissions?: number; feedback?: number; progress?: number };
 }
 
-export interface ClaimableClan {
-  id: string;
-  name: string;
+/**
+ * A clan someone may pull into — the shared clan card (lib/clans/suggest)
+ * plus this pool's own availability.
+ */
+export interface ClaimableClan extends ClanCardData {
   programId: string | null;
   programName: string | null;
   programStatus: string | null;
   kind: 'cohort' | 'standing';
   available: boolean;
   unavailableReason: string | null;
-  seated: number;
   /** Attending mentees — what the system balances on. Paused still hold a seat. */
   activeMentees: number;
   pausedMentees: number;
@@ -76,11 +78,14 @@ export interface PoolSuggestion {
   toClanId: string;
   toClanName: string;
   reason: string;
+  menteeGender?: string | null;
+  /** How the suggested clan fits them (level, gender). */
+  fit?: ClanFit | null;
 }
 
 export interface PoolSuggestions {
   suggestions: PoolSuggestion[];
-  unplaced: { entryId: string; menteeName: string; reason: string }[];
+  unplaced: { entryId: string; menteeId?: string; menteeName: string; reason: string }[];
 }
 
 export interface PoolOverview {

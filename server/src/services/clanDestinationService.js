@@ -1,6 +1,7 @@
 const { Op } = require('sequelize');
-const { models, sequelize } = require('../db');
-const { VISIBLE_MEMBERSHIP_STATUSES } = require('../config/membership');
+const { models } = require('../db');
+const { board, activityOf, CLAN_ATTRIBUTES } = require('./clanBoard');
+const { rank } = require('./clanSuggest');
 const { isProgrammeClan, isNonProgrammeClan, isStandingClan } = require('../config/clanKinds');
 
 /**
@@ -18,11 +19,6 @@ const { isProgrammeClan, isNonProgrammeClan, isStandingClan } = require('../conf
  * least one Clan Review, and the date of the last one.
  */
 
-const WINDOW_DAYS = 28;
-const fullName = (u) => (u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() || null : null);
-
-/** "regular" 3-4 of 4 weeks · "irregular" 1-2 · "none" — no review in four weeks. */
-const activityOf = (weeks) => (weeks >= 3 ? 'regular' : weeks >= 1 ? 'irregular' : 'none');
 
 /**
  * What approving into `dest` does, given where the mentee is now.
@@ -48,8 +44,11 @@ function effectOf(fromClan, dest) {
  * @param {string}   [o.preferredClanId] the mentee's stated preference
  * @param {string[]} [o.excludeClanIds]  clans they are already in
  * @param {string[]|null} [o.programIds] an admin's programme scope (null = all)
+ * @param {object}   [o.mentee]          who is moving ({ gender }), for the fit
+ * @param {string}   [o.menteeId]        ...or their id, to look the gender up
  */
-async function list({ fromClan = null, preferredClanId = null, excludeClanIds = [], programIds = null } = {}) {
+async function list({ fromClan = null, preferredClanId = null, excludeClanIds = [], programIds = null, mentee = null, menteeId = null } = {}) {
+  const who = mentee || (menteeId ? await models.User.findByPk(menteeId, { attributes: ['id', 'gender'] }) : null);
   const where = {
     status: { [Op.ne]: 'archived' },
     [Op.or]: [{ kind: 'standing' }, { kind: 'cohort', frozenAt: null }],
@@ -59,9 +58,9 @@ async function list({ fromClan = null, preferredClanId = null, excludeClanIds = 
 
   const clans = (await models.Clan.findAll({
     where,
-    attributes: ['id', 'name', 'kind', 'status', 'programId', 'avatarUrl', 'frozenAt'],
+    attributes: CLAN_ATTRIBUTES,
     include: [
-      { model: models.User, as: 'leadMentor', attributes: ['id', 'firstName', 'lastName'], required: false },
+      { model: models.User, as: 'leadMentor', attributes: ['id', 'firstName', 'lastName', 'gender'], required: false },
       { model: models.Program, as: 'program', attributes: ['id', 'name', 'closedAt'], required: false },
     ],
   }))
@@ -74,26 +73,14 @@ async function list({ fromClan = null, preferredClanId = null, excludeClanIds = 
     .filter((c) => isStandingClan(c) || (isProgrammeClan(c) && !c.program?.closedAt));
   if (!clans.length) return [];
 
-  const ids = clans.map((c) => c.id);
-  const [counts, reviews] = await Promise.all([
-    models.ClanMembership.findAll({
-      where: { clanId: { [Op.in]: ids }, role: 'mentee', status: { [Op.in]: VISIBLE_MEMBERSHIP_STATUSES } },
-      attributes: ['clanId', [sequelize.fn('COUNT', sequelize.col('id')), 'n']],
-      group: ['clanId'],
-      raw: true,
-    }),
-    // Raw because it is one grouped read over a known, already-scoped id list.
-    sequelize.query(
-      `SELECT clan_id,
-              COUNT(DISTINCT date_trunc('week', session_date)) FILTER (WHERE session_date >= current_date - :days) AS weeks,
-              MAX(session_date) AS last_review
-         FROM cohort_review_sessions
-        WHERE clan_id IN (:ids) AND kind = 'review'
-        GROUP BY clan_id`,
-      { replacements: { ids, days: WINDOW_DAYS }, type: sequelize.QueryTypes.SELECT },
-    ),
-  ]);
-  const menteesOf = Object.fromEntries(counts.map((r) => [r.clanId, Number(r.n)]));
+  /*
+   * The shared clan card (clanBoard): load, seats, who it is for, levels, lead
+   * and whether its mentors hold reviews — the same facts every placement
+   * screen shows. A clan with no lead mentor is offered but never suggested.
+   */
+  const cards = new Map((await board(clans, {
+    problemOf: (c, card) => (card.hasLead ? null : 'No lead mentor'),
+  })).map((card) => [card.id, card]));
 
   /*
    * A closed clan lives on in the standing clan approved to continue it. When
@@ -110,31 +97,34 @@ async function list({ fromClan = null, preferredClanId = null, excludeClanIds = 
     }).catch(() => []);
     for (const l of links) continuedFrom.set(l.createdClanId, l.sourceClan?.name || 'their clan');
   }
-  const reviewOf = Object.fromEntries(reviews.map((r) => [r.clan_id, r]));
+
+  // How each clan fits this person by the shared rules: gender, capacity.
+  // Level is not asked here — a mentee changing clans is past the intake.
+  const fitOf = new Map(rank(
+    { gender: who?.gender || null, fromClanId: fromClan?.id || null },
+    [...cards.values()],
+    { rules: { matchLevel: false } },
+  ).map((x) => [x.clanId, x]));
 
   const shaped = clans.map((c) => {
-    const weeks = Number(reviewOf[c.id]?.weeks || 0);
+    const card = cards.get(c.id);
+    const ranked = fitOf.get(c.id);
     const effect = effectOf(fromClan, c);
     return {
-      id: c.id,
-      name: c.name,
-      avatarUrl: c.avatarUrl || null,
-      kind: c.kind,
-      // The admin's own on/off switch for the clan (see config/clanStatus).
-      status: c.status || 'active',
-      programId: c.programId,
-      programName: c.program?.name || null,
+      ...card,
+      // Kept under their old names for the screens that read them.
+      mentor: card.lead?.name || null,
+      mentees: card.seated,
       programClosed: Boolean(c.program?.closedAt),
-      mentor: fullName(c.leadMentor),
-      mentees: menteesOf[c.id] || 0,
-      reviewWeeks: weeks,
-      lastReviewAt: reviewOf[c.id]?.last_review || null,
-      activity: activityOf(weeks),
       sameProgram: Boolean(fromClan && c.programId === fromClan.programId),
       preferred: c.id === preferredClanId,
       // "Continues Algorithm Avengers Clan 2026": the standing clan a closed one became.
       continues: continuedFrom.get(c.id) || null,
       effect,
+      fit: ranked?.fit || null,
+      // Why the system will not suggest it (full, the other gender's clan,
+      // inactive, no lead). Still choosable by hand.
+      blocked: ranked?.blocked || null,
     };
   });
 
@@ -143,18 +133,23 @@ async function list({ fromClan = null, preferredClanId = null, excludeClanIds = 
    * clans whose mentors actually meet, then the lighter load. Inactive clans
    * and cross-programme moves sink — still offered, never recommended.
    */
+  // Hard stops for a suggestion: no room, or the other gender's clan.
+  const walled = (d) => d.full || d.fit?.gender === 'other';
   const score = (d) => (d.preferred ? 1e6 : 0)
-    + (d.continues ? 5e5 : 0)
+    + (d.continues && !walled(d) ? 5e5 : 0)
+    + (d.fit?.gender === 'match' ? 2e3 : 0)
+    + (walled(d) || d.problem ? -2e3 : 0)
     + (d.sameProgram ? 1e4 : 0)
     + d.reviewWeeks * 100
     + (d.status === 'active' ? 50 : -500)
     + (d.effect === 'move_cross' ? -300 : 0)
-    - d.mentees;
+    - d.active;
   shaped.sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
 
   let picks = 0;
   for (const d of shaped) {
-    d.suggested = !d.preferred && (Boolean(d.continues) || (picks < 3 && d.status === 'active' && d.activity !== 'none' && d.effect !== 'move_cross'));
+    d.suggested = !d.preferred && !walled(d) && !d.problem
+      && (Boolean(d.continues) || (picks < 3 && d.status === 'active' && d.activity !== 'none' && d.effect !== 'move_cross'));
     if (d.suggested) picks += 1;
   }
   return shaped;

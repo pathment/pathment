@@ -13,8 +13,9 @@ const { mirrorPriorWork } = require('./standingWorkMirror');
 const cohortService = require('./cohortService');
 const { PERMISSIONS: P } = require('../config/permissions');
 const { VISIBLE_MEMBERSHIP_STATUSES } = require('../config/membership');
-const { isClanOperational, isClanSuggestable } = require('../config/clanStatus');
-const { menteeLoad, pickLeastLoaded, loadReason } = require('./clanDistribution');
+const { isClanOperational } = require('../config/clanStatus');
+const clanBoard = require('./clanBoard');
+const { plan: planClans } = require('./clanSuggest');
 const { isPoolClan } = require('../config/clanKinds');
 
 // 'active' and 'paused'. A paused mentee is still in their clan, so they can
@@ -651,36 +652,37 @@ class HandoverPoolService {
       where.id = { [Op.in]: clanIds };
     }
     const clans = await models.Clan.findAll({
-      where, attributes: ['id', 'name', 'programId', 'maxMentees', 'kind', 'status', 'frozenAt', 'leadMentorId'],
-      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'status'] }],
+      where, attributes: clanBoard.CLAN_ATTRIBUTES,
+      include: [
+        { model: models.Program, as: 'program', attributes: ['id', 'name', 'status', 'closedAt'] },
+        { model: models.User, as: 'leadMentor', attributes: ['id', 'firstName', 'lastName', 'gender'], required: false },
+      ],
     });
-    const load = await menteeLoad(clans.map((c) => c.id));
-    const seated = new Map([...load].map(([id, l]) => [id, l.seated]));
-    return clans.map((c) => {
+    const unavailable = (c) => {
       const programClosed = ['completed', 'archived'].includes(c.program?.status);
       const available = isClanOperational(c.status)
         && (programClosed ? c.kind === 'standing' : c.kind === 'cohort' && !c.frozenAt);
+      if (available) return null;
+      return programClosed && c.kind !== 'standing' ? 'Programme closed — use a standing clan'
+        : !programClosed && c.kind === 'standing' ? 'Available after the programme closes'
+          : c.status !== 'active' ? `Clan ${c.status}` : 'Clan is read-only';
+    };
+    // The shared clan card (clanBoard), with this pool's own vocabulary on top.
+    const cards = await clanBoard.board(clans, {
+      problemOf: (c, card) => unavailable(c) || (card.hasLead ? null : 'No lead mentor'),
+    });
+    return cards.map((card, i) => {
+      const c = clans[i];
+      const reason = unavailable(c);
       return {
-      id: c.id,
-      name: c.name,
-      kind: c.kind,
-      programId: c.programId,
-      programName: c.program?.name || null,
-      programStatus: c.program?.status || null,
-      available,
-      unavailableReason: available ? null
-        : programClosed && c.kind !== 'standing' ? 'Programme closed — use a standing clan'
-          : !programClosed && c.kind === 'standing' ? 'Available after the programme closes'
-            : c.status !== 'active' ? `Clan ${c.status}` : 'Clan is read-only',
-      seated: seated.get(c.id) || 0,
-      activeMentees: load.get(c.id)?.active || 0,
-      pausedMentees: load.get(c.id)?.paused || 0,
-      status: c.status || 'active',
-      // Shown to admins; the system never suggests an inactive clan.
-      inactive: !isClanSuggestable(c.status),
-      hasLead: !!c.leadMentorId,
-      maxMentees: c.maxMentees || null,
-      full: !!c.maxMentees && (seated.get(c.id) || 0) >= c.maxMentees,
+        ...card,
+        programStatus: c.program?.status || null,
+        available: !reason,
+        unavailableReason: reason,
+        activeMentees: card.active,
+        pausedMentees: card.paused,
+        // Shown to admins; the system never suggests an inactive clan.
+        maxMentees: card.cap,
       };
     });
   }
@@ -691,8 +693,9 @@ class HandoverPoolService {
    * A proposed home for every open offer this caller can see, so an admin
    * clears the pool with one click instead of placing people one by one.
    *
-   * Each mentee goes to the clan, in their programme, with the FEWEST ACTIVE
-   * (non-paused) mentees — counting the people already proposed earlier in the
+   * Each mentee goes to a clan in their programme by the shared rules
+   * (clanSuggest): a clan for their gender before a mixed one, never the other
+   * gender's clan, then the FEWEST ACTIVE (non-paused) mentees — counting the people already proposed earlier in the
    * same run, so twenty handovers spread over the clans rather than all landing
    * on whichever was emptiest at the start. Oldest offers are placed first:
    * they have waited longest.
@@ -715,7 +718,7 @@ class HandoverPoolService {
       where,
       attributes: ['id', 'menteeId', 'fromClanId', 'programId', 'createdAt'],
       include: [
-        { model: models.User, as: 'mentee', attributes: ['id', 'firstName', 'lastName', 'email'] },
+        { model: models.User, as: 'mentee', attributes: ['id', 'firstName', 'lastName', 'email', 'gender'] },
         { model: models.Clan, as: 'fromClan', attributes: ['id', 'name'] },
       ],
       order: [['created_at', 'ASC']],
@@ -723,11 +726,11 @@ class HandoverPoolService {
     });
     if (!entries.length) return { suggestions: [], unplaced: [] };
 
-    const clans = (await this.claimableClans(user)).filter((c) => c.available && c.hasLead);
+    const clans = await this.claimableClans(user);
     const byProgram = new Map();
     for (const c of clans) {
       const list = byProgram.get(c.programId) || [];
-      list.push({ ...c, active: c.activeMentees, paused: c.pausedMentees, cap: c.maxMentees });
+      list.push(c);
       byProgram.set(c.programId, list);
     }
 
@@ -740,36 +743,40 @@ class HandoverPoolService {
       },
       attributes: ['userId', 'clanId'], raw: true,
     }) : [];
-    const seatedIn = new Set(seats.map((s) => `${s.userId}:${s.clanId}`));
+    const seatedIn = new Map();
+    for (const s of seats) seatedIn.set(s.userId, [...(seatedIn.get(s.userId) || []), s.clanId]);
 
-    const planned = new Map();
+    // One run across every programme, so the planned counts carry from one
+    // mentee to the next and the batch spreads instead of piling up.
+    let planned = new Map();
     const suggestions = [];
     const unplaced = [];
     for (const e of entries) {
       const name = e.mentee ? `${e.mentee.firstName || ''} ${e.mentee.lastName || ''}`.trim() || e.mentee.email : 'Mentee';
-      const options = (byProgram.get(e.programId) || [])
-        .filter((c) => c.id !== e.fromClanId && !seatedIn.has(`${e.menteeId}:${c.id}`));
-      const pick = pickLeastLoaded(options, { planned });
-      if (!pick) {
-        unplaced.push({
-          entryId: e.id,
-          menteeName: name,
-          reason: options.some((c) => !c.inactive)
-            ? 'Every active clan in this programme is full'
-            : 'No active clan with a lead mentor in this programme',
-        });
+      const person = {
+        key: e.id,
+        gender: e.mentee?.gender || null,
+        fromClanId: e.fromClanId,
+        excludeClanIds: seatedIn.get(e.menteeId) || [],
+      };
+      const out = planClans([person], byProgram.get(e.programId) || [], { planned });
+      planned = out.planned;
+      const pick = out.rows[0];
+      if (!pick.clanId) {
+        unplaced.push({ entryId: e.id, menteeId: e.menteeId, menteeName: name, reason: pick.reason });
         continue;
       }
       suggestions.push({
         entryId: e.id,
         menteeId: e.menteeId,
         menteeName: name,
+        menteeGender: person.gender,
         fromClan: e.fromClan ? { id: e.fromClan.id, name: e.fromClan.name } : null,
-        toClanId: pick.id,
-        toClanName: pick.name,
-        reason: loadReason(pick, planned.get(pick.id) || 0),
+        toClanId: pick.clanId,
+        toClanName: pick.clan.name,
+        reason: pick.reason,
+        fit: pick.fit,
       });
-      planned.set(pick.id, (planned.get(pick.id) || 0) + 1);
     }
     return { suggestions, unplaced };
   }

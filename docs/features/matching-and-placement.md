@@ -24,6 +24,43 @@ in `ClanMembership` + `Enrollment`. See [DATABASE.md §7](../DATABASE.md).
 - **Mentor:** receives mentees via clan membership; can rate the match.
 - **Mentee:** is placed (no self-select); can rate their match.
 
+## Clan suggestions — one set of rules, one look
+
+Every screen that proposes a clan for somebody uses the **same rules** and shows the
+**same clan card**:
+
+| Screen | Who | Server | Client |
+| --- | --- | --- | --- |
+| Intake → *Assign to clans* / *Clans & placement* | accepted applicants (selected, or accepted with no clan) | `clanAssignmentService` | `AssignToClansDrawer` |
+| Selection round → *Move to clan* | candidates in the round (selected or not) | `poolPlacementService.preview` (`POST /clans/:id/selection/placement/preview` with `memberIds`) | `RoundSelection` → `MoveToClan` |
+| Old candidate pool → *Clan capacity* | selected candidates | `poolPlacementService.preview` | `SelectionTab` |
+| Handover pool → *Suggested placements* / *Take them* | mentees a mentor offered on | `handoverPoolService.suggest` / `claimableClans` | `PoolSuggestionsPanel`, `ClaimDrawer` (admin and mentor) |
+| Clan change (mentee's own ask, admin decision, mentor transfer) | one mentee | `clanDestinationService.list` | `ClanDestinationPicker` |
+
+- **Rules:** `server/src/services/clanSuggest.js` (pure; pinned in `tests/unit/clan-suggest.test.js`).
+  Never suggested: inactive/archived, full (paused mentees hold a seat), a clan with a
+  problem (no lead mentor, closed), their own clan, a clan they are in, one excluded from the
+  run, **the other gender's clan**, another level's clan when overflow is off. Then, in
+  order: their stated preference → level (theirs, then any-level, then another) → country
+  (only when asked) → gender (their clan, then mixed, then one whose *lead* is the other
+  gender) → fewest **active** mentees counting the people already proposed in the run →
+  mentors who hold reviews → most room → name.
+- **Who a clan is for** (`audienceOf`): an admin sets *Girls only / Boys only / Anyone* in the
+  clan's settings (stored as a reserved `girls`/`boys` tag — no schema change); otherwise a
+  clan whose mentees (≥3 with a known gender) are ≥80% one gender is read as that gender;
+  otherwise the lead's gender is only a hint and never a wall. A person's gender comes from
+  their account, else their application form.
+- **Clan facts:** `server/src/services/clanBoard.js` loads lead, levels, countries, audience,
+  attending/paused/seated, seats left and review activity once, for any flow; the flow only
+  passes `problemOf`.
+- **Client:** `lib/clans/suggest.ts` (words, numbers, order; pinned in
+  `tests/one-way-to-suggest-a-clan.test.cjs`) and `components/shared/clan-suggest/` —
+  `ClanCard`, `ClanBoard` (summary + cards; read-only, pick-one, or exclude-from-run),
+  `PlacementRows` (person → suggested clan, editable), `ClanAudienceField`.
+
+Add a new placement screen by passing people and clans to `clanSuggest.plan` and rendering
+`ClanBoard` / `PlacementRows` — not by writing another ranking.
+
 ## Rules & edge cases
 - AI scoring is **advisory** - a human assigns. If no AI key/connection resolves, heuristic scoring is used so the feature never hard-fails.
 - Matching is an org-level admin action, so it uses org-routed AI keys.

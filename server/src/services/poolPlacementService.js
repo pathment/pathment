@@ -28,8 +28,9 @@ const { models, sequelize } = require('../db');
 const { ValidationError } = require('../utils/errors/errorTypes');
 const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 const poolService = require('./poolService');
-const { OPERATIONAL_CLAN_STATUSES, isClanOperational, isClanSuggestable } = require('../config/clanStatus');
-const { menteeLoad, pickLeastLoaded, loadReason } = require('./clanDistribution');
+const { OPERATIONAL_CLAN_STATUSES, isClanOperational } = require('../config/clanStatus');
+const clanBoard = require('./clanBoard');
+const { plan: planClans } = require('./clanSuggest');
 const { isProgrammeClan, isNonProgrammeClan, isPoolClan } = require('../config/clanKinds');
 
 class PlacementProblem extends Error {
@@ -96,110 +97,94 @@ class PoolPlacementService {
     const where = { programId: round.programId };
     if (ids.length) where.id = { [Op.in]: ids };
     else Object.assign(where, { status: { [Op.in]: OPERATIONAL_CLAN_STATUSES }, kind: 'cohort', frozenAt: null });
-    return models.Clan.findAll({ where, attributes: ['id', 'name', 'maxMentees', 'status', 'kind', 'frozenAt', 'programId', 'levels'], order: [['name', 'ASC']] });
+    return models.Clan.findAll({ where, attributes: clanBoard.CLAN_ATTRIBUTES, order: [['name', 'ASC']] });
   }
 
+  /**
+   * The shared clan board (clanBoard), plus what a round needs on top: whether
+   * the clan can take a placement at all. `fill` is the seated count, kept
+   * under its old name for the screens that read it.
+   */
   async _clanState(clans) {
-    if (!clans.length) return new Map();
-    const ids = clans.map((c) => c.id);
-    const memberships = await models.ClanMembership.findAll({
-      where: { clanId: { [Op.in]: ids }, status: { [Op.in]: SEATED } },
-      attributes: ['clanId', 'role', 'userId', 'status'],
-      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName'] }],
+    const cards = await clanBoard.board(clans, {
+      problemOf: (c, card) => {
+        if (!(isClanOperational(c.status) && isProgrammeClan(c) && !c.frozenAt)) return 'This clan is not open for placement';
+        if (!card.lead) return 'This clan has no lead mentor';
+        return null;
+      },
     });
-    const load = await menteeLoad(ids);
-    const state = new Map();
-    for (const c of clans) {
-      const mine = memberships.filter((m) => m.clanId === c.id);
-      const lead = mine.find((m) => m.role === 'lead_mentor' && m.status === 'active');
-      state.set(c.id, {
-        id: c.id,
-        name: c.name,
-        cap: c.maxMentees || null,
-        fill: mine.filter((m) => m.role === 'mentee').length,
-        active: load.get(c.id).active,
-        paused: load.get(c.id).paused,
-        status: c.status || 'active',
-        inactive: !isClanSuggestable(c.status),
-        levels: Array.isArray(c.levels) ? c.levels : [],
-        lead: lead?.user ? { id: lead.user.id, name: `${lead.user.firstName || ''} ${lead.user.lastName || ''}`.trim() } : null,
-        coMentorCount: mine.filter((m) => m.role === 'co_mentor' && m.status === 'active').length,
-        placeable: isClanOperational(c.status) && isProgrammeClan(c) && !c.frozenAt,
-      });
-    }
-    return state;
+    return new Map(cards.map((card) => [card.id, { ...card, fill: card.seated, placeable: card.problem !== 'This clan is not open for placement' }]));
   }
 
   _why(clan) {
-    if (!clan.placeable) return 'This clan is not open for placement';
-    if (!clan.lead) return 'This clan has no lead mentor';
-    return null;
+    return clan.problem || null;
   }
 
   /**
    * A capacity-aware plan for every selected, not-yet-placed candidate.
-   * Nothing is written. Keeps each member's chosen clan when it still has
-   * room; otherwise proposes the active clan with the fewest ACTIVE (non-paused)
-   * mentees, counting the people already proposed in this run, so one click on
-   * "Place" spreads the round evenly. Inactive clans are never proposed.
-   *
-   * Level first: a clan that serves the candidate's level beats a clan open to
-   * any level, which beats a clan for another level (used only when nothing
-   * else has room, and said so). Load decides within a tier.
+   * Nothing is written. Keeps each member's chosen clan while it still has
+   * room; otherwise proposes a clan by the shared rules (clanSuggest): their
+   * level first, then their gender, then the fewest ACTIVE mentees — counting
+   * the people already proposed in this run, so one click on "Place" spreads
+   * the round evenly. Inactive clans are never proposed.
    */
-  async preview(roundId, { clanIds = null } = {}) {
+  async preview(roundId, { clanIds = null, memberIds = null } = {}) {
     const round = await this._round(roundId);
     const clans = await this._clans(round, clanIds);
     const state = await this._clanState(clans);
+    // Named people (the move drawer) are previewed whether or not they are
+    // selected yet — moving selects them — but never someone already placed,
+    // withdrawn or disqualified.
+    const where = Array.isArray(memberIds)
+      ? {
+        ...round.memberWhere,
+        id: { [Op.in]: memberIds },
+        placedAt: null,
+        [Op.or]: [{ decision: null }, { decision: { [Op.notIn]: ['withdrawn', 'disqualified'] } }],
+      }
+      : TO_PLACE(round);
     const members = await models.PoolMember.findAll({
-      where: TO_PLACE(round),
-      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName'] }],
+      where,
+      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'gender'] }],
       order: [['rank', 'ASC'], ['createdAt', 'ASC']],
     });
-    const planned = new Map([...state.keys()].map((id) => [id, 0]));
-    const room = (c) => (c.cap ? c.cap - c.fill - planned.get(c.id) : Infinity);
-    const usable = (c) => !this._why(c) && room(c) > 0;
-    const rows = members.map((m) => {
-      const target = m.placement?.targetClanId || null;
-      let clan = target ? state.get(target) : null;
-      let reason = clan ? 'Chosen clan' : null;
-      if (clan && !usable(clan)) { reason = `${clan.name}: ${this._why(clan) || 'full'} — moved`; clan = null; }
-      if (!clan) {
-        // planned is passed separately; seated = fill so capacity counts paused seats.
-        const open = [...state.values()].filter(usable).map((c) => ({ ...c, seated: c.fill }));
-        const tiers = m.level
-          ? [
-            { list: open.filter((c) => c.levels.includes(m.level)), why: `Serves ${m.level}` },
-            { list: open.filter((c) => !c.levels.length), why: 'Open to any level' },
-            { list: open, why: `No clan for ${m.level} has room` },
-          ]
-          : [{ list: open, why: null }];
-        for (const tier of tiers) {
-          const best = pickLeastLoaded(tier.list, { planned });
-          if (!best) continue;
-          clan = state.get(best.id);
-          const load = loadReason(clan, planned.get(clan.id));
-          reason = reason || (tier.why ? `${tier.why} · ${load.charAt(0).toLowerCase()}${load.slice(1)}` : load);
-          break;
-        }
-      }
-      if (clan) planned.set(clan.id, planned.get(clan.id) + 1);
+    const genders = await this._applicationGenders(members);
+    const people = members.map((m) => ({
+      key: m.id,
+      level: m.level || null,
+      gender: m.user?.gender || genders.get(m.applicationId) || null,
+      preferredClanId: m.placement?.targetClanId || null,
+      preferredLabel: 'Chosen clan',
+    }));
+    const cards = [...state.values()];
+    const { rows: picks, planned } = planClans(people, cards);
+    const rows = members.map((m, i) => {
+      const pick = picks[i];
       return {
         memberId: m.id, name: models.PoolMember.displayName(m), email: m.email, userId: m.userId,
-        currentClanId: target, proposedClanId: clan?.id || null, proposedClanName: clan?.name || null,
+        level: m.level || null, gender: people[i].gender,
+        currentClanId: m.placement?.targetClanId || null, proposedClanId: pick.clanId, proposedClanName: pick.clan?.name || null,
         placementStatus: models.PoolMember.placementStatus(m), placementError: m.placement?.error || null,
-        reason: clan ? reason : 'No clan has room and a lead mentor',
+        reason: pick.reason, fit: pick.fit,
       };
     });
-    const totalRoom = [...state.values()].filter((c) => !this._why(c)).reduce((s, c) => s + (c.cap ? Math.max(0, c.cap - c.fill) : Infinity), 0);
+    const totalRoom = cards.filter((c) => !c.problem).reduce((s, c) => s + (c.cap ? Math.max(0, c.cap - c.fill) : Infinity), 0);
     return {
-      clans: [...state.values()].map((c) => ({ ...c, planned: planned.get(c.id), room: c.cap ? Math.max(0, c.cap - c.fill) : null, problem: this._why(c) })),
+      clans: cards.map((c) => ({ ...c, planned: planned.get(c.id) || 0 })),
       // Proposals not yet saved as the plan — the UI applies them in one click.
       suggested: rows.filter((r) => r.proposedClanId && r.proposedClanId !== r.currentClanId).length,
       rows,
       unplaceable: rows.filter((r) => !r.proposedClanId).length,
       insufficientCapacity: Number.isFinite(totalRoom) && totalRoom < rows.length,
     };
+  }
+
+  /** The gender each applicant gave on their form, for people without one on their account. */
+  async _applicationGenders(members) {
+    const ids = [...new Set(members.filter((m) => !m.user?.gender && m.applicationId).map((m) => m.applicationId))];
+    if (!ids.length) return new Map();
+    const apps = await models.Application.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'responses'] });
+    return new Map(apps.map((a) => [a.id, (a.responses || {}).gender || null]));
   }
 
   /** Save the chosen clan for each selected candidate (from the preview, edited or not). */

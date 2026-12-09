@@ -1,4 +1,5 @@
 import type { Course } from './courses-api';
+import type { ClanCardData, ClanFit } from '@/lib/clans/suggest';
 import { apiClient } from './api-client';
 
 /**
@@ -237,16 +238,22 @@ export interface ReviewQueueItem {
 }
 
 export interface PlacementPreview {
-  clans: {
-    id: string; name: string; cap: number | null; fill: number; planned: number; room: number | null;
-    /** Attending vs paused mentees. The system proposes the clan with the fewest active. */
-    active: number; paused: number;
+  /** The shared clan card (lib/clans/suggest) plus this round's plan. */
+  clans: (ClanCardData & {
+    /** Seated mentees — the old name for `seated`. */
+    fill: number; planned: number; room: number | null;
     status: 'active' | 'inactive' | 'archived';
     /** Never proposed automatically; still choosable by hand. */
     inactive: boolean;
-    lead: { id: string; name: string } | null; coMentorCount: number; problem: string | null;
+    lead: { id: string; name: string | null; gender?: string | null } | null; coMentorCount: number; problem: string | null;
+  })[];
+  rows: {
+    memberId: string; name: string; email: string; level?: string | null; gender?: string | null;
+    proposedClanId: string | null; proposedClanName: string | null; currentClanId: string | null;
+    placementStatus: string | null; placementError: string | null; reason: string;
+    /** How the proposed clan fits them (level, gender). */
+    fit?: ClanFit | null;
   }[];
-  rows: { memberId: string; name: string; email: string; proposedClanId: string | null; proposedClanName: string | null; currentClanId: string | null; placementStatus: string | null; placementError: string | null; reason: string }[];
   unplaceable: number;
   insufficientCapacity: boolean;
   /** Proposals not yet saved as the plan. */

@@ -34,9 +34,6 @@ const ROOT = path.join(__dirname, '..');
  * teaching the Drawer, never by adding to it.
  */
 const KNOWN = new Set([
-  // A wide preview table with sticky run-settings and summary bands above it,
-  // and a footer that is a hint on the left and buttons on the right.
-  'components/admin/AssignToClansDrawer.tsx',
   // Sticky source tabs above the scroll area, its own portal (it opens from
   // inside another drawer, whose transform would otherwise contain it), and a
   // draft that must survive a dismiss.

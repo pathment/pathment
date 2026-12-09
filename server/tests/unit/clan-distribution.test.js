@@ -5,12 +5,16 @@
  * fewest ACTIVE (non-paused) mentees, respect capacity (which paused mentees
  * still occupy), and never propose an inactive clan.
  */
-jest.mock('../../src/db', () => ({ models: {}, sequelize: {} }));
+const { suggest, plan } = require('../../src/services/clanSuggest');
 
-const { pickLeastLoaded, loadReason } = require('../../src/services/clanDistribution');
+// The old single-purpose picker, now answered by the shared rules.
+const pickLeastLoaded = (clans, { planned = new Map() } = {}) => {
+  const out = suggest({}, clans, { planned });
+  return out.clanId ? clans.find((c) => c.id === out.clanId) : null;
+};
 const { isClanOperational, isClanSuggestable } = require('../../src/config/clanStatus');
 
-const clan = (id, over = {}) => ({ id, name: id, status: 'active', active: 0, paused: 0, seated: 0, cap: 25, ...over });
+const clan = (id, over = {}) => ({ id, name: id, status: "active", active: 0, paused: 0, seated: 0, cap: 25, levels: [], countries: [], ...over });
 
 describe('clan status semantics', () => {
   test('inactive clans still work but are never suggested', () => {
@@ -79,11 +83,13 @@ describe('pickLeastLoaded', () => {
   });
 
   test('ties break on room, then name, so a re-run proposes the same thing', () => {
+    // (Review activity sits between load and room; these clans have none.)
     const pick = pickLeastLoaded([clan('Zed', { cap: 30 }), clan('Alpha', { cap: 30 }), clan('Mid', { cap: 10 })]);
     expect(pick.id).toBe('Alpha');
   });
 
   test('the reason names the load the admin is trusting', () => {
-    expect(loadReason({ active: 4, paused: 2 }, 1)).toBe('Fewest active mentees (5 active, 2 paused)');
+    const { rows } = plan([{ key: 1 }], [clan('A', { active: 4, paused: 2, seated: 6 })], { planned: new Map([['A', 1]]) });
+    expect(rows[0].reason).toBe('Fewest active mentees (5 active, 2 paused)');
   });
 });

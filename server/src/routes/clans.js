@@ -313,6 +313,8 @@ router.post('/:id/selection/decide', authenticate, onRound(PERMISSIONS.POOL_SELE
 router.post('/:id/selection/move', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.moveToClan);
 
 router.get('/:id/selection/placement/preview', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.placementPreview);
+// The same, for a chosen set of candidates (selected or not) — the move drawer's suggestion.
+router.post('/:id/selection/placement/preview', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.placementPreview);
 router.put('/:id/selection/placement/targets', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.setPlacementTargets);
 router.post('/:id/selection/placement/run', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.runPlacement);
 
