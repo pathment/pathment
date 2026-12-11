@@ -158,6 +158,8 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<'mentee' | 'co_mentor' | 'lead_mentor'>('mentee');
   const [busy, setBusy] = useState(false);
+  // Which members the list shows: everyone, mentors (lead + co), or mentees.
+  const [memberRole, setMemberRole] = useState<'all' | 'mentor' | 'mentee'>('all');
   const [moving, setMoving] = useState<{ userId: string; name: string } | null>(null);
   const [permMember, setPermMember] = useState<any | null>(null);
   const [levelsDraft, setLevelsDraft] = useState<string[]>([]);
@@ -278,7 +280,12 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
     finally { setBusy(false); }
   };
 
-  const members = clan?.memberships ?? [];
+  const allMembers = clan?.memberships ?? [];
+  const mentorCount = allMembers.filter((m) => m.role.includes('mentor')).length;
+  const menteeCount = allMembers.length - mentorCount;
+  const members = memberRole === 'all'
+    ? allMembers
+    : allMembers.filter((m) => (memberRole === 'mentor' ? m.role.includes('mentor') : !m.role.includes('mentor')));
   const field = 'border border-slate-300 rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-brand-500';
 
   return (
@@ -474,9 +481,32 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
 
               {/* Members */}
               <div>
-                <h3 className="text-sm font-medium text-slate-700 mb-2">Members ({members.length})</h3>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-medium text-slate-700">Members ({allMembers.length})</h3>
+                  {allMembers.length > 0 && (
+                    <div role="group" aria-label="Show members" className="inline-flex rounded-lg border border-slate-200 p-0.5 text-xs">
+                      {([
+                        ['all', 'All', allMembers.length],
+                        ['mentor', 'Mentors', mentorCount],
+                        ['mentee', 'Mentees', menteeCount],
+                      ] as const).map(([key, label, n]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setMemberRole(key)}
+                          aria-pressed={memberRole === key}
+                          className={`rounded-md px-2.5 py-1 font-medium transition-colors ${memberRole === key ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-brand-700'}`}
+                        >
+                          {label} <span className={memberRole === key ? 'text-white/80' : 'text-slate-400'}>{n}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 {members.length === 0 ? (
-                  <p className="text-sm text-slate-500">No members yet.</p>
+                  <p className="text-sm text-slate-500">
+                    {allMembers.length === 0 ? 'No members yet.' : memberRole === 'mentor' ? 'No mentors in this clan.' : 'No mentees in this clan.'}
+                  </p>
                 ) : (
                   <div className="space-y-2">
                     {members.map((m) => (
