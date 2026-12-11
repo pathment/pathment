@@ -162,7 +162,7 @@ export function IntakeAutomationPanel({ cohortId, programId, hasLevels }: { coho
                 </option>
               ))}
             </select>
-            {busy === 'round' && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" />}
+            {busy === 'round' && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-600" />}
             {round && <Link href={`/admin/pools/rounds/${round.id}`} className="shrink-0 text-xs font-medium text-brand-700 hover:underline">Open</Link>}
           </div>
         )}

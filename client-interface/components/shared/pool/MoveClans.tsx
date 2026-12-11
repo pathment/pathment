@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  ArrowDown, ArrowRight, Check, CheckCircle2, ChevronDown, Loader2, Merge, Plus, Search, ShieldCheck, Shuffle, Split, TriangleAlert, Users2, XCircle,
+  ArrowDown, ArrowRight, Check, CheckCircle2, ChevronDown, Loader2, Merge, Plus, ShieldCheck, Shuffle, Split, TriangleAlert, Users2, XCircle,
 } from 'lucide-react';
 import { qk, useApiQuery, STALE, useInvalidate } from '@/lib/query';
 import {
   clanMoveApi, type ClanMove, type MovableClan, type MovingMentee,
 } from '@/lib/services/handover-pool-api';
 import { ClanCard } from '@/components/shared/clan-suggest/ClanCard';
+import { ClanFilterBar } from '@/components/shared/clan-suggest/ClanFilterBar';
+import { NO_FILTERS, filterClans, type ClanFilters } from '@/lib/clans/filter';
 import { ClanBoard } from '@/components/shared/clan-suggest/ClanBoard';
 import { ClanAudienceField } from '@/components/shared/clan-suggest/ClanAudienceField';
 import { Person, personOptions } from '@/components/shared/Person';
@@ -37,50 +39,39 @@ import { extractApiErrorMessage } from '@/lib/utils/api-error';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-type KindFilter = 'all' | 'cohort' | 'standing';
-type StatusFilter = 'all' | 'active' | 'inactive' | 'finished';
-const KIND_FILTERS: [KindFilter, string][] = [['all', 'All types'], ['cohort', 'Cohort'], ['standing', 'Standing']];
-const STATUS_FILTERS: [StatusFilter, string][] = [['all', 'Any status'], ['active', 'Active'], ['inactive', 'Paused or ended'], ['finished', 'Finished programme']];
-
-/** Where a clan sits for the status filter: finished (frozen) wins, then not running, else active. */
-const statusOf = (c: MovableClan): Exclude<StatusFilter, 'all'> => (c.frozen ? 'finished' : c.inactive ? 'inactive' : 'active');
-
-function FilterChips<T extends string>({ label, value, onChange, options, counts }: {
-  label: string; value: T; onChange: (v: T) => void; options: [T, string][]; counts: Record<string, number>;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={label}>
-      {options.map(([key, text]) => (
-        <button
-          key={key}
-          type="button"
-          role="radio"
-          aria-checked={value === key}
-          onClick={() => onChange(key)}
-          className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${value === key ? 'border-brand-600 bg-brand-600 text-white' : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-        >
-          {text}<span className={`ml-1 tabular-nums ${value === key ? 'text-white/80' : 'text-muted-foreground/70'}`}>{counts[key] ?? 0}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Step({ n, title, hint, children, done = false }: {
+/**
+ * One question of the move. Once answered it can fold to a single line — the
+ * answer and a "Change" button — so the next question is in view without
+ * scrolling past the last one.
+ */
+function Step({ n, title, hint, children, done = false, folded = false, summary, onToggle }: {
   n: number; title: string; hint?: string; children: React.ReactNode; done?: boolean;
+  folded?: boolean; summary?: React.ReactNode; onToggle?: () => void;
 }) {
   return (
-    <section className="rounded-3xl border border-border bg-card p-5">
-      <header className="mb-4 flex items-start gap-3">
+    <section className={`rounded-3xl border bg-card transition-shadow ${folded ? 'border-border p-4' : 'border-border p-5 shadow-sm'}`}>
+      <header className={`flex items-start gap-3 ${folded ? '' : 'mb-4'}`}>
         <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${done ? 'bg-brand-600 text-white' : 'bg-muted text-muted-foreground'}`}>
           {done ? <Check className="h-4 w-4" aria-hidden /> : n}
         </span>
-        <span className="min-w-0">
+        <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-foreground">{title}</span>
-          {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
+          {folded && summary
+            ? <span className="mt-0.5 block truncate text-xs text-muted-foreground">{summary}</span>
+            : hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
         </span>
+        {onToggle && (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={!folded}
+            className="shrink-0 rounded-lg border border-border px-3 py-1 text-xs font-medium text-foreground hover:bg-muted"
+          >
+            {folded ? 'Change' : 'Done'}
+          </button>
+        )}
       </header>
-      {children}
+      {!folded && children}
     </section>
   );
 }
@@ -91,9 +82,11 @@ export function MoveClans() {
 
   const [programId, setProgramId] = useState('');
   const [fromIds, setFromIds] = useState<string[]>([]);
-  const [search, setSearch] = useState('');
-  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [sourceFilters, setSourceFilters] = useState<ClanFilters>(NO_FILTERS);
+  const [targetFilters, setTargetFilters] = useState<ClanFilters>(NO_FILTERS);
+  // Answered steps fold to one line, so the next one is in view.
+  const [sourcesFolded, setSourcesFolded] = useState(false);
+  const [whoFolded, setWhoFolded] = useState(true);
   const [leftBehind, setLeftBehind] = useState<Set<string>>(new Set());
   const [withMentors, setWithMentors] = useState(true);
   const [mode, setMode] = useState<'existing' | 'new'>('existing');
@@ -149,37 +142,17 @@ export function MoveClans() {
     staleTime: STALE.short,
   });
 
-  // This programme's clans, before the type and status filters: the chips count from it.
+  // This programme's clans; the filter bar counts and narrows from these.
   const programClans = useMemo(
     () => (options?.clans ?? []).filter((c) => !programId || c.programId === programId),
     [options, programId],
   );
-  const kindCounts = useMemo(() => {
-    const n: Record<string, number> = { all: 0, cohort: 0, standing: 0 };
-    for (const c of programClans) {
-      if (statusFilter !== 'all' && statusOf(c) !== statusFilter) continue;
-      n.all += 1; n[c.kind === 'standing' ? 'standing' : 'cohort'] += 1;
-    }
-    return n;
-  }, [programClans, statusFilter]);
-  const statusCounts = useMemo(() => {
-    const n: Record<string, number> = { all: 0, active: 0, inactive: 0, finished: 0 };
-    for (const c of programClans) {
-      if (kindFilter !== 'all' && (c.kind === 'standing' ? 'standing' : 'cohort') !== kindFilter) continue;
-      n.all += 1; n[statusOf(c)] += 1;
-    }
-    return n;
-  }, [programClans, kindFilter]);
-
-  const sources = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return programClans
-      .filter((c) => kindFilter === 'all' || (c.kind === 'standing' ? 'standing' : 'cohort') === kindFilter)
-      .filter((c) => statusFilter === 'all' || statusOf(c) === statusFilter)
-      .filter((c) => !needle || `${c.name} ${c.lead?.name || ''}`.toLowerCase().includes(needle))
+  const sources = useMemo(
+    () => filterClans(programClans, sourceFilters)
       // Clans with people first; empty clans are rarely what anyone means to move.
-      .sort((a, b) => Number(b.seated > 0) - Number(a.seated > 0) || a.name.localeCompare(b.name));
-  }, [programClans, kindFilter, statusFilter, search]);
+      .sort((a, b) => Number(b.seated > 0) - Number(a.seated > 0) || a.name.localeCompare(b.name)),
+    [programClans, sourceFilters],
+  );
   // Selecting "all shown" skips empty clans: there is nobody in them to move.
   const shownWithPeople = sources.filter((c) => c.seated > 0).map((c) => c.id);
   const allShownPicked = shownWithPeople.length > 0 && shownWithPeople.every((id) => fromIds.includes(id));
@@ -215,13 +188,22 @@ export function MoveClans() {
     : layout === 'spread' ? (!spreadIds.length ? 'Pick the clans to spread them over' : `${plural(allocation?.unplaced.length ?? 0, 'mentee')} fit none of these clans (full, or a girls' or boys' clan): add another`)
       : layout === 'gender' ? 'Pick a clan for each side'
         : mode === 'new' ? 'Name the new clan' : 'Pick a clan that can take them';
+  // Chosen clans stay listed whatever the filters say, so they can be unticked.
+  const spreadShown = useMemo(() => {
+    const out = filterClans(receivable, targetFilters);
+    return [...receivable.filter((t) => spreadIds.includes(t.id) && !out.includes(t)), ...out];
+  }, [receivable, targetFilters, spreadIds]);
+  const allSpreadShown = spreadShown.length > 0 && spreadShown.every((t) => spreadIds.includes(t.id));
+  const toggleSpreadShown = () => setSpreadIds((ids) => (allSpreadShown
+    ? ids.filter((id) => !spreadShown.some((t) => t.id === id))
+    : Array.from(new Set([...ids, ...spreadShown.map((t) => t.id)]))));
   const toggleSpread = (id: string) => setSpreadIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   const toggleSource = (id: string) => setFromIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   const changeProgram = (id: string) => { setProgramId(id); setFromIds([]); setToClanId(null); };
 
   const reset = () => {
-    setMoveIds([]); setLayout('one'); setSpreadIds([]); setFromIds([]); setToClanId(null); setLeftBehind(new Set());
+    setMoveIds([]); setLayout('one'); setSpreadIds([]); setFromIds([]); setSourcesFolded(false); setWhoFolded(true); setToClanId(null); setLeftBehind(new Set());
     setNewName(''); setNewLead(''); setNewAudience(null); setMode('existing');
   };
 
@@ -310,45 +292,41 @@ export function MoveClans() {
         title="Which clans are you moving?"
         hint="Pick one or more clans of the same programme. Everyone in them moves unless you leave someone out in the next step."
         done={fromIds.length > 0}
+        folded={sourcesFolded && fromIds.length > 0}
+        onToggle={fromIds.length > 0 ? () => setSourcesFolded((v) => !v) : undefined}
+        summary={(options?.clans ?? []).filter((c) => fromIds.includes(c.id)).map((c) => c.name).join(', ')}
       >
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          {(options?.programs?.length ?? 0) > 1 && (
+        {(options?.programs?.length ?? 0) > 1 && (
+          <div className="mb-3">
             <SelectMenu
               value={programId}
               onChange={changeProgram}
               options={(options?.programs ?? []).map((p) => ({ value: p.id, label: p.name, meta: p.closed ? 'Closed' : undefined }))}
               ariaLabel="Programme"
-              className="min-w-[14rem]"
+              className="w-full sm:w-auto sm:min-w-[16rem]"
             />
-          )}
-          <label className="relative min-w-[12rem] flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Find a clan or its mentor"
-              className="w-full rounded-xl border border-border bg-background py-2 pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-            />
-          </label>
-          {fromIds.length > 0 && (
-            <button type="button" onClick={() => setFromIds([])} className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
-              Clear {plural(fromIds.length, 'clan')}
-            </button>
-          )}
-        </div>
-        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <FilterChips label="Clan type" value={kindFilter} onChange={setKindFilter} options={KIND_FILTERS} counts={kindCounts} />
-          <FilterChips label="Clan status" value={statusFilter} onChange={setStatusFilter} options={STATUS_FILTERS} counts={statusCounts} />
-          {shownWithPeople.length > 0 && (
-            <button type="button" onClick={toggleAllShown} className="ml-auto text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
-              {allShownPicked ? 'Unselect' : 'Select'} all {plural(shownWithPeople.length, 'clan')} shown
-            </button>
-          )}
+          </div>
+        )}
+        <div className="mb-3">
+          <ClanFilterBar
+            clans={programClans}
+            value={sourceFilters}
+            onChange={setSourceFilters}
+            facets={['kind', 'audience', 'level', 'state']}
+            trailing={shownWithPeople.length > 0 ? (
+              <button type="button" onClick={toggleAllShown} className="whitespace-nowrap text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+                {allShownPicked ? 'Unselect' : 'Select'} all {plural(shownWithPeople.length, 'clan')} shown
+              </button>
+            ) : null}
+          />
         </div>
         {!sources.length ? (
-          <p className="text-sm text-muted-foreground">No clans match.</p>
+          <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+            No clan matches.{' '}
+            <button type="button" onClick={() => setSourceFilters(NO_FILTERS)} className="font-medium text-brand-700 hover:underline dark:text-brand-300">Clear the filters</button>
+          </p>
         ) : (
-          <div className="grid max-h-[28rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2" role="group" aria-label="Clans to move">
+          <div className="grid max-h-[26rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2" role="group" aria-label="Clans to move">
             {sources.map((c) => {
               const on = fromIds.includes(c.id);
               return (
@@ -371,6 +349,21 @@ export function MoveClans() {
             })}
           </div>
         )}
+        {fromIds.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <span className="text-sm text-muted-foreground">
+              <span className="font-semibold text-foreground">{plural(fromIds.length, 'clan')}</span> picked
+              <button type="button" onClick={() => setFromIds([])} className="ml-3 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">Clear</button>
+            </span>
+            <button
+              type="button"
+              onClick={() => setSourcesFolded(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+            >
+              Next: who moves <ArrowRight className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        )}
       </Step>
 
       {fromIds.length > 0 && (
@@ -379,6 +372,9 @@ export function MoveClans() {
           title="Who moves"
           hint="Everyone is ticked. Untick anybody who should stay where they are."
           done={!!preview && moving.length > 0}
+          folded={whoFolded && !!preview && preview.mentees.length > 0}
+          onToggle={preview && preview.mentees.length > 0 ? () => setWhoFolded((v) => !v) : undefined}
+          summary={preview ? `${moving.length} of ${preview.mentees.length} moving · Girls ${moving.filter((m) => m.gender === 'female').length} · Boys ${moving.filter((m) => m.gender === 'male').length}${withMentors && preview.mentors.length ? ` · ${plural(preview.mentors.length, 'mentor')} come as co-mentors` : ''}` : undefined}
         >
           {previewLoading || !preview ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />Reading these clans…</div>
@@ -437,17 +433,37 @@ export function MoveClans() {
             <div>
               <div className="mb-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 <span>Tick the clans to spread them over. Each mentee goes to whichever fitting clan is then smallest. Girls and boys are shared out evenly, a girls&apos; or boys&apos; clan only gets them, and no clan goes past its room.</span>
-                {receivable.length > 1 && (
-                  <button type="button" onClick={() => setSpreadIds(spreadIds.length === receivable.length ? [] : receivable.map((t) => t.id))} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
-                    {spreadIds.length === receivable.length ? 'Unselect all' : `Select all ${receivable.length}`}
+                {receivable.length > 1 && receivable.length <= 4 && (
+                  <button type="button" onClick={toggleSpreadShown} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+                    {allSpreadShown ? 'Unselect all' : `Select all ${receivable.length}`}
                   </button>
                 )}
               </div>
+              {receivable.length > 4 && (
+                <div className="mb-3">
+                  <ClanFilterBar
+                    clans={receivable}
+                    value={targetFilters}
+                    onChange={setTargetFilters}
+                    facets={['kind', 'audience', 'level']}
+                    trailing={spreadShown.length > 0 ? (
+                      <button type="button" onClick={toggleSpreadShown} className="whitespace-nowrap text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+                        {allSpreadShown ? 'Unselect' : 'Select'} all {plural(spreadShown.length, 'clan')} shown
+                      </button>
+                    ) : null}
+                  />
+                </div>
+              )}
               {!receivable.length ? (
                 <p className="text-sm text-muted-foreground">No clan in this programme can take them.</p>
+              ) : !spreadShown.length ? (
+                <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                  No clan matches.{' '}
+                  <button type="button" onClick={() => setTargetFilters(NO_FILTERS)} className="font-medium text-brand-700 hover:underline dark:text-brand-300">Clear the filters</button>
+                </p>
               ) : (
-                <div className="grid max-h-[28rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2" role="group" aria-label="Clans to spread them over">
-                  {receivable.map((c) => {
+                <div className="grid max-h-[26rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2" role="group" aria-label="Clans to spread them over">
+                  {spreadShown.map((c) => {
                     const on = spreadIds.includes(c.id);
                     const n = allocation?.groups.get(c.id)?.length ?? 0;
                     return (

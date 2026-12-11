@@ -117,3 +117,42 @@ test('spreading respects who a clan is for', () => {
   const boysOnly = spreadEvenly(people('f'), [{ id: 'B', seated: 0, audience: 'male' }]);
   assert.equal(boysOnly.unplaced.length, 1);
 });
+
+// ---- One search and set of filters for every clan picker ----
+const filterMod = (() => {
+  const file = path.resolve(__dirname, '../lib/clans/filter.ts');
+  const out = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const mod = { exports: {} };
+  const req = (n) => (n === './suggest' ? loadTs('lib/clans/suggest.ts') : require(n));
+  new Function('require', 'module', 'exports', out)(req, mod, mod.exports);
+  return mod.exports;
+})();
+const { NO_FILTERS, filterClans, facetCounts } = filterMod;
+const C = (id, over = {}) => ({ id, name: id, kind: 'cohort', audience: null, levels: ['beginner'], inactive: false, cap: 10, seated: 2, active: 2, paused: 0, lead: { id: 'l', name: 'Kashif Rehman' }, ...over });
+const board = [
+  C('Alpha'), C('Beta', { kind: 'standing' }), C('Girls Circle', { audience: 'female', levels: ['advanced'] }),
+  C('Night Owls', { audience: 'male', inactive: true }), C('Old', { frozen: true }),
+];
+
+test('the clan search matches name, mentor and level, every word', () => {
+  assert.deepEqual(filterClans(board, { ...NO_FILTERS, q: 'kashif girls' }).map((c) => c.id), ['Girls Circle']);
+  assert.deepEqual(filterClans(board, { ...NO_FILTERS, q: 'advanced' }).map((c) => c.id), ['Girls Circle']);
+});
+
+test('clan filters combine, and each facet counts given the others', () => {
+  const f = { ...NO_FILTERS, availability: 'taking', audience: 'mixed' };
+  assert.deepEqual(filterClans(board, f).map((c) => c.id), ['Alpha', 'Beta', 'Old']);
+  assert.deepEqual(filterClans(board, { ...NO_FILTERS, state: 'finished' }).map((c) => c.id), ['Old']);
+  const kinds = facetCounts(board, { ...NO_FILTERS, availability: 'taking' }, 'kind');
+  assert.equal(kinds.standing, 1);
+  assert.equal(kinds.cohort, 3);
+});
+
+test('every clan picker gets the search and filters, not just taking / not taking', () => {
+  const src = read('components/shared/clan-suggest/ClanBoard.tsx');
+  assert.match(src, /<ClanFilterBar/);
+  assert.doesNotMatch(src, /'Not taking people'\]\] as const/);
+  const move = read('components/shared/pool/MoveClans.tsx');
+  assert.equal((move.match(/<ClanFilterBar/g) || []).length, 2);
+  assert.match(move, /folded=\{sourcesFolded/);
+});

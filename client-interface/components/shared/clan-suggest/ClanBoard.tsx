@@ -3,6 +3,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronRight, Users2 } from 'lucide-react';
 import { ClanCard } from '@/components/shared/clan-suggest/ClanCard';
+import { ClanFilterBar } from '@/components/shared/clan-suggest/ClanFilterBar';
+import { NO_FILTERS, filterClans, type ClanFilters } from '@/lib/clans/filter';
 import {
   boardSummary, isTaking, sortForPicking, type ClanCardData, type ClanFit,
 } from '@/lib/clans/suggest';
@@ -62,8 +64,10 @@ export function ClanBoard<T extends ClanCardData>({
   unplaced?: number;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const [filter, setFilter] = useState<'all' | 'taking' | 'not'>('all');
+  const [filters, setFilters] = useState<ClanFilters>(NO_FILTERS);
   const excludedSet = useMemo(() => new Set(excluded), [excluded]);
+  // A clan left out of this run is not taking anybody in it.
+  const taking = useMemo(() => (c: ClanCardData) => isTaking(c) && !excludedSet.has(c.id), [excludedSet]);
   // A clan left out of this run takes nobody in it, so it does not count as taking people or as free seats.
   const summary = useMemo(() => {
     const all = boardSummary(clans, planned);
@@ -74,9 +78,11 @@ export function ClanBoard<T extends ClanCardData>({
 
   const shown = useMemo(() => {
     const ordered = onChange ? sortForPicking(clans, suggestedId) : [...clans];
-    if (filter === 'all') return ordered;
-    return ordered.filter((c) => (filter === 'taking') === (isTaking(c) && !excludedSet.has(c.id)));
-  }, [clans, onChange, suggestedId, filter, excludedSet]);
+    const out = filterClans(ordered, filters, { taking });
+    // The chosen clan stays in view whatever the filters say.
+    const chosen = onChange && value ? ordered.find((c) => c.id === value) : null;
+    return chosen && !out.includes(chosen) ? [chosen, ...out] : out;
+  }, [clans, onChange, suggestedId, filters, taking, value]);
 
   const stat = (n: number | string, label: string, tone = 'text-foreground') => (
     <span className="whitespace-nowrap"><span className={`font-semibold tabular-nums ${tone}`}>{n}</span> {label}</span>
@@ -124,26 +130,28 @@ export function ClanBoard<T extends ClanCardData>({
             </p>
           )}
           {clans.length > 4 && (
-            <div className="inline-flex rounded-lg border border-border p-0.5 text-xs" role="group" aria-label="Show clans">
-              {([['all', 'All'], ['taking', 'Taking people'], ['not', 'Not taking people']] as const).map(([key, label]) => (
-                <button
-                  key={key} type="button" onClick={() => setFilter(key)} aria-pressed={filter === key}
-                  className={`rounded-md px-2.5 py-1 ${filter === key ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <ClanFilterBar
+              clans={clans}
+              value={filters}
+              onChange={setFilters}
+              taking={taking}
+              facets={showProgram ? ['availability', 'kind', 'audience', 'level', 'state'] : ['availability', 'kind', 'audience', 'level']}
+              trailing={<span className="text-xs tabular-nums text-muted-foreground">{shown.length} of {clans.length}</span>}
+            />
           )}
           {!clans.length ? (
             <p className="text-sm text-muted-foreground">This programme has no clans yet. Create one first.</p>
           ) : !shown.length ? (
-            <p className="text-sm text-muted-foreground">No clan matches this filter.</p>
+            <p className="text-sm text-muted-foreground">
+              No clan matches.{' '}
+              <button type="button" onClick={() => setFilters(NO_FILTERS)} className="font-medium text-brand-700 hover:underline dark:text-brand-300">Clear the filters</button>
+            </p>
           ) : (
+            <div className="@container">
             <div
               role={onChange ? 'radiogroup' : undefined}
               aria-label={onChange ? title : undefined}
-              className={`grid gap-2 ${onChange ? '' : 'sm:grid-cols-2'}`}
+              className={`grid gap-2 ${onChange ? '@2xl:grid-cols-2' : 'sm:grid-cols-2'}`}
             >
               {shown.map((c) => {
                 const out = excludedSet.has(c.id);
@@ -171,6 +179,7 @@ export function ClanBoard<T extends ClanCardData>({
                   />
                 );
               })}
+            </div>
             </div>
           )}
         </div>
