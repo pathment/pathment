@@ -36,6 +36,35 @@ import { extractApiErrorMessage } from '@/lib/utils/api-error';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+type KindFilter = 'all' | 'cohort' | 'standing';
+type StatusFilter = 'all' | 'active' | 'inactive' | 'finished';
+const KIND_FILTERS: [KindFilter, string][] = [['all', 'All types'], ['cohort', 'Cohort'], ['standing', 'Standing']];
+const STATUS_FILTERS: [StatusFilter, string][] = [['all', 'Any status'], ['active', 'Active'], ['inactive', 'Paused or ended'], ['finished', 'Finished programme']];
+
+/** Where a clan sits for the status filter: finished (frozen) wins, then not running, else active. */
+const statusOf = (c: MovableClan): Exclude<StatusFilter, 'all'> => (c.frozen ? 'finished' : c.inactive ? 'inactive' : 'active');
+
+function FilterChips<T extends string>({ label, value, onChange, options, counts }: {
+  label: string; value: T; onChange: (v: T) => void; options: [T, string][]; counts: Record<string, number>;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={label}>
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          type="button"
+          role="radio"
+          aria-checked={value === key}
+          onClick={() => onChange(key)}
+          className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${value === key ? 'border-brand-600 bg-brand-600 text-white' : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+        >
+          {text}<span className={`ml-1 tabular-nums ${value === key ? 'text-white/80' : 'text-muted-foreground/70'}`}>{counts[key] ?? 0}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Step({ n, title, hint, children, done = false }: {
   n: number; title: string; hint?: string; children: React.ReactNode; done?: boolean;
 }) {
@@ -62,6 +91,8 @@ export function MoveClans() {
   const [programId, setProgramId] = useState('');
   const [fromIds, setFromIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
+  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [leftBehind, setLeftBehind] = useState<Set<string>>(new Set());
   const [withMentors, setWithMentors] = useState(true);
   const [mode, setMode] = useState<'existing' | 'new'>('existing');
@@ -115,14 +146,43 @@ export function MoveClans() {
     if (move && move.status !== 'running') invalidate(qk.handoverPool.all);
   }, [move, invalidate]);
 
+  // This programme's clans, before the type and status filters: the chips count from it.
+  const programClans = useMemo(
+    () => (options?.clans ?? []).filter((c) => !programId || c.programId === programId),
+    [options, programId],
+  );
+  const kindCounts = useMemo(() => {
+    const n: Record<string, number> = { all: 0, cohort: 0, standing: 0 };
+    for (const c of programClans) {
+      if (statusFilter !== 'all' && statusOf(c) !== statusFilter) continue;
+      n.all += 1; n[c.kind === 'standing' ? 'standing' : 'cohort'] += 1;
+    }
+    return n;
+  }, [programClans, statusFilter]);
+  const statusCounts = useMemo(() => {
+    const n: Record<string, number> = { all: 0, active: 0, inactive: 0, finished: 0 };
+    for (const c of programClans) {
+      if (kindFilter !== 'all' && (c.kind === 'standing' ? 'standing' : 'cohort') !== kindFilter) continue;
+      n.all += 1; n[statusOf(c)] += 1;
+    }
+    return n;
+  }, [programClans, kindFilter]);
+
   const sources = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return (options?.clans ?? [])
-      .filter((c) => !programId || c.programId === programId)
+    return programClans
+      .filter((c) => kindFilter === 'all' || (c.kind === 'standing' ? 'standing' : 'cohort') === kindFilter)
+      .filter((c) => statusFilter === 'all' || statusOf(c) === statusFilter)
       .filter((c) => !needle || `${c.name} ${c.lead?.name || ''}`.toLowerCase().includes(needle))
       // Clans with people first; empty clans are rarely what anyone means to move.
       .sort((a, b) => Number(b.seated > 0) - Number(a.seated > 0) || a.name.localeCompare(b.name));
-  }, [options, programId, search]);
+  }, [programClans, kindFilter, statusFilter, search]);
+  // Selecting "all shown" skips empty clans: there is nobody in them to move.
+  const shownWithPeople = sources.filter((c) => c.seated > 0).map((c) => c.id);
+  const allShownPicked = shownWithPeople.length > 0 && shownWithPeople.every((id) => fromIds.includes(id));
+  const toggleAllShown = () => setFromIds((ids) => (allShownPicked
+    ? ids.filter((id) => !shownWithPeople.includes(id))
+    : [...new Set([...ids, ...shownWithPeople])]));
 
   const moving: MovingMentee[] = useMemo(
     () => (preview?.mentees ?? []).filter((m) => !leftBehind.has(m.id)),
@@ -209,6 +269,15 @@ export function MoveClans() {
           {fromIds.length > 0 && (
             <button type="button" onClick={() => setFromIds([])} className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
               Clear {plural(fromIds.length, 'clan')}
+            </button>
+          )}
+        </div>
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <FilterChips label="Clan type" value={kindFilter} onChange={setKindFilter} options={KIND_FILTERS} counts={kindCounts} />
+          <FilterChips label="Clan status" value={statusFilter} onChange={setStatusFilter} options={STATUS_FILTERS} counts={statusCounts} />
+          {shownWithPeople.length > 0 && (
+            <button type="button" onClick={toggleAllShown} className="ml-auto text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+              {allShownPicked ? 'Unselect' : 'Select'} all {plural(shownWithPeople.length, 'clan')} shown
             </button>
           )}
         </div>
