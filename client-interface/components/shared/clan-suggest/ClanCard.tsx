@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { CalendarCheck, Check, ShieldCheck, Sparkles, Star, Users } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, Check, ShieldCheck, Sparkles, Star } from 'lucide-react';
 import { ClanStatusBadge } from '@/components/shared/ClanStatusBadge';
 import {
   audienceHint, audienceLabel, fitChips, seatsText,
@@ -135,51 +135,90 @@ export function ClanCard({
   badges?: ReactNode;
   footer?: ReactNode;
 }) {
-  const levels = clan.levels?.length ? clan.levels.join(', ') : 'Any level';
+  const levels = clan.levels?.length
+    ? clan.levels.map((l) => l.charAt(0).toUpperCase() + l.slice(1)).join(', ')
+    : 'Any level';
   const warning = disabledReason || clan.problem || note;
+  const initials = clan.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+  const seated = (clan.seated || 0) + planned;
+  const reviewTone = clan.activity === 'regular' ? 'text-emerald-700 dark:text-emerald-400'
+    : clan.activity === 'irregular' ? 'text-amber-700 dark:text-amber-300'
+      : clan.activity === 'none' ? 'text-rose-600 dark:text-rose-400' : 'text-foreground';
+  const tile = (label: string, value: ReactNode, sub?: ReactNode, tone = 'text-foreground', title?: string) => (
+    <span className="min-w-0 rounded-lg bg-muted/50 px-2 py-1.5" title={title}>
+      <span className="block truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className={`block truncate text-sm font-semibold tabular-nums ${tone}`}>
+        {value}{sub ? <span className="ml-1 text-[11px] font-normal text-muted-foreground">{sub}</span> : null}
+      </span>
+    </span>
+  );
   const body = (
-    <>
-      {onSelect && (
-        <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300'}`}>
-          {selected && <Check className="h-3 w-3" strokeWidth={3} aria-hidden />}
+    <span className="block min-w-0 flex-1">
+      {/* Who it is: a mark, the name, who leads it and for which level. */}
+      <span className="flex items-start gap-3">
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 bg-cover bg-center text-sm font-semibold text-white shadow-sm"
+          style={clan.avatarUrl ? { backgroundImage: `url(${clan.avatarUrl})` } : undefined}
+          aria-hidden
+        >
+          {clan.avatarUrl ? null : initials}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-sm font-semibold text-foreground">{clan.name}</span>
+            {suggested && (
+              <Chip className="bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300"><Sparkles className="h-3 w-3" aria-hidden />Suggested</Chip>
+            )}
+            {preferred && <Chip className="bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"><Star className="h-3 w-3" aria-hidden />{preferredLabel}</Chip>}
+          </span>
+          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+            <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />
+            <span className="truncate">{clan.lead?.name ? clan.lead.name : <span className="text-amber-700 dark:text-amber-300">No lead mentor</span>} · {levels}</span>
+          </span>
+          {showProgram && clan.programName && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{clan.programName}</span>}
+        </span>
+        {onSelect && (
+          <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${selected ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 dark:border-slate-600'}`}>
+            {selected && <Check className="h-3 w-3" strokeWidth={3} aria-hidden />}
+          </span>
+        )}
+      </span>
+
+      {/* What kind of clan. */}
+      <span className="mt-2.5 flex flex-wrap items-center gap-1">
+        <AudienceChip clan={clan} />
+        {clan.kind === 'standing' && <Chip className="bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">Standing</Chip>}
+        <ClanStatusBadge status={clan.status} />
+        {badges}
+      </span>
+
+      {/* How it is doing, at a glance. */}
+      <span className="mt-3 grid grid-cols-3 gap-1.5">
+        {tile('Attending', clan.active, clan.paused ? `+${clan.paused} paused` : undefined)}
+        {tile('Seats', clan.cap ? `${seated}/${clan.cap}` : seated, planned ? `+${planned}` : clan.cap ? undefined : 'no limit',
+          clan.cap && seated > clan.cap ? 'text-rose-600 dark:text-rose-400' : 'text-foreground')}
+        {tile('Reviews', clan.activity ? `${clan.reviewWeeks ?? 0}/4` : '—', clan.activity ? 'wks' : undefined, reviewTone,
+          clan.lastReviewAt ? `Last review ${ago(clan.lastReviewAt)}` : undefined)}
+      </span>
+      {clan.cap ? (
+        <span className="mt-2 block">
+          <SeatsBar clan={clan} planned={planned} />
+          <span className="mt-1 block text-[11px] tabular-nums text-muted-foreground">{seatsText(clan, planned)}{planned ? ` (+${planned} now)` : ''}</span>
+        </span>
+      ) : null}
+
+      {fit && <span className="mt-2 block"><ClanFitChips fit={fit} clan={clan} /></span>}
+      {warning && (
+        <span className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />{warning}
         </span>
       )}
-      <span className="min-w-0 flex-1 space-y-1.5">
-        <span className="flex flex-wrap items-center gap-1.5">
-          <span className="truncate text-sm font-medium text-foreground">{clan.name}</span>
-          {suggested && (
-            <Chip className="bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300"><Sparkles className="h-3 w-3" aria-hidden />Suggested</Chip>
-          )}
-          {preferred && <Chip className="bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"><Star className="h-3 w-3" aria-hidden />{preferredLabel}</Chip>}
-          <AudienceChip clan={clan} />
-          {clan.kind === 'standing' && <Chip className="bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">Standing</Chip>}
-          <ClanStatusBadge status={clan.status} />
-          {badges}
-        </span>
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-          {showProgram && clan.programName && <span className="truncate">{clan.programName}</span>}
-          <span className="inline-flex items-center gap-1">
-            <ShieldCheck className="h-3 w-3" aria-hidden />{clan.lead?.name ? clan.lead.name : 'No lead mentor'}
-          </span>
-          <span>{levels}</span>
-        </span>
-        <SeatsBar clan={clan} planned={planned} />
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
-          <span className="inline-flex items-center gap-1">
-            <Users className="h-3 w-3" aria-hidden />{clan.active} attending{clan.paused ? ` · ${clan.paused} paused` : ''}
-          </span>
-          <span>{seatsText(clan, planned)}{planned ? ` (+${planned} now)` : ''}</span>
-          <ReviewActivity clan={clan} />
-        </span>
-        {fit && <ClanFitChips fit={fit} clan={clan} />}
-        {warning && <span className="block text-xs font-medium text-amber-700 dark:text-amber-300">{warning}</span>}
-        {footer}
-      </span>
-    </>
+      {footer && <span className="mt-2 block">{footer}</span>}
+    </span>
   );
 
-  const frame = `flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
-    selected ? 'border-brand-500 bg-brand-50/60 ring-1 ring-brand-500/30 dark:bg-brand-950/20' : 'border-border bg-card'
+  const frame = `flex h-full w-full items-start rounded-2xl border p-3.5 text-left transition-all ${
+    selected ? 'border-brand-500 bg-brand-50/60 shadow-sm ring-1 ring-brand-500/30 dark:bg-brand-950/20' : 'border-border bg-card'
   }`;
   if (!onSelect) return <div className={frame}>{body}</div>;
   return (
@@ -190,7 +229,7 @@ export function ClanCard({
       disabled={!!disabledReason}
       onClick={onSelect}
       className={`${frame} focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-        disabledReason ? 'cursor-not-allowed opacity-60' : selected ? '' : 'hover:border-brand-300 hover:bg-muted/40'
+        disabledReason ? 'cursor-not-allowed opacity-60' : selected ? '' : 'hover:-translate-y-px hover:border-brand-300 hover:shadow-md'
       }`}
     >
       {body}

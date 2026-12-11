@@ -17,10 +17,11 @@ interface DrawerProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
-  /** Panel width. sm = max-w-md, md = max-w-lg, lg = max-w-xl, xl = max-w-3xl.
+  /** Panel width. sm = max-w-md, md = max-w-lg, lg = max-w-xl, xl = max-w-3xl,
+   *  2xl = max-w-6xl for a whole workflow on one screen (Move clans).
    *  `xl` is for dense settings forms with side-by-side fields — anything
    *  narrower makes a date + time pair wrap onto two lines. */
-  width?: "sm" | "md" | "lg" | "xl";
+  width?: "sm" | "md" | "lg" | "xl" | "2xl";
   /** Override stacking when nested above another sheet (e.g. notification drawer). */
   zClass?: string;
   /**
@@ -34,7 +35,7 @@ interface DrawerProps {
   children: ReactNode;
 }
 
-const WIDTHS = { sm: "max-w-md", md: "max-w-lg", lg: "max-w-xl", xl: "max-w-3xl" } as const;
+const WIDTHS = { sm: "max-w-md", md: "max-w-lg", lg: "max-w-xl", xl: "max-w-3xl", "2xl": "max-w-6xl" } as const;
 // Shared with every other drawer, so a second implementation cannot drift.
 const DURATION = DRAWER_DURATION;
 

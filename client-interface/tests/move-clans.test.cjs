@@ -154,5 +154,7 @@ test('every clan picker gets the search and filters, not just taking / not takin
   assert.doesNotMatch(src, /'Not taking people'\]\] as const/);
   const move = read('components/shared/pool/MoveClans.tsx');
   assert.equal((move.match(/<ClanFilterBar/g) || []).length, 2);
-  assert.match(move, /folded=\{sourcesFolded/);
+  // Who moves and where are planned in a wide drawer, on one screen.
+  assert.match(move, /<Drawer[\s\S]*?width="2xl"/);
+  assert.match(move, /setPlanning\(true\)/);
 });

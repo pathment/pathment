@@ -10,6 +10,7 @@ import {
   clanMoveApi, type ClanMove, type MovableClan, type MovingMentee,
 } from '@/lib/services/handover-pool-api';
 import { ClanCard } from '@/components/shared/clan-suggest/ClanCard';
+import { Drawer } from '@/components/shared/Drawer';
 import { ClanFilterBar } from '@/components/shared/clan-suggest/ClanFilterBar';
 import { NO_FILTERS, filterClans, type ClanFilters } from '@/lib/clans/filter';
 import { ClanBoard } from '@/components/shared/clan-suggest/ClanBoard';
@@ -85,7 +86,8 @@ export function MoveClans() {
   const [sourceFilters, setSourceFilters] = useState<ClanFilters>(NO_FILTERS);
   const [targetFilters, setTargetFilters] = useState<ClanFilters>(NO_FILTERS);
   // Answered steps fold to one line, so the next one is in view.
-  const [sourcesFolded, setSourcesFolded] = useState(false);
+  // Who moves and where they go are planned in a drawer, on one screen.
+  const [planning, setPlanning] = useState(false);
   const [whoFolded, setWhoFolded] = useState(true);
   const [leftBehind, setLeftBehind] = useState<Set<string>>(new Set());
   const [withMentors, setWithMentors] = useState(true);
@@ -180,7 +182,6 @@ export function MoveClans() {
   const over = allocation ? overfilled(allocation.groups, receivable) : new Map<string, number>();
   const clanName = (id: string) => preview?.targets.find((t) => t.id === id)?.name || 'a clan';
   const several = layout !== 'one';
-  const destination = several ? plural(groups.length, 'clan') : targetName;
   const ready = several
     ? moving.length > 0 && groups.length > 0 && !allocation?.unplaced.length
     : moving.length > 0 && (mode === 'existing' ? !!target?.canReceive : !!newName.trim());
@@ -203,7 +204,7 @@ export function MoveClans() {
   const changeProgram = (id: string) => { setProgramId(id); setFromIds([]); setToClanId(null); };
 
   const reset = () => {
-    setMoveIds([]); setLayout('one'); setSpreadIds([]); setFromIds([]); setSourcesFolded(false); setWhoFolded(true); setToClanId(null); setLeftBehind(new Set());
+    setMoveIds([]); setLayout('one'); setSpreadIds([]); setFromIds([]); setPlanning(false); setWhoFolded(true); setToClanId(null); setLeftBehind(new Set());
     setNewName(''); setNewLead(''); setNewAudience(null); setMode('existing');
   };
 
@@ -284,17 +285,12 @@ export function MoveClans() {
   );
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
-    {/* Room at the bottom on small screens, so the slim bar never sits on the last step. */}
-    <div className={`min-w-0 space-y-4 ${hasGroup ? 'pb-24 lg:pb-0' : ''}`}>
+    <div className="space-y-4">
       <Step
         n={1}
         title="Which clans are you moving?"
         hint="Pick one or more clans of the same programme. Everyone in them moves unless you leave someone out in the next step."
         done={fromIds.length > 0}
-        folded={sourcesFolded && fromIds.length > 0}
-        onToggle={fromIds.length > 0 ? () => setSourcesFolded((v) => !v) : undefined}
-        summary={(options?.clans ?? []).filter((c) => fromIds.includes(c.id)).map((c) => c.name).join(', ')}
       >
         {(options?.programs?.length ?? 0) > 1 && (
           <div className="mb-3">
@@ -350,22 +346,46 @@ export function MoveClans() {
           </div>
         )}
         {fromIds.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <div className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-card/95 px-4 py-3 shadow-lg backdrop-blur dark:border-brand-500/30">
             <span className="text-sm text-muted-foreground">
               <span className="font-semibold text-foreground">{plural(fromIds.length, 'clan')}</span> picked
               <button type="button" onClick={() => setFromIds([])} className="ml-3 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">Clear</button>
             </span>
             <button
               type="button"
-              onClick={() => setSourcesFolded(true)}
+              onClick={() => setPlanning(true)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
             >
-              Next: who moves <ArrowRight className="h-4 w-4" aria-hidden />
+              Next: who moves and where <ArrowRight className="h-4 w-4" aria-hidden />
             </button>
           </div>
         )}
       </Step>
 
+      <MoveHistory moves={history ?? []} onOpen={(id) => setMoveIds([id])} />
+
+      <Drawer
+        open={planning && fromIds.length > 0}
+        onClose={() => setPlanning(false)}
+        width="2xl"
+        title={`Move ${plural(fromIds.length, 'clan')}`}
+        subtitle={(options?.clans ?? []).filter((c) => fromIds.includes(c.id)).map((c) => c.name).join(' + ')}
+        footer={(
+          <div className="flex w-full flex-wrap items-center gap-3">
+            <button type="button" onClick={() => setPlanning(false)} className="rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted">
+              Back to clans
+            </button>
+            {!ready && hasGroup && (
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden /><span className="truncate">{notReady}</span>
+              </span>
+            )}
+            <span className="ml-auto">{moveButton(false)}</span>
+          </div>
+        )}
+      >
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="min-w-0 space-y-4">
       {fromIds.length > 0 && (
         <Step
           n={2}
@@ -591,10 +611,8 @@ export function MoveClans() {
         </Step>
       )}
 
-      <MoveHistory moves={history ?? []} onOpen={(id) => setMoveIds([id])} />
-    </div>
-
-    <aside className="hidden lg:sticky lg:top-4 lg:block" aria-label="Your move">
+          </div>
+    <aside className="lg:sticky lg:top-0" aria-label="Your move">
       <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Your move</h2>
         {!hasGroup || !preview ? (
@@ -680,32 +698,12 @@ export function MoveClans() {
               </ul>
             </details>
 
-            {!ready && (
-              <p className="mt-4 flex items-start gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />{notReady}
-              </p>
-            )}
-            <div className="mt-4">{moveButton(true)}</div>
           </>
         )}
       </div>
     </aside>
-
-    {hasGroup && preview && (
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
-        <div className="mx-auto flex max-w-3xl items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-foreground">
-              {plural(moving.length, 'mentee')} <ArrowRight className="mx-1 inline h-3.5 w-3.5 text-brand-600" aria-hidden /> {destination}
-            </p>
-            <p className={`truncate text-xs ${ready ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-300'}`}>
-              {ready ? `${plural(doneTasks + openTasks, 'task')} come with them` : notReady}
-            </p>
-          </div>
-          {moveButton(false)}
         </div>
-      </div>
-    )}
+      </Drawer>
     </div>
   );
 }
