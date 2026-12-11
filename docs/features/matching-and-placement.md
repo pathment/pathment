@@ -36,6 +36,7 @@ Every screen that proposes a clan for somebody uses the **same rules** and shows
 | Old candidate pool → *Clan capacity* | selected candidates | `poolPlacementService.preview` | `SelectionTab` |
 | Handover pool → *Suggested placements* / *Take them* | mentees a mentor offered on | `handoverPoolService.suggest` / `claimableClans` | `PoolSuggestionsPanel`, `ClaimDrawer` (admin and mentor) |
 | Clan change (mentee's own ask, admin decision, mentor transfer) | one mentee | `clanDestinationService.list` | `ClanDestinationPicker` |
+| Handover pool → *Move clans* | every mentee of one or more clans, as a group | `clanMoveService.preview` (`suggest` with the group's size and gender) | `MoveClans` (`ClanBoard` pick-one) |
 
 - **Rules:** `server/src/services/clanSuggest.js` (pure; pinned in `tests/unit/clan-suggest.test.js`).
   Never suggested: inactive/archived, full (paused mentees hold a seat), a clan with a
@@ -57,6 +58,18 @@ Every screen that proposes a clan for somebody uses the **same rules** and shows
   `tests/one-way-to-suggest-a-clan.test.cjs`) and `components/shared/clan-suggest/` —
   `ClanCard`, `ClanBoard` (summary + cards; read-only, pick-one, or exclude-from-run),
   `PlacementRows` (person → suggested clan, editable), `ClanAudienceField`.
+
+### Move clans (handover pool)
+
+`clan.merge` (role *Clan mover*, programme scope; super admin holds it) moves a whole clan's
+mentees — tasks, submissions with attachments, feedback, roadmap progress, daily log,
+schedule — into another clan of the same programme, or into a standing clan made on the
+spot (`clan.create` too). Same code as `scripts/merge-clans-into-clan.js`:
+`clanMergeService.merge`, one transaction per mentee, unfinished work in a live source clan
+closed so it is never reviewed twice, frozen cohort sources copied from and left as they
+are, the source mentors added as co-mentors unless turned off. It runs in the background
+as a `clan_moves` row (migration 170) the screen polls; a row still `running` after 10
+minutes reads as `interrupted`. Routes: `/api/handover-pool/clan-moves/*`.
 
 Add a new placement screen by passing people and clans to `clanSuggest.plan` and rendering
 `ClanBoard` / `PlacementRows` — not by writing another ranking.

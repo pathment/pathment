@@ -25,7 +25,7 @@ server/             Express API, Sequelize models, workers, socket, public API v
   src/publicApi/    external API v1 (API-key auth, own error envelope)
   src/integrations/ API keys, pull connectors, field mapping, sync
   src/webhooks/     outgoing signed webhooks
-  scripts/migrations/  numbered, idempotent schema migrations (highest: 157)
+  scripts/migrations/  numbered, idempotent schema migrations (highest: 170)
   tests/            Jest, 172 test files
 client-interface/   Next.js App Router
   app/              routes, role-first: (auth) (public) admin mentor mentee platform …

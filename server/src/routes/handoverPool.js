@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const handoverPoolController = require('../controllers/handoverPoolController');
+const clanMoveController = require('../controllers/clanMoveController');
 const { authenticate, authorize } = require('../middlewares/auth');
 
 /**
@@ -17,6 +18,19 @@ const { authenticate, authorize } = require('../middlewares/auth');
  * middleware cannot see either until the body is read.
  */
 const mentorOrAdmin = [authenticate, authorize(['mentor', 'admin'])];
+
+/*
+ * Move clans: a whole clan's mentees, with their work, into another clan.
+ * `clan.merge` is checked per programme in clanMoveService — whoever holds it
+ * (a super admin, or anyone given the Clan mover role) may use these, whatever
+ * their account type, so authentication is the only gate here. Declared before
+ * `/:entryId` so "clan-moves" is never read as an entry id.
+ */
+router.get('/clan-moves/options', authenticate, clanMoveController.options);
+router.post('/clan-moves/preview', authenticate, clanMoveController.preview);
+router.get('/clan-moves', authenticate, clanMoveController.list);
+router.post('/clan-moves', authenticate, clanMoveController.start);
+router.get('/clan-moves/:moveId', authenticate, clanMoveController.get);
 
 router.get('/', mentorOrAdmin, handoverPoolController.list);
 router.get('/overview', mentorOrAdmin, handoverPoolController.overview);

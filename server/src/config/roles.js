@@ -49,6 +49,16 @@ const ROLES = {
     description: 'Reviews pool candidates\' qualifying work. Does not make them their mentor.',
     permissions: [P.POOL_REVIEW]
   },
+  // Granted at PROGRAM scope to anybody — a programme admin, a lead mentor, an
+  // operator — who should be able to move clans' mentees, with their work,
+  // into another clan from the handover pool. Admin-tier (it opens the admin
+  // area), but the only admin screen it reaches is the handover pool.
+  clan_mover: {
+    label: 'Clan mover',
+    scope: 'program',
+    description: 'Moves clans\' mentees, with their work and history, into another clan of the programme.',
+    permissions: [P.CLAN_MERGE, P.CLAN_CREATE]
+  },
   intake_manager: {
     label: 'Intake manager',
     scope: 'org',

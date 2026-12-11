@@ -217,13 +217,18 @@ export function AssignToClansDrawer({
                   onChange={(e) => setSettings((s) => ({ ...s, capacity: e.target.value ? parseInt(e.target.value, 10) : null }))}
                   className={`w-28 ${inp}`} />
               </label>
-              <label className="flex items-center gap-1.5 text-foreground">
+              <div className="flex items-center gap-1.5 text-foreground">
                 Spread
-                <select value={settings.balanceMode} onChange={(e) => setSettings((s) => ({ ...s, balanceMode: e.target.value as 'even' | 'fill' }))} className={inp}>
-                  <option value="even">Evenly — lightest clan first</option>
-                  <option value="fill">Fill one clan, then the next</option>
-                </select>
-              </label>
+                <div className="inline-flex rounded-lg border border-border p-0.5" role="group" aria-label="Spread">
+                  {([['even', 'Evenly — lightest clan first'], ['fill', 'Fill one clan, then the next']] as const).map(([key, label]) => (
+                    <button key={key} type="button" aria-pressed={settings.balanceMode === key}
+                      onClick={() => setSettings((s) => ({ ...s, balanceMode: key }))}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium ${settings.balanceMode === key ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-4">
               {check('matchGender', "Girls to girls' clans, boys to boys'", "A clan is for girls or boys when an admin set it, or when nearly all its mentees are. Mixed clans take anyone.")}
@@ -256,7 +261,9 @@ export function AssignToClansDrawer({
           title="The programme's clans"
           description={`Grey is who is in each clan now; colour is who this run adds. ${audienceLabel('female')} and ${audienceLabel('male')} clans only get their own; mixed clans take anyone.`}
           collapsible
-          defaultOpen
+          // The people are what you work on here; the board's summary line
+          // stays in view and the cards open on demand.
+          defaultOpen={unassigned > 0}
         />
 
         {loading ? (

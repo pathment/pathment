@@ -22,6 +22,8 @@ export const PERMISSIONS = {
   MENTEE_MANAGE: 'mentee.manage',
   MENTEE_ADD: 'mentee.add',
   MENTEE_TRANSFER: 'mentee.transfer',
+  /** Move a whole clan's mentees, with their work, into another clan (handover pool). */
+  CLAN_MERGE: 'clan.merge',
   USER_MANAGE: 'user.manage',
   TASK_ASSIGN: 'task.assign',
   TASK_REVIEW: 'task.review',

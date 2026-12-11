@@ -156,6 +156,10 @@ export const qk = {
     overview: (programId?: string | null) => ['handover-pool', 'overview', programId ?? ''] as const,
     claimableClans: ['handover-pool', 'claimable-clans'] as const,
     suggestions: (programId?: string | null) => ['handover-pool', 'suggestions', programId ?? ''] as const,
+    clanMoveOptions: (programId?: string | null) => ['handover-pool', 'clan-moves', 'options', programId ?? ''] as const,
+    clanMovePreview: (fromClanIds: readonly string[]) => ['handover-pool', 'clan-moves', 'preview', [...fromClanIds].sort().join(',')] as const,
+    clanMoves: ['handover-pool', 'clan-moves', 'list'] as const,
+    clanMove: (id: string) => ['handover-pool', 'clan-moves', 'one', id] as const,
   },
 
   me: {

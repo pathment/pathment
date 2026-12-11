@@ -98,6 +98,104 @@ export interface PoolOverview {
   recentlyWithdrawn: PoolEntry[];
 }
 
+/* ── Move clans: a whole clan's mentees, with their work, into another clan ── */
+
+/** A clan on the move screen: the shared card, plus whether people may be moved INTO it. */
+export interface MovableClan extends ClanCardData {
+  frozen?: boolean;
+  programClosed?: boolean;
+  canReceive: boolean;
+  receiveProblem: string | null;
+}
+
+export interface ClanMoveOptions {
+  /** Holds clan.merge across the whole workspace. */
+  unrestricted: boolean;
+  /** May create the clan to move into (needs a programme picked). */
+  canCreateClan: boolean;
+  /** Who could lead a new clan: the mentors already working in these clans. */
+  mentors: { id: string; firstName: string; lastName: string; email: string; profilePictureUrl: string | null }[];
+  programs: { id: string; name: string; closed: boolean }[];
+  clans: MovableClan[];
+}
+
+export interface MovingMentee {
+  id: string;
+  name: string;
+  email: string | null;
+  avatarUrl: string | null;
+  gender: 'female' | 'male' | null;
+  suspended: boolean;
+  /** Paused in every clan they are leaving. */
+  paused: boolean;
+  clanIds: string[];
+  /** Finished and unfinished tasks that come with them. */
+  done: number;
+  open: number;
+}
+
+export interface ClanMovePreview {
+  programId: string;
+  sources: { id: string; name: string; kind: string; frozen: boolean }[];
+  mentees: MovingMentee[];
+  mentors: { id: string; name: string; avatarUrl: string | null; role: string }[];
+  group: { size: number; gender: 'female' | 'male' | null; female: number; male: number; unknown: number; openTasks: number; doneTasks: number };
+  suggestedClanId: string | null;
+  suggestedReason: string | null;
+  targets: MovableClan[];
+}
+
+export interface ClanMove {
+  id: string;
+  status: 'running' | 'done' | 'failed' | 'interrupted';
+  progress: { done?: number; total?: number; failed?: number };
+  error: string | null;
+  fromClans: { id: string; name: string }[];
+  toClan: { id: string; name: string } | null;
+  menteeIds: string[] | null;
+  withMentors: boolean;
+  startedBy: { id: string; name: string } | null;
+  createdAt: string;
+  finishedAt: string | null;
+  totals: {
+    moved: number; failed: number; tasks: number; submissions: number; feedback: number; files: number;
+    roadmaps: number; logs: number; retired: number; leftBehind: number; mentorsAdded: string[];
+  } | null;
+  failures: { name: string; error: string }[];
+}
+
+export interface StartClanMove {
+  fromClanIds: string[];
+  toClanId?: string | null;
+  newClan?: { name: string; leadMentorId?: string | null; tags?: string[] } | null;
+  /** A chosen few; leave out to move everybody. */
+  menteeIds?: string[] | null;
+  /** Add the source clans' mentors to the target as co-mentors (default on). */
+  withMentors?: boolean;
+}
+
+export const clanMoveApi = {
+  options: (programId?: string | null) =>
+    apiClient
+      .get<{ data: ClanMoveOptions }>(`/handover-pool/clan-moves/options${programId ? `?programId=${programId}` : ''}`)
+      .then((r) => r.data),
+
+  preview: (fromClanIds: string[]) =>
+    apiClient
+      .post<{ data: ClanMovePreview }>('/handover-pool/clan-moves/preview', { fromClanIds })
+      .then((r) => r.data),
+
+  /** Starts it and answers at once; poll `get` until it is no longer running. */
+  start: (input: StartClanMove) =>
+    apiClient.post<{ data: ClanMove }>('/handover-pool/clan-moves', input).then((r) => r.data),
+
+  get: (id: string) =>
+    apiClient.get<{ data: ClanMove }>(`/handover-pool/clan-moves/${id}`).then((r) => r.data),
+
+  list: () =>
+    apiClient.get<{ data: { moves: ClanMove[] } }>('/handover-pool/clan-moves').then((r) => r.data.moves),
+};
+
 export const handoverPoolApi = {
   list: (params: { programId?: string | null; status?: string } = {}) => {
     const qs = new URLSearchParams();

@@ -33,7 +33,7 @@ function invalidateCustomRoles() { _customRoles.clear(); }
 
 // Built-in roles that constitute "admin area" access (org/program tier - NOT
 // clan roles like lead_mentor). Used by hasAdminAccess().
-const ADMIN_TIER_ROLES = new Set(['super_admin', 'program_admin', 'intake_manager', 'people_admin', 'moderator', 'analyst']);
+const ADMIN_TIER_ROLES = new Set(['super_admin', 'program_admin', 'intake_manager', 'people_admin', 'moderator', 'analyst', 'clan_mover']);
 
 // Scope hierarchy for "minimum scope" checks (org is broadest).
 const SCOPE_RANK = { org: 3, program: 2, clan: 1, self: 0 };

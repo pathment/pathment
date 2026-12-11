@@ -25,6 +25,11 @@ export interface SelectOption {
   group?: string;
   /** Small muted text pinned to the right of the row (e.g. "Read-only"). */
   meta?: string;
+  /**
+   * Shown but not choosable — a full clan, say. Put the reason in
+   * `description` or `meta` so the row says why.
+   */
+  disabled?: boolean;
 }
 
 interface SelectMenuProps {
@@ -113,7 +118,10 @@ export function SelectMenu({ value, onChange, options, placeholder = 'Select…'
     if (activeIdx >= 0) menuRef.current?.querySelector(`[data-idx="${activeIdx}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [activeIdx]);
 
-  const choose = (v: string) => { onChange(v); setOpen(false); setQuery(''); triggerRef.current?.focus(); };
+  const choose = (v: string) => {
+    if (options.find((o) => o.value === v)?.disabled) return;
+    onChange(v); setOpen(false); setQuery(''); triggerRef.current?.focus();
+  };
 
   const onTriggerKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMenu(); }
@@ -207,11 +215,15 @@ export function SelectMenu({ value, onChange, options, placeholder = 'Select…'
                     role="option"
                     data-idx={i}
                     aria-selected={isSel}
+                    aria-disabled={o.disabled || undefined}
+                    disabled={o.disabled}
                     onMouseEnter={() => setActiveIdx(i)}
                     onClick={() => choose(o.value)}
                     title={[o.label, o.description].filter(Boolean).join(' — ')}
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors ${
-                      i === activeIdx
+                      o.disabled
+                        ? 'cursor-not-allowed text-muted-foreground opacity-60'
+                        : i === activeIdx
                         ? 'bg-brand-50 dark:bg-brand-500/15 text-brand-800 dark:text-brand-200'
                         : 'text-foreground hover:bg-slate-50 dark:hover:bg-white/5'
                     }`}

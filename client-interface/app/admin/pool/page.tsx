@@ -12,6 +12,9 @@ import { ClaimDrawer } from '@/components/shared/pool/ClaimDrawer';
 import { PoolSuggestionsPanel } from '@/components/shared/pool/PoolSuggestionsPanel';
 import { PoolMenteeProfileDrawer } from '@/components/shared/pool/PoolMenteeProfileDrawer';
 import { useConfirm } from '@/lib/context/ConfirmContext';
+import { MoveClans } from '@/components/shared/pool/MoveClans';
+import { usePermissions } from '@/lib/hooks/usePermissions';
+import { PERMISSIONS } from '@/lib/config/permissions';
 
 /**
  * The handover pool, for an admin.
@@ -28,6 +31,45 @@ import { useConfirm } from '@/lib/context/ConfirmContext';
  * person looking at it should be able to resolve it rather than go and ask.
  */
 export default function AdminPoolPage() {
+  const { can, loading: permsLoading } = usePermissions();
+  const canHandle = can(PERMISSIONS.MENTEE_TRANSFER);
+  const canMove = can(PERMISSIONS.CLAN_MERGE);
+  const [tab, setTab] = useState<'waiting' | 'move'>('waiting');
+  // A clan mover may hold nothing else here: then this page is "Move clans".
+  const shown = !canHandle ? 'move' : tab;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Handover pool"
+        subtitle={shown === 'move'
+          ? 'Move a whole clan’s mentees — with their work and history — into another clan.'
+          : 'Mentees whose mentor cannot carry on with them, waiting for another clan to pick them up.'}
+        backHref="/admin/dashboard"
+        backLabel="Back to Dashboard"
+      />
+      {canHandle && canMove && (
+        <div className="inline-flex rounded-2xl border border-border bg-card p-1.5" role="tablist" aria-label="Handover pool">
+          {([['waiting', 'Waiting for a clan'], ['move', 'Move clans']] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={shown === key}
+              onClick={() => setTab(key)}
+              className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${shown === key ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {permsLoading ? null : shown === 'move' ? <MoveClans /> : <WaitingForAClan />}
+    </div>
+  );
+}
+
+function WaitingForAClan() {
   const invalidate = useInvalidate();
   const confirm = useConfirm();
   const [scope, setScope] = useState({ programId: '', clanId: '' });
@@ -142,13 +184,6 @@ export default function AdminPoolPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Handover pool"
-        subtitle="Mentees whose mentor cannot carry on with them, waiting for another clan to pick them up."
-        backHref="/admin/dashboard"
-        backLabel="Back to Dashboard"
-      />
-
       <div className="flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-border bg-card p-5">
         <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-3">
           {stats.map(({ label, value, icon: Icon, tone }) => (

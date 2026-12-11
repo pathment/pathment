@@ -66,7 +66,8 @@ export const adminWorkspaces: { label: string; tabs: AdminWorkspaceTab[] }[] = [
       {
         href: "/admin/pool",
         label: "Handover pool",
-        permission: "mentee.transfer",
+        // A clan mover reaches this screen and nothing else in the admin area.
+        anyOf: ["mentee.transfer", "clan.merge"],
       },
     ],
   },

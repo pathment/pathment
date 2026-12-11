@@ -30,6 +30,7 @@ const PERMISSIONS = {
   MENTEE_MANAGE: 'mentee.manage',            // notes, insights, placement actions
   MENTEE_ADD: 'mentee.add',                  // add mentees to a clan (co-mentor toggle)
   MENTEE_TRANSFER: 'mentee.transfer',        // ask another clan to take a mentee, and accept incoming moves
+  CLAN_MERGE: 'clan.merge',                  // move a whole clan's mentees, with their work, into another clan
   USER_MANAGE: 'user.manage',               // org user directory / status
 
   // Work
@@ -145,6 +146,7 @@ const PERMISSION_GROUPS = [
       { key: P.MENTEE_MANAGE, label: 'Edit mentee records' },
       { key: P.MENTEE_ADD, label: 'Add a mentee' },
       { key: P.MENTEE_TRANSFER, label: 'Move a mentee between clans' },
+      { key: P.CLAN_MERGE, label: 'Move a whole clan into another clan' },
       { key: P.USER_MANAGE, label: 'Manage any account' }
     ]
   },

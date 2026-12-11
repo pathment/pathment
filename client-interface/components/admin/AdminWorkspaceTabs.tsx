@@ -6,13 +6,15 @@ import { adminWorkspaces, matchesAdminTab } from "@/lib/config/adminWorkspaces";
 import { logicalPathname, workspacePath } from "@/lib/services/workspace-scope";
 export function AdminWorkspaceTabs() {
   const pathname = logicalPathname(usePathname());
-  const { can, loading } = usePermissions();
+  const { can, canAny, loading } = usePermissions();
   const group = adminWorkspaces.find((group) =>
     group.tabs.some((tab) => matchesAdminTab(pathname, tab.href)),
   );
   if (!group || loading) return null;
+  // Same rule as the sidebar: a tab may name one permission, or several of
+  // which any one will do.
   const tabs = group.tabs.filter(
-    (tab) => !tab.permission || can(tab.permission),
+    (tab) => (!tab.permission || can(tab.permission)) && (!tab.anyOf || canAny(tab.anyOf)),
   );
   return (
     <div className="mb-7">

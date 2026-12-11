@@ -6,6 +6,7 @@ const WORKSPACE_MODELS = {
   DiscussionGroup: 'discussion_groups',
   DiscussionFeedback: 'discussion_feedback',
   HandoverPoolEntry: 'handover_pool_entries',
+  ClanMove: 'clan_moves',
   Skill: 'skills',
   OpenSourceOrg: 'open_source_orgs',
   // ProductUpdate deliberately absent: "What's New" entries describe the
