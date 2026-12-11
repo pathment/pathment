@@ -138,6 +138,11 @@ function applyWindowLabel(cohort: any) {
   return 'Always open';
 }
 
+/** The level an applicant counts as for filtering: set, else their own pick, else the recommendation. */
+function levelOf(a: Application) {
+  return a.level || a.selfSelectedLevel || a.recommendedLevel || '';
+}
+
 function fullName(a: Application) {
   return `${a.firstName ?? ''} ${a.lastName ?? ''}`.trim() || a.email;
 }
@@ -1294,6 +1299,8 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
   const [scoreFilter, setScoreFilter] = useState<'all' | 'scored' | 'unscored' | 'pass' | 'fail'>('all');
   const [levelFit, setLevelFit] = useState<'all' | 'mismatch' | 'match' | 'unchecked'>('all');
   const [levelFilter, setLevelFilter] = useState<string>('all');
+  // Where a human stands on them: accepted or not, level confirmed or not.
+  const [decisionFilter, setDecisionFilter] = useState<'all' | 'accepted' | 'not_accepted' | 'confirmed' | 'unconfirmed'>('all');
   const [stageFilter, setStageFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'score_desc' | 'score_asc' | 'name'>('recent');
 
@@ -1309,8 +1316,13 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
     const rows = applications.filter((a) => {
       if (statusFilter !== 'all' && a.status !== statusFilter) return false;
       // Every applicant at that level, reviewed or not, accepted or not: the
-      // level they are treated as, else the one they picked themselves.
-      if (levelFilter !== 'all' && (a.level || a.selfSelectedLevel || '') !== levelFilter) return false;
+      // level they are treated as, else the one they picked themselves, else
+      // the one "Check levels" recommended (the "→ Beginner" chip).
+      if (levelFilter !== 'all' && levelOf(a) !== levelFilter) return false;
+      if (decisionFilter === 'accepted' && a.status !== 'accepted') return false;
+      if (decisionFilter === 'not_accepted' && a.status === 'accepted') return false;
+      if (decisionFilter === 'confirmed' && !a.levelConfirmedAt) return false;
+      if (decisionFilter === 'unconfirmed' && a.levelConfirmedAt) return false;
       if (stageFilter !== 'all' && (a.stage || 'added') !== stageFilter) return false;
       if (scoreFilter === 'scored' && a.assessmentScore == null) return false;
       if (scoreFilter === 'unscored' && a.assessmentScore != null) return false;
@@ -1332,7 +1344,7 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
       if (sortBy === 'name') return fullName(a).localeCompare(fullName(b));
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [applications, statusFilter, levelFilter, stageFilter, scoreFilter, levelFit, query, sortBy, passThreshold]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [applications, statusFilter, levelFilter, decisionFilter, stageFilter, scoreFilter, levelFit, query, sortBy, passThreshold]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Headline numbers for the cohort (always the full set, not the filter).
   const stats = useMemo(() => {
@@ -1348,7 +1360,7 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
   // Paginate the filtered view — 305 rows in one DOM table is needlessly heavy.
   const PAGE_SIZE = 25;
   const [page, setPage] = useState(1);
-  useEffect(() => { setPage(1); }, [statusFilter, levelFilter, stageFilter, scoreFilter, levelFit, query, sortBy]);
+  useEffect(() => { setPage(1); }, [statusFilter, levelFilter, decisionFilter, stageFilter, scoreFilter, levelFit, query, sortBy]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const visible = useMemo(() => filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [filtered, page]);
   const filteredIds = useMemo(() => filtered.map((a) => a.id), [filtered]);
@@ -1798,6 +1810,13 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
             {(cohort?.levels || []).map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
           </select>
         )}
+        <select value={decisionFilter} onChange={(e) => setDecisionFilter(e.target.value as typeof decisionFilter)} aria-label="Decision" className="px-3 py-2 border border-slate-200 rounded-lg text-sm bg-card focus:outline-none focus:ring-2 focus:ring-brand-500">
+          <option value="all">Any decision</option>
+          <option value="accepted">Accepted</option>
+          <option value="not_accepted">Not accepted</option>
+          <option value="confirmed">Level confirmed</option>
+          <option value="unconfirmed">Level not confirmed</option>
+        </select>
         <select value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} aria-label="Filter by step" className="px-3 py-2 border border-slate-200 rounded-lg text-sm bg-card focus:outline-none focus:ring-2 focus:ring-brand-500">
           <option value="all">All steps</option>
           {Object.entries(STAGE_META).map(([k, m]) => {
@@ -1842,8 +1861,8 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
             </>
           )}
         </div>
-        {(query || scoreFilter !== 'all' || levelFilter !== 'all' || statusFilter !== 'all' || levelFit !== 'all') && (
-          <button onClick={() => { setQuery(''); setScoreFilter('all'); setLevelFilter('all'); setStatusFilter('all'); setLevelFit('all'); }} className="text-xs text-slate-500 hover:text-slate-800 underline">Clear filters</button>
+        {(query || scoreFilter !== 'all' || levelFilter !== 'all' || decisionFilter !== 'all' || statusFilter !== 'all' || levelFit !== 'all') && (
+          <button onClick={() => { setQuery(''); setScoreFilter('all'); setLevelFilter('all'); setDecisionFilter('all'); setStatusFilter('all'); setLevelFit('all'); }} className="text-xs text-slate-500 hover:text-slate-800 underline">Clear filters</button>
         )}
       </div>
 
