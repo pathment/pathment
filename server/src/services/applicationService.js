@@ -9,10 +9,20 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Settled: nothing more happens to these unless an admin acts on them on purpose.
 const DECIDED = ['accepted', 'rejected', 'removed'];
 
+// A CSV header as typed by a person ("Email", "First name", "E-mail address")
+// and a key as written in code ("email", "firstName", "first_name") meet here:
+// case, spaces, underscores, dashes and a stray BOM do not count.
+const headerKey = (k) => String(k).replace(/^﻿/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
 function pick(row, keys) {
+  const byKey = new Map();
+  for (const [k, v] of Object.entries(row)) {
+    const nk = headerKey(k);
+    if (!byKey.has(nk) && v != null && String(v).trim() !== '') byKey.set(nk, String(v).trim());
+  }
   for (const k of keys) {
-    const v = row[k] ?? row[k.toLowerCase()] ?? row[k.replace(/([A-Z])/g, '_$1').toLowerCase()];
-    if (v != null && String(v).trim() !== '') return String(v).trim();
+    const v = byKey.get(headerKey(k));
+    if (v != null) return v;
   }
   return null;
 }
@@ -94,7 +104,7 @@ class ApplicationService {
 
     for (const raw of rows) {
       const row = raw || {};
-      const email = (pick(row, ['email']) || '').toLowerCase();
+      const email = (pick(row, ['email', 'emailAddress', 'eMail']) || '').toLowerCase();
 
       if (!EMAIL_RE.test(email)) {
         report.skipped.push({ email: email || '(blank)', reason: 'Invalid or missing email' });
@@ -109,7 +119,7 @@ class ApplicationService {
       const nameWhole = pick(row, ['name', 'fullName', 'full_name']);
       const firstName = pick(row, ['firstName', 'first_name', 'firstname']) || (nameWhole ? nameWhole.split(' ')[0] : null);
       const lastName = pick(row, ['lastName', 'last_name', 'lastname']) || (nameWhole ? nameWhole.split(' ').slice(1).join(' ') || null : null);
-      const phone = pick(row, ['phone', 'phoneNumber', 'phone_number', 'mobile']);
+      const phone = pick(row, ['phone', 'phoneNumber', 'mobile', 'mobileNumber']);
       const programPreference = pick(row, ['programPreference', 'program_preference', 'program', 'programChoice', 'program_choice']);
 
       const fields = {

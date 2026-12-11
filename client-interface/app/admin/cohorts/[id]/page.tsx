@@ -34,6 +34,7 @@ import RichTextEditor from '@/components/shared/RichTextEditor';
 import { RichContent } from '@/components/shared/RichContent';
 import { getBrowserTimeZone, splitLocal } from '@/lib/utils/datetime';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
+import { parseCsvToRows } from '@/lib/utils/csv-rows';
 import type { IntakeFormField } from '@/lib/config/intakeFields';
 import { Kiko } from '@/components/shared/Kiko';
 import { shareableUrl } from '@/lib/services/workspace-scope';
@@ -118,21 +119,6 @@ function PipelineTimeline({ timeline }: { timeline: { key: string; label: string
       })}
     </ol>
   );
-}
-
-/** Minimal CSV → array of header→value objects (parses every column). */
-function parseCsvToRows(text: string): Record<string, string>[] {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length < 2) return [];
-  const headers = lines[0].split(',').map((h) => h.trim());
-  const rows: Record<string, string>[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(',');
-    const row: Record<string, string> = {};
-    headers.forEach((h, idx) => { row[h] = (cols[idx] ?? '').trim(); });
-    rows.push(row);
-  }
-  return rows;
 }
 
 /** The public apply URL for a slug. Same shape the settings form shows. */
