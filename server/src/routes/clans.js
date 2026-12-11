@@ -136,6 +136,9 @@ router.post('/', authenticate, requirePermission(PERMISSIONS.CLAN_CREATE, (req) 
 // by admins and the clan's LEAD MENTOR (not co-mentors). Co-mentors may add
 // mentees when they hold mentee.add (see requireAddClanMember below).
 router.patch('/:id', authenticate, requirePermission(PERMISSIONS.CLAN_MANAGE_MEMBERS, scope.clan('id')), clanController.updateClan);
+// Deleting a clan: whoever may create clans in its programme may delete one.
+router.get('/:id/deletion-preview', authenticate, validateParams(clanSchemas.idParams), requirePermission(PERMISSIONS.CLAN_CREATE, scope.clan('id')), clanController.previewClanDeletion);
+router.delete('/:id', authenticate, validateParams(clanSchemas.idParams), requirePermission(PERMISSIONS.CLAN_CREATE, scope.clan('id')), clanController.deleteClan);
 router.post('/:id/members', authenticate, requireAddClanMember(scope.clan('id')), clanController.addMember);
 router.delete('/:id/members/:userId', authenticate, requirePermission(PERMISSIONS.CLAN_MANAGE_MEMBERS, scope.clan('id')), clanController.removeMember);
 

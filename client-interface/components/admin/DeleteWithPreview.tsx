@@ -37,6 +37,13 @@ const COUNT_LABEL: Record<string, string> = {
   work: 'pieces of work handed out',
   memberships: 'memberships',
   intakesDetached: 'intakes that feed it (detached, not deleted)',
+  // A clan: its memberships and its own history. Work handed out in it is kept.
+  mentees: 'mentee memberships (they keep their account, enrollment and work)',
+  mentors: 'mentor memberships',
+  approvals: 'certificate approvals',
+  reviewSessions: 'review sessions',
+  nominations: 'nominations',
+  badges: 'badges earned in it',
 };
 
 export function DeleteWithPreview({ what, load, remove, onDeleted, label = 'Delete' }: {

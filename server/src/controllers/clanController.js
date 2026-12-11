@@ -537,7 +537,26 @@ const continueWork = catchAsync(async (req, res) => {
   res.status(201).json(successResponse('Work continued in this plan', result, 201));
 });
 
+/** GET /clans/:id/deletion-preview: what deleting it takes, and what stands in the way. */
+const previewClanDeletion = catchAsync(async (req, res) => {
+  const clanDeletionService = require('../services/clanDeletionService');
+  res.status(200).json(successResponse('Deletion preview', await clanDeletionService.preview(req.params.id)));
+});
+
+/** DELETE /clans/:id[?force=true]: refuses a clan with people or history unless forced. */
+const deleteClan = catchAsync(async (req, res) => {
+  const clanDeletionService = require('../services/clanDeletionService');
+  const result = await clanDeletionService.delete(
+    req.params.id,
+    { force: req.query.force === 'true' || req.body?.force === true },
+    req.user,
+  );
+  res.status(200).json(successResponse('Clan deleted', result));
+});
+
 module.exports = {
+  previewClanDeletion,
+  deleteClan,
   nudgeFollowUps,
   getStandingPriorRecord,
   getUnfinishedPriorWork,

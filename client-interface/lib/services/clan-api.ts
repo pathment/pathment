@@ -1,4 +1,5 @@
 import { apiClient } from './api-client';
+import type { DeletionPreview } from '@/components/admin/DeleteWithPreview';
 
 /** Clans - mentor-led groups inside a program (admin management + assignment). */
 export const clanApi = {
@@ -30,6 +31,12 @@ export const clanApi = {
     maxMentees?: number;
   }) => apiClient.post('/clans', data),
   update: (id: string, data: Record<string, unknown>) => apiClient.patch(`/clans/${id}`, data),
+  /** What deleting this clan would take with it, and what stands in the way. */
+  deletionPreview: (id: string) =>
+    apiClient.get<{ data: DeletionPreview }>(`/clans/${id}/deletion-preview`).then((r) => r.data),
+  /** Delete it. `force` goes past the refusal for a clan with people or history in it. */
+  remove: (id: string, force = false) =>
+    apiClient.delete(`/clans/${id}`, { params: force ? { force: 'true' } : {} }),
   addMember: (id: string, userId: string, role: 'lead_mentor' | 'co_mentor' | 'mentee' | 'core_team') =>
     apiClient.post(`/clans/${id}/members`, { userId, role }),
   /** Clan-scoped mentor capabilities for the current user (matches server guards). */

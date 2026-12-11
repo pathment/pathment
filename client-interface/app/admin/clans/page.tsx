@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { Users2, Plus, X, Loader2, Trash2, UserPlus, Crown, GraduationCap, Search, ArrowRightLeft, SlidersHorizontal, PauseCircle, PlayCircle, Link2, MoonStar, Sun } from 'lucide-react';
@@ -15,6 +15,7 @@ import { personOptions } from '@/components/shared/Person';
 import { CoMentorPermissionsDrawer } from '@/components/shared/CoMentorPermissionsDrawer';
 import { ReassignClanModal } from '@/components/admin/ReassignClanModal';
 import { ClanLevelsField } from '@/components/admin/ClanLevelsField';
+import { DeleteWithPreview } from '@/components/admin/DeleteWithPreview';
 import { ClanAudienceField } from '@/components/shared/clan-suggest/ClanAudienceField';
 import { audienceFromTags, setAudienceTags, type Audience } from '@/lib/clans/suggest';
 import { useAdminClanPublicJoin, useAdminClans, type Clan, type ClanMembershipRow } from '@/lib/hooks/admin';
@@ -279,6 +280,9 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
     } catch { toast.error('Could not remove member'); }
     finally { setBusy(false); }
   };
+
+  // Stable, so the delete panel loads its preview once per opening.
+  const loadDeletionPreview = useCallback(() => clanApi.deletionPreview(clanId), [clanId]);
 
   const allMembers = clan?.memberships ?? [];
   const mentorCount = allMembers.filter((m) => m.role.includes('mentor')).length;
@@ -559,6 +563,20 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Deleting it. Previewed, and typed: a clan is where people were placed. */}
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Danger zone</h3>
+                <div className="mt-2">
+                  <DeleteWithPreview
+                    what="clan"
+                    label="Delete this clan"
+                    load={loadDeletionPreview}
+                    remove={(force) => clanApi.remove(clanId, force)}
+                    onDeleted={() => { onChanged(); onClose(); }}
+                  />
+                </div>
               </div>
             </>
           )}
