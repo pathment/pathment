@@ -210,8 +210,8 @@ class AdminController {
 
   /** Admin disables/resets a user's 2FA. POST /api/admin/users/:id/disable-2fa */
   disableUserTwoFactor = catchAsync(async (req, res) => {
-    const result = await adminService.disableUserTwoFactor(req.params.id, req.user.id);
-    res.status(200).json(successResponse(result.message, {}));
+    const result = await adminService.resetUserTwoFactor(req.params.id, req.user, { reason: req.body?.reason });
+    res.status(200).json(successResponse('Two-step verification reset', result));
   });
 
   /**

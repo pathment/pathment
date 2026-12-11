@@ -2,7 +2,9 @@ const crypto = require('crypto');
 const speakeasy = require('speakeasy');
 const QRCode = require('qrcode');
 const { models, Sequelize } = require('../db');
-const { NotFoundError, ValidationError, UnauthorizedError } = require('../utils/errors/errorTypes');
+// AuthenticationError, not UnauthorizedError: errorTypes has no UnauthorizedError,
+// so a wrong login code used to crash with "not a constructor" (a 500).
+const { NotFoundError, ValidationError, AuthenticationError } = require('../utils/errors/errorTypes');
 const { Op } = Sequelize;
 
 // Best-effort "Chrome on Mac" from a user-agent string (no dependency).
@@ -415,9 +417,10 @@ class SecurityService {
     twoFactorAuth.enabledAt = new Date();
     await twoFactorAuth.save();
 
-    // Update user's 2FA status
+    // Update user's 2FA status. Setting up an app ends the email codes an
+    // admin reset left them on (twoFactorResetService).
     await models.User.update(
-      { twoFactorEnabled: true },
+      { twoFactorEnabled: true, twoFactorMethod: null },
       { where: { id: userId } }
     );
 
@@ -432,6 +435,14 @@ class SecurityService {
    * Disable 2FA
    */
   async disable2FA(userId) {
+    // On email codes after a reset there is no verified app, but 2FA is still
+    // on, and its owner may turn it off as they could before.
+    const owner = await models.User.findByPk(userId, { attributes: ['id', 'twoFactorEnabled', 'twoFactorMethod'] });
+    if (owner?.twoFactorEnabled && owner.twoFactorMethod === 'email') {
+      await models.User.update({ twoFactorEnabled: false, twoFactorMethod: null }, { where: { id: userId } });
+      return { success: true, message: '2FA disabled successfully' };
+    }
+
     const twoFactorAuth = await models.TwoFactorAuth.findOne({
       where: { userId, isVerified: true }
     });
@@ -448,7 +459,7 @@ class SecurityService {
 
     // Update user's 2FA status
     await models.User.update(
-      { twoFactorEnabled: false },
+      { twoFactorEnabled: false, twoFactorMethod: null },
       { where: { id: userId } }
     );
 
@@ -484,7 +495,7 @@ class SecurityService {
     });
 
     if (!isValid) {
-      throw new UnauthorizedError('Invalid 2FA token');
+      throw new AuthenticationError('Invalid 2FA token');
     }
 
     return { success: true, type: 'totp' };
@@ -495,7 +506,7 @@ class SecurityService {
    */
   async get2FAStatus(userId) {
     const user = await models.User.findByPk(userId, {
-      attributes: ['id', 'twoFactorEnabled']
+      attributes: ['id', 'twoFactorEnabled', 'twoFactorMethod']
     });
 
     if (!user) {
@@ -509,6 +520,8 @@ class SecurityService {
 
     return {
       enabled: user.twoFactorEnabled,
+      // 'email' after an admin reset, until they set up an app again.
+      method: user.twoFactorEnabled ? (user.twoFactorMethod === 'email' ? 'email' : 'app') : null,
       enabledAt: twoFactorAuth?.enabledAt || null,
       remainingBackupCodes: twoFactorAuth?.backupCodes?.length || 0
     };

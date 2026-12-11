@@ -93,6 +93,8 @@ export interface AuthResponse {
 export interface TwoFactorLoginResponse {
   requiresTwoFactor: boolean;
   temporaryToken: string;
+  /** 'email' when an admin reset their 2FA: the code was emailed to them. */
+  twoFactorMethod?: 'app' | 'email';
   user: User;
 }
 

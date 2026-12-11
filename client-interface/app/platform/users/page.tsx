@@ -32,7 +32,12 @@ function AccountActions({ user, onChanged }: { user: PlatformUserDetail; onChang
       if (action === 'reset2fa') return platformApi.users.resetTwoFactor(user.id, note);
       return platformApi.users.unsuppressEmail(user.id, note);
     },
-    onSuccess: () => { toast.success('Done'); setReason(''); onChanged(); },
+    onSuccess: (_data, action) => {
+      toast.success(action === 'reset2fa'
+        ? `2FA reset for ${user.email}: signed out everywhere and emailed. They now sign in with an emailed code until they set up an app again.`
+        : 'Done', action === 'reset2fa' ? { duration: 8000 } : undefined);
+      setReason(''); onChanged();
+    },
     onError: (error) => toast.error(extractApiErrorMessage(error, 'Action failed')),
   });
 
@@ -52,7 +57,7 @@ function AccountActions({ user, onChanged }: { user: PlatformUserDetail; onChang
           <LogOut className="h-3.5 w-3.5" aria-hidden /> Sign out everywhere ({user.activeSessions})
         </button>
         {user.twoFactorEnabled ? (
-          <button type="button" disabled={run.isPending || needsReason} onClick={() => run.mutate('reset2fa')} className={cn(button, 'border-border hover:bg-muted')}>
+          <button type="button" disabled={run.isPending || needsReason} onClick={() => run.mutate('reset2fa')} className={cn(button, 'border-border hover:bg-muted')} title="Signs them out everywhere, emails them, and asks for a code sent to their email at each sign-in until they set up an app again. Only when the request came from their own address.">
             <KeyRound className="h-3.5 w-3.5" aria-hidden /> Reset 2FA
           </button>
         ) : null}

@@ -17,7 +17,7 @@ export default function LoginPage() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { login, signInWithLink, verify2FA, user, isLoading, requiresTwoFactor } = useAuth();
+  const { login, signInWithLink, verify2FA, user, isLoading, requiresTwoFactor, twoFactorMethod, resendTwoFactorCode } = useAuth();
   const initialEmail = searchParams.get('email')?.trim() || '';
   // A one-time sign-in link lands here: /w/<workspace>/login?link=<token>.
   const linkToken = searchParams.get('link')?.trim() || '';
@@ -163,6 +163,10 @@ export default function LoginPage() {
 
   const handle2FAVerify = async (code: string) => {
     const verifiedUser = await verify2FA(code, rememberMe);
+    // Signed in with an emailed code: their app was reset. Point them back at it.
+    if (twoFactorMethod === 'email') {
+      toast.info('Set up an authenticator app again in Settings → Security, so sign-in no longer needs an email code.', { duration: 10000 });
+    }
     // After successful 2FA, resume where they were (or the dashboard).
     const destination = destinationFor(verifiedUser);
     setRedirecting(true);
@@ -199,6 +203,8 @@ export default function LoginPage() {
           window.location.href = authPath('/login');
         }}
         userEmail={user?.email}
+        method={twoFactorMethod}
+        onResend={resendTwoFactorCode}
       />
     );
   }

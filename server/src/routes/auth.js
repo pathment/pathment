@@ -233,6 +233,14 @@ router.post(
   authController.verify2FALogin
 );
 
+// Email another sign-in code mid-challenge (an account whose 2FA an admin reset).
+router.post(
+  '/2fa/email-code/resend',
+  loginLimiter,
+  authenticateTemporary,
+  authController.resendTwoFactorEmailCode
+);
+
 // Regenerate backup codes
 router.post(
   '/2fa/regenerate-backup-codes',

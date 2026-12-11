@@ -844,8 +844,43 @@ class AdminService {
     return this._rejectGlobalIdentityChange(targetUserId);
   }
 
-  async disableUserTwoFactor(targetUserId, adminUserId = null) {
-    return this._rejectGlobalIdentityChange(targetUserId);
+  /**
+   * A workspace admin resets a locked-out member's two-step verification.
+   *
+   * An account is global, so this is allowed only where it cannot reach past
+   * this workspace: the account belongs to no other workspace, is not one of
+   * this workspace's owners or admins, and is not a Pathment platform admin.
+   * Anyone else is Pathment support's to reset (platform console). The reset
+   * itself (sign-out everywhere, email to the owner, emailed codes until they
+   * set up an app again) is twoFactorResetService's, the same as support's.
+   */
+  async resetUserTwoFactor(targetUserId, actor, { reason = null } = {}) {
+    if (targetUserId === actor?.id) {
+      throw new ValidationError('Manage your own two-step verification in your account settings');
+    }
+    const membership = await this._lifecycleMembership(targetUserId);
+    const ASK_SUPPORT = 'Only Pathment support can reset two-step verification for this account';
+    if (['owner', 'admin'].includes(membership.role)) {
+      throw new AuthorizationError(`${ASK_SUPPORT}: it is an owner or admin of this workspace.`);
+    }
+    const elsewhere = await models.OrganizationMembership.count({
+      where: { userId: targetUserId, organizationId: { [Op.ne]: membership.organizationId }, status: { [Op.ne]: 'left' } },
+      // Deliberately across workspaces: the question is whether this account
+      // reaches past this one, which a scoped count cannot see.
+      skipOrganizationScope: true,
+    });
+    if (elsewhere) {
+      throw new AuthorizationError(`${ASK_SUPPORT}: it also belongs to another workspace.`);
+    }
+    const platformAdmin = await models.PlatformAdmin.count({ where: { userId: targetUserId, revokedAt: null } });
+    if (platformAdmin) throw new AuthorizationError(`${ASK_SUPPORT}.`);
+
+    const organization = await models.Organization.findByPk(membership.organizationId, {
+      attributes: ['id', 'name'], skipOrganizationScope: true,
+    });
+    return require('./twoFactorResetService').reset(targetUserId, {
+      actor, via: 'workspace', reason, workspaceName: organization?.name || null,
+    });
   }
 
   /**

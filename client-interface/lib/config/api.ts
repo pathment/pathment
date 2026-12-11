@@ -13,6 +13,7 @@ export const apiConfig = {
     logout: '/auth/logout',
     me: '/auth/me',
     verify2FALogin: '/auth/verify-2fa-login',
+    resend2FAEmailCode: '/auth/2fa/email-code/resend',
     /** Ask for a one-time sign-in link, and spend the one in an email. */
     signInLink: '/auth/sign-in-link',
     verifySignInLink: '/auth/sign-in-link/verify',

@@ -143,6 +143,15 @@ module.exports = (sequelize, DataTypes) => {
       defaultValue: false,
       field: 'two_factor_enabled'
     },
+    // How the second step is proved. NULL = the authenticator app. 'email' = a
+    // code emailed at each sign-in, set when an admin reset this account's 2FA
+    // and cleared when its owner sets up an app again. Migration 171.
+    twoFactorMethod: {
+      type: DataTypes.STRING(10),
+      allowNull: true,
+      field: 'two_factor_method',
+      validate: { isIn: [['email']] }
+    },
     // When the user last opened the "What's New" changelog — drives the unread badge.
     lastSeenChangelogAt: {
       type: DataTypes.DATE,

@@ -43,6 +43,10 @@ interface AuthContextType {
   isAuthenticated: boolean;
   requiresTwoFactor: boolean;
   temporaryToken: string | null;
+  /** How the pending 2FA step is answered: an app code, or a code we emailed (after an admin reset). */
+  twoFactorMethod: 'app' | 'email';
+  /** Email another code (email-code accounts only). */
+  resendTwoFactorCode: () => Promise<{ sent: boolean; throttled: boolean }>;
   /** The role view the user is currently in (one of their capabilities). */
   activeRole: UserRole | null;
   /** All role views the user may switch into. */
@@ -84,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
   const [temporaryToken, setTemporaryToken] = useState<string | null>(null);
   const [pendingRemember, setPendingRemember] = useState(true);
+  const [twoFactorMethod, setTwoFactorMethod] = useState<'app' | 'email'>('app');
   const [activeRole, setActiveRoleState] = useState<UserRole | null>(null);
 
   const authCheckVersion = useRef(0);
@@ -204,6 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (responseData?.requiresTwoFactor) {
         setRequiresTwoFactor(true);
         setTemporaryToken(responseData?.temporaryToken ?? null);
+        setTwoFactorMethod(responseData?.twoFactorMethod === 'email' ? 'email' : 'app');
         setUser(responseData?.user);
         setPendingRemember(rememberMe); // carry the choice into the 2FA step
         console.log('2FA required, temporary token set');
@@ -258,6 +264,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (responseData?.requiresTwoFactor) {
       setRequiresTwoFactor(true);
       setTemporaryToken(responseData?.temporaryToken ?? null);
+      setTwoFactorMethod(responseData?.twoFactorMethod === 'email' ? 'email' : 'app');
       setUser(responseData?.user);
       setPendingRemember(rememberMe);
       return { requiresTwoFactor: true };
@@ -324,6 +331,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const resendTwoFactorCode = async () => {
+    if (!temporaryToken) throw new Error('No temporary token available. Please login first.');
+    const response = await apiClient.post<{ data: { sent: boolean; throttled: boolean } }>(
+      apiConfig.endpoints.resend2FAEmailCode,
+      {},
+      { headers: { Authorization: `Bearer ${temporaryToken}` } }
+    );
+    return { sent: !!response.data?.sent, throttled: !!response.data?.throttled };
+  };
+
   const register = async (data: RegisterData) => {
     try {
       const response = await apiClient.post<RegistrationResult & { data?: RegistrationResult }>(apiConfig.endpoints.register, data);
@@ -367,6 +384,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: !!user && !requiresTwoFactor,
     requiresTwoFactor,
     temporaryToken,
+    twoFactorMethod,
+    resendTwoFactorCode,
     activeRole: activeRole && getCapabilities(user).includes(activeRole) ? activeRole : null,
     availableRoles: getPortalRoles(user),
     setActiveRole,

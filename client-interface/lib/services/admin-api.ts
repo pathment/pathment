@@ -41,8 +41,9 @@ export const adminApi = {
       apiClient.post(`/admin/users/${id}/password`, { password }),
     sendReset: (id: string) =>
       apiClient.post(`/admin/users/${id}/send-reset`, {}),
-    disable2FA: (id: string) =>
-      apiClient.post(`/admin/users/${id}/disable-2fa`, {}),
+    /** Reset a locked-out member's 2FA: signs them out, emails them, and they sign in with emailed codes until they set up an app again. */
+    disable2FA: (id: string, reason?: string) =>
+      apiClient.post(`/admin/users/${id}/disable-2fa`, { reason }),
   },
   /**
    * What the database size is made of, and the standing retention policies.

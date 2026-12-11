@@ -673,22 +673,7 @@ class AuthService {
 
     // Check if 2FA is enabled
     if (user.twoFactorEnabled) {
-      // Generate temporary token for 2FA verification
-      const temporaryToken = generateAccessToken({ 
-        id: user.id, 
-        email: user.email, 
-        role: user.role,
-        temp: true 
-      }, '5m'); // 5 minute expiry for 2FA verification
-
-      // Remove password from response
-      const userResponse = { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, capabilities: [] };
-
-      return {
-        requiresTwoFactor: true,
-        temporaryToken,
-        user: userResponse
-      };
+      return this._twoFactorChallenge(user);
     }
 
     // Update last login
@@ -1305,14 +1290,7 @@ class AuthService {
     }
 
     if (user.twoFactorEnabled) {
-      const temporaryToken = generateAccessToken(
-        { id: user.id, email: user.email, role: user.role, temp: true },
-        '5m'
-      );
-
-      const pending = { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, capabilities: [] };
-
-      return { requiresTwoFactor: true, temporaryToken, user: pending };
+      return this._twoFactorChallenge(user);
     }
 
     user.lastLoginAt = new Date();
@@ -1410,13 +1388,58 @@ class AuthService {
   }
 
   /**
+   * The second-step challenge a password login and a sign-in link both answer
+   * with: a 5-minute temporary token the client trades, with a code, at
+   * /auth/verify-2fa-login.
+   *
+   * An account whose 2FA an admin reset (`twoFactorMethod: 'email'`) gets its
+   * code by email, sent now; the response says so (`twoFactorMethod`) so a
+   * client can word the screen, but the screen and the call are the same ones
+   * an authenticator-app code uses, so an app that does not know about email
+   * codes still works.
+   */
+  async _twoFactorChallenge(user, { ip = null } = {}) {
+    const temporaryToken = generateAccessToken(
+      { id: user.id, email: user.email, role: user.role, temp: true },
+      '5m'
+    );
+    const pending = { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, capabilities: [] };
+
+    const twoFactorReset = require('./twoFactorResetService');
+    if (twoFactorReset.usesEmailCodes(user)) {
+      // A failed send must not hide the challenge: they can ask for another.
+      await twoFactorReset.sendCode(user, { ip }).catch((error) => {
+        console.warn('2FA email code failed:', error.message);
+      });
+      return { requiresTwoFactor: true, temporaryToken, user: pending, twoFactorMethod: 'email' };
+    }
+    return { requiresTwoFactor: true, temporaryToken, user: pending, twoFactorMethod: 'app' };
+  }
+
+  /** Email another sign-in code to an account mid-challenge (email-code accounts only). */
+  async resendTwoFactorEmailCode(userId, { ip = null } = {}) {
+    const user = await models.User.findByPk(userId);
+    const twoFactorReset = require('./twoFactorResetService');
+    if (!user || !twoFactorReset.usesEmailCodes(user)) {
+      throw new ValidationError('This account uses an authenticator app, not email codes');
+    }
+    const result = await twoFactorReset.sendCode(user, { ip });
+    return { sent: result.sent, throttled: Boolean(result.throttled) };
+  }
+
+  /**
    * Verify 2FA code during login
    */
   async verify2FADuringLogin(userId, code, rememberMe = false, client = 'web') {
     const securityService = require('./securityService');
-    
-    // Verify 2FA code (TOTP or backup code)
-    const result = await securityService.verify2FAToken(userId, code);
+    const twoFactorReset = require('./twoFactorResetService');
+
+    // An account reset to email codes answers with the emailed code; every
+    // other account with its app code (TOTP) or a backup code.
+    const account = await models.User.findByPk(userId, { attributes: ['id', 'twoFactorEnabled', 'twoFactorMethod'] });
+    const result = twoFactorReset.usesEmailCodes(account)
+      ? await twoFactorReset.verifyCode(userId, code)
+      : await securityService.verify2FAToken(userId, code);
     
     // Get user
     const user = await models.User.findByPk(userId, {
@@ -1446,7 +1469,10 @@ class AuthService {
       user: userResponse,
       accessToken,
       refreshToken,
-      twoFactorType: result.type
+      twoFactorType: result.type,
+      // Signed in with an emailed code: their app was reset and is not set up
+      // again yet, so the client can point them at Security settings.
+      setUpTwoFactorApp: result.type === 'email'
     };
   }
 }

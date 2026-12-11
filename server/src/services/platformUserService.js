@@ -137,19 +137,13 @@ class PlatformUserService {
   }
 
   /** 2FA reset for a locked-out account. The next sign-in is password-only. */
+  /**
+   * Reset an account's 2FA (locked-out support). The account is signed out
+   * everywhere, emailed, and signs in with emailed codes until its owner sets
+   * up an app again: see twoFactorResetService.
+   */
   async resetTwoFactor(actor, id, reason) {
-    const user = await models.User.findByPk(id, SKIP);
-    if (!user) throw new NotFoundError('Account not found');
-    if (!user.twoFactorEnabled) throw new ValidationError('Two-factor is not enabled on this account');
-    await sequelize.transaction(async (transaction) => {
-      await models.TwoFactorAuth.destroy({ where: { userId: id }, transaction });
-      await user.update({ twoFactorEnabled: false }, { transaction, ...SKIP });
-      await platformAudit.record({
-        action: 'PLATFORM_ACCOUNT_2FA_RESET', targetType: 'User', targetId: user.email,
-        reason, actor, transaction,
-      });
-    });
-    return { reset: true };
+    return require('./twoFactorResetService').reset(id, { actor, via: 'platform', reason });
   }
 
   /** Let a wrongly-suppressed address receive mail again. */

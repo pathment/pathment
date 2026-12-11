@@ -92,6 +92,7 @@ class AuthController {
           {
             requiresTwoFactor: true,
             temporaryToken: result.temporaryToken,
+            twoFactorMethod: result.twoFactorMethod || 'app',
             user: result.user
           }
         )
@@ -139,6 +140,7 @@ class AuthController {
         successResponse(AUTH_MESSAGES.LOGIN_SUCCESS, {
           requiresTwoFactor: true,
           temporaryToken: result.temporaryToken,
+          twoFactorMethod: result.twoFactorMethod || 'app',
           user: result.user
         })
       );
@@ -417,12 +419,24 @@ class AuthController {
     res.status(200).json(
       successResponse('2FA verified successfully', {
         user: result.user,
+        setUpTwoFactorApp: Boolean(result.setUpTwoFactorApp),
         tokens: {
           accessToken: result.accessToken,
           refreshToken: result.refreshToken
         }
       })
     );
+  });
+
+  /**
+   * Email another sign-in code (accounts whose 2FA an admin reset).
+   * POST /api/auth/2fa/email-code/resend  (temporary token)
+   */
+  resendTwoFactorEmailCode = catchAsync(async (req, res) => {
+    const userId = req.user?.id;
+    if (!userId) throw new AuthenticationError('Invalid temporary token');
+    const result = await authService.resendTwoFactorEmailCode(userId, { ip: req.ip });
+    res.status(200).json(successResponse(result.sent ? 'A new code is on its way' : 'Please use the code we already sent', result));
   });
 
   /**

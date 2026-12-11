@@ -13,6 +13,10 @@ interface TwoFactorCodeInputProps {
   onVerify: (code: string) => Promise<void>;
   onCancel: () => void;
   userEmail?: string;
+  /** 'email' after an admin reset their 2FA: we emailed the code instead. */
+  method?: 'app' | 'email';
+  /** Email another code (email method only). */
+  onResend?: () => Promise<{ sent: boolean; throttled: boolean }>;
 }
 
 export function TwoFactorCodeInput({
@@ -20,7 +24,10 @@ export function TwoFactorCodeInput({
   onVerify,
   onCancel,
   userEmail,
+  method = 'app',
+  onResend,
 }: TwoFactorCodeInputProps) {
+  const byEmail = method === 'email';
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -75,6 +82,24 @@ export function TwoFactorCodeInput({
     }
   };
 
+  // One resend a minute, so the button cannot flood their inbox.
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const t = setTimeout(() => setResendCountdown((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCountdown]);
+
+  const resend = async () => {
+    if (!onResend || resendCountdown > 0) return;
+    try {
+      const out = await onResend();
+      toast.success(out.sent ? 'A new code is on its way' : 'Please use the code we already sent: check your inbox and spam folder');
+      setResendCountdown(60);
+    } catch (err: unknown) {
+      toast.error(extractApiErrorMessage(err, 'Could not send a new code'));
+    }
+  };
+
   // Reset form when dialog closes
   useEffect(() => {
     if (!isOpen) {
@@ -82,10 +107,12 @@ export function TwoFactorCodeInput({
       setError('');
       setResendCountdown(0);
     } else {
+      // The first code was sent with the challenge: wait before offering another.
+      if (byEmail) setResendCountdown(60);
       // Focus first input when opened
       setTimeout(() => inputRefs.current[0]?.focus(), 100);
     }
-  }, [isOpen]);
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Dialog.Root open={isOpen} onOpenChange={onCancel}>
@@ -104,7 +131,9 @@ export function TwoFactorCodeInput({
                 Two-Factor Authentication
               </Dialog.Title>
               <p className="mt-2 text-sm text-slate-600">
-                Enter the 6-digit code from your authenticator app
+                {byEmail
+                  ? 'We emailed you a 6-digit code. Enter it below.'
+                  : 'Enter the 6-digit code from your authenticator app'}
               </p>
               {userEmail && (
                 <p className="mt-1 text-xs text-slate-500">{userEmail}</p>
@@ -166,8 +195,26 @@ export function TwoFactorCodeInput({
             {/* Info Text */}
             <div className="mt-6 p-4 bg-brand-50 border border-brand-200 rounded-lg">
               <p className="text-xs text-brand-700">
-                <strong>Tip:</strong> Check your authenticator app (Google Authenticator, Microsoft Authenticator, Authy, etc.) for the 6-digit code.
+                {byEmail ? (
+                  <>
+                    <strong>Your two-step verification was reset.</strong> Until you set up an authenticator app again (Settings → Security), we email you a code each time you sign in. It expires in 10 minutes; check your spam folder if it has not arrived.
+                  </>
+                ) : (
+                  <>
+                    <strong>Tip:</strong> Check your authenticator app (Google Authenticator, Microsoft Authenticator, Authy, etc.) for the 6-digit code.
+                  </>
+                )}
               </p>
+              {byEmail && onResend && (
+                <button
+                  type="button"
+                  onClick={resend}
+                  disabled={resendCountdown > 0}
+                  className="mt-2 text-xs font-medium text-brand-700 hover:underline disabled:text-slate-400 disabled:no-underline"
+                >
+                  {resendCountdown > 0 ? `Send a new code in ${resendCountdown}s` : 'Send a new code'}
+                </button>
+              )}
             </div>
 
             {/* Cancel Button */}
