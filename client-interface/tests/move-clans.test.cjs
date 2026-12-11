@@ -53,3 +53,67 @@ test('placement rows pick a clan with SelectMenu, never a native select', () => 
   assert.match(src, /Needs a clan/);
   assert.match(src, /Send all \{movable\.length\} showing to/);
 });
+
+// ---- Spreading a move over several clans, or splitting it by gender ----
+const ts = require('typescript');
+function loadTs(rel) {
+  const file = path.resolve(__dirname, '..', rel);
+  const out = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const mod = { exports: {} };
+  new Function('require', 'module', 'exports', out)(require, mod, mod.exports);
+  return mod.exports;
+}
+const { spreadEvenly, splitByGender, overfilled } = loadTs('lib/clans/spreadMove.ts');
+const people = (spec) => [...spec].map((g, i) => ({ id: `m${i}`, gender: g === 'f' ? 'female' : g === 'm' ? 'male' : null }));
+const sizes = (a) => Object.fromEntries([...a.groups].map(([id, ms]) => [id, ms.length]));
+
+test('spreading evens the clans out, counting who is already there', () => {
+  const a = spreadEvenly(people('ffffmmmm'), [{ id: 'A', seated: 0 }, { id: 'B', seated: 2 }]);
+  assert.deepEqual(sizes(a), { A: 5, B: 3 });
+  assert.equal(a.unplaced.length, 0);
+});
+
+test('spreading shares girls and boys out rather than sending all of one to a clan', () => {
+  const a = spreadEvenly(people('mmmmffff'), [{ id: 'A', seated: 0 }, { id: 'B', seated: 0 }]);
+  for (const ms of a.groups.values()) {
+    assert.equal(ms.filter((m) => m.gender === 'female').length, 2);
+    assert.equal(ms.filter((m) => m.gender === 'male').length, 2);
+  }
+});
+
+test('spreading never goes past a clan\'s room, and says who did not fit', () => {
+  const a = spreadEvenly(people('ffffff'), [{ id: 'A', seated: 0, room: 2 }, { id: 'B', seated: 0, room: 1 }]);
+  assert.deepEqual(sizes(a), { A: 2, B: 1 });
+  assert.equal(a.unplaced.length, 3);
+});
+
+test('splitting by gender sends each side to its clan, and the not-stated where asked', () => {
+  const a = splitByGender(people('ffm?'), { girls: 'G', boys: 'B', unstated: 'girls' });
+  assert.deepEqual(sizes(a), { G: 3, B: 1 });
+  const same = splitByGender(people('fm'), { girls: 'X', boys: 'X', unstated: 'boys' });
+  assert.deepEqual(sizes(same), { X: 2 });
+  const halfPicked = splitByGender(people('fm'), { girls: 'G', boys: null, unstated: 'boys' });
+  assert.equal(halfPicked.unplaced.length, 1);
+});
+
+test('overfilled names the clans a group would overrun', () => {
+  const a = splitByGender(people('fff'), { girls: 'G', boys: 'B', unstated: 'boys' });
+  assert.deepEqual([...overfilled(a.groups, [{ id: 'G', seated: 5, room: 1 }, { id: 'B', seated: 0, room: null }])], [['G', 2]]);
+});
+
+test('Move clans offers one clan, a spread, or girls and boys apart, one run per destination', () => {
+  const src = read('components/shared/pool/MoveClans.tsx');
+  assert.match(src, /All into one clan/);
+  assert.match(src, /Spread over clans/);
+  assert.match(src, /Girls and boys apart/);
+  assert.match(src, /menteeIds: ms\.map\(\(m\) => m\.id\)/);
+  assert.match(src, /<MoveRuns ids=\{moveIds\}/);
+});
+
+test('spreading respects who a clan is for', () => {
+  const a = spreadEvenly(people('ffmm?'), [{ id: 'G', seated: 0, audience: 'female' }, { id: 'X', seated: 50, audience: null }]);
+  assert.deepEqual(a.groups.get('G').map((m) => m.gender), ['female', 'female']);
+  assert.deepEqual(a.groups.get('X').map((m) => m.gender), ['male', 'male', null]);
+  const boysOnly = spreadEvenly(people('f'), [{ id: 'B', seated: 0, audience: 'male' }]);
+  assert.equal(boysOnly.unplaced.length, 1);
+});

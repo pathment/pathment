@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  ArrowRight, Check, CheckCircle2, ChevronDown, Loader2, Plus, Search, ShieldCheck, TriangleAlert, Users2, XCircle,
+  ArrowDown, ArrowRight, Check, CheckCircle2, ChevronDown, Loader2, Merge, Plus, Search, ShieldCheck, Shuffle, Split, TriangleAlert, Users2, XCircle,
 } from 'lucide-react';
 import { qk, useApiQuery, STALE, useInvalidate } from '@/lib/query';
 import {
@@ -15,7 +15,8 @@ import { ClanAudienceField } from '@/components/shared/clan-suggest/ClanAudience
 import { Person, personOptions } from '@/components/shared/Person';
 import { SelectMenu } from '@/components/shared/SelectMenu';
 import { useConfirm } from '@/lib/context/ConfirmContext';
-import { setAudienceTags, type Audience } from '@/lib/clans/suggest';
+import { audienceLabel, setAudienceTags, type Audience } from '@/lib/clans/suggest';
+import { overfilled, splitByGender, spreadEvenly } from '@/lib/clans/spreadMove';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 
 /**
@@ -101,7 +102,14 @@ export function MoveClans() {
   const [newLead, setNewLead] = useState('');
   const [newAudience, setNewAudience] = useState<Audience>(null);
   const [starting, setStarting] = useState(false);
-  const [moveId, setMoveId] = useState<string | null>(null);
+  // One run per destination clan: several when the group is spread or split.
+  const [moveIds, setMoveIds] = useState<string[]>([]);
+  // Where they go: all into one clan, spread evenly over several, or girls and boys apart.
+  const [layout, setLayout] = useState<'one' | 'spread' | 'gender'>('one');
+  const [spreadIds, setSpreadIds] = useState<string[]>([]);
+  const [girlsClanId, setGirlsClanId] = useState('');
+  const [boysClanId, setBoysClanId] = useState('');
+  const [unstated, setUnstated] = useState<'girls' | 'boys'>('boys');
 
   const { data: options, loading: optionsLoading } = useApiQuery({
     queryKey: qk.handoverPool.clanMoveOptions(programId || null),
@@ -127,24 +135,19 @@ export function MoveClans() {
     setToClanId((current) => (current && preview.targets.some((t) => t.id === current && t.canReceive)
       ? current : preview.suggestedClanId));
     setLeftBehind(new Set());
+    // Keep picks that can still take people; start the gender split on clans made for each.
+    const open = preview.targets.filter((t) => t.canReceive);
+    const keep = (id: string) => open.some((t) => t.id === id);
+    setSpreadIds((ids) => ids.filter(keep));
+    setGirlsClanId((id) => (keep(id) ? id : open.find((t) => t.audience === 'female')?.id || ''));
+    setBoysClanId((id) => (keep(id) ? id : open.find((t) => t.audience === 'male')?.id || ''));
   }, [preview]);
-
-  const { data: move } = useApiQuery<ClanMove>({
-    queryKey: qk.handoverPool.clanMove(moveId || ''),
-    queryFn: () => clanMoveApi.get(moveId!),
-    enabled: !!moveId,
-    refetchInterval: (d) => (d?.status === 'running' || !d ? 1500 : false),
-  });
 
   const { data: history } = useApiQuery({
     queryKey: qk.handoverPool.clanMoves,
     queryFn: () => clanMoveApi.list(),
     staleTime: STALE.short,
   });
-
-  useEffect(() => {
-    if (move && move.status !== 'running') invalidate(qk.handoverPool.all);
-  }, [move, invalidate]);
 
   // This programme's clans, before the type and status filters: the chips count from it.
   const programClans = useMemo(
@@ -194,17 +197,63 @@ export function MoveClans() {
   const openTasks = moving.reduce((n, m) => n + m.open, 0);
   const doneTasks = moving.reduce((n, m) => n + m.done, 0);
   const liveSources = (preview?.sources ?? []).filter((s) => !s.frozen);
-  const ready = moving.length > 0 && (mode === 'existing' ? !!target?.canReceive : !!newName.trim());
+  const receivable = useMemo(() => (preview?.targets ?? []).filter((t) => t.canReceive), [preview]);
+  const allocation = useMemo(() => {
+    if (layout === 'spread') return spreadEvenly(moving, receivable.filter((t) => spreadIds.includes(t.id)).map((t) => ({ ...t, audience: t.audience ?? null })));
+    if (layout === 'gender') return splitByGender(moving, { girls: girlsClanId || null, boys: boysClanId || null, unstated });
+    return null;
+  }, [layout, moving, receivable, spreadIds, girlsClanId, boysClanId, unstated]);
+  const groups = allocation ? [...allocation.groups].filter(([, ms]) => ms.length > 0) : [];
+  const over = allocation ? overfilled(allocation.groups, receivable) : new Map<string, number>();
+  const clanName = (id: string) => preview?.targets.find((t) => t.id === id)?.name || 'a clan';
+  const several = layout !== 'one';
+  const destination = several ? plural(groups.length, 'clan') : targetName;
+  const ready = several
+    ? moving.length > 0 && groups.length > 0 && !allocation?.unplaced.length
+    : moving.length > 0 && (mode === 'existing' ? !!target?.canReceive : !!newName.trim());
+  const notReady = !moving.length ? 'Tick at least one mentee'
+    : layout === 'spread' ? (!spreadIds.length ? 'Pick the clans to spread them over' : `${plural(allocation?.unplaced.length ?? 0, 'mentee')} fit none of these clans (full, or a girls' or boys' clan): add another`)
+      : layout === 'gender' ? 'Pick a clan for each side'
+        : mode === 'new' ? 'Name the new clan' : 'Pick a clan that can take them';
+  const toggleSpread = (id: string) => setSpreadIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   const toggleSource = (id: string) => setFromIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   const changeProgram = (id: string) => { setProgramId(id); setFromIds([]); setToClanId(null); };
 
   const reset = () => {
-    setMoveId(null); setFromIds([]); setToClanId(null); setLeftBehind(new Set());
+    setMoveIds([]); setLayout('one'); setSpreadIds([]); setFromIds([]); setToClanId(null); setLeftBehind(new Set());
     setNewName(''); setNewLead(''); setNewAudience(null); setMode('existing');
   };
 
+  const startSeveral = async () => {
+    if (!preview || !ready) return;
+    const ok = await confirm({
+      title: `Move ${plural(moving.length, 'mentee')} into ${plural(groups.length, 'clan')}?`,
+      description: `${groups.map(([id, ms]) => `${clanName(id)}: ${ms.length}`).join(' · ')}. Their work comes with them and they leave ${liveSources.map((s) => s.name).join(', ') || 'their old clans'}. This is not undone from here.`,
+      confirmLabel: `Move ${plural(moving.length, 'mentee')}`,
+    });
+    if (!ok) return;
+    setStarting(true);
+    const started: string[] = [];
+    const failed: string[] = [];
+    // One run per clan, each with only its own mentees.
+    for (const [toId, ms] of groups) {
+      try {
+        const result = await clanMoveApi.start({
+          fromClanIds: fromIds, toClanId: toId, newClan: null, menteeIds: ms.map((m) => m.id), withMentors,
+        });
+        started.push(result.id);
+      } catch (error) {
+        failed.push(`${clanName(toId)}: ${extractApiErrorMessage(error) || 'could not start'}`);
+      }
+    }
+    setStarting(false);
+    if (failed.length) toast.error(`Not started — ${failed.join('; ')}`, { duration: 10000 });
+    if (started.length) { setMoveIds(started); invalidate(qk.handoverPool.clanMoves); }
+  };
+
   const start = async () => {
+    if (several) return startSeveral();
     if (!preview || !ready) return;
     const ok = await confirm({
       title: `Move ${plural(moving.length, 'mentee')} into ${targetName}?`,
@@ -224,7 +273,7 @@ export function MoveClans() {
         menteeIds: everyone ? null : moving.map((m) => m.id),
         withMentors,
       });
-      setMoveId(result.id);
+      setMoveIds([result.id]);
       invalidate(qk.handoverPool.clanMoves);
     } catch (error) {
       toast.error(extractApiErrorMessage(error) || 'Could not start the move');
@@ -237,10 +286,25 @@ export function MoveClans() {
     return <div className="h-40 animate-pulse rounded-3xl border border-border bg-muted/40" />;
   }
 
-  if (moveId) return <MoveProgress move={move ?? null} onDone={reset} />;
+  if (moveIds.length) return <MoveRuns ids={moveIds} onDone={reset} />;
+
+  const hasGroup = !!preview && preview.mentees.length > 0;
+  const moveButton = (wide: boolean) => (
+    <button
+      type="button"
+      onClick={start}
+      disabled={!ready || starting}
+      className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50 ${wide ? 'w-full' : ''}`}
+    >
+      {starting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Users2 className="h-4 w-4" aria-hidden />}
+      Move {plural(moving.length, 'mentee')}
+    </button>
+  );
 
   return (
-    <div className="space-y-4">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
+    {/* Room at the bottom on small screens, so the slim bar never sits on the last step. */}
+    <div className={`min-w-0 space-y-4 ${hasGroup ? 'pb-24 lg:pb-0' : ''}`}>
       <Step
         n={1}
         title="Which clans are you moving?"
@@ -338,11 +402,121 @@ export function MoveClans() {
         <Step
           n={3}
           title="Move them into"
-          hint="The suggestion follows the same rules as every placement: who the clan is for, room for the whole group, mentors who hold reviews, the lightest load."
-          done={mode === 'existing' ? !!target?.canReceive : !!newName.trim()}
+          hint="Keep them together, share them out over several clans, or send girls and boys to their own clans."
+          done={ready}
         >
-          {options?.canCreateClan && (
-            <div className="mb-3 inline-flex rounded-xl border border-border p-1 text-sm" role="tablist" aria-label="Where to">
+          <div className="mb-5 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="How to place them">
+            {([
+              ['one', 'All into one clan', 'Keep the group together', Merge],
+              ['spread', 'Spread over clans', 'Share them out evenly', Shuffle],
+              ['gender', 'Girls and boys apart', 'A clan for each', Split],
+            ] as const).map(([key, label, sub, Icon]) => {
+              const on = layout === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setLayout(key)}
+                  className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'border-border hover:border-brand-300 hover:bg-muted/40'}`}
+                >
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${on ? 'bg-brand-600 text-white' : 'bg-muted text-muted-foreground'}`}>
+                    <Icon className="h-4 w-4" aria-hidden />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-foreground">{label}</span>
+                    <span className="block text-xs text-muted-foreground">{sub}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {layout === 'spread' && (
+            <div>
+              <div className="mb-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                <span>Tick the clans to spread them over. Each mentee goes to whichever fitting clan is then smallest. Girls and boys are shared out evenly, a girls&apos; or boys&apos; clan only gets them, and no clan goes past its room.</span>
+                {receivable.length > 1 && (
+                  <button type="button" onClick={() => setSpreadIds(spreadIds.length === receivable.length ? [] : receivable.map((t) => t.id))} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+                    {spreadIds.length === receivable.length ? 'Unselect all' : `Select all ${receivable.length}`}
+                  </button>
+                )}
+              </div>
+              {!receivable.length ? (
+                <p className="text-sm text-muted-foreground">No clan in this programme can take them.</p>
+              ) : (
+                <div className="grid max-h-[28rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2" role="group" aria-label="Clans to spread them over">
+                  {receivable.map((c) => {
+                    const on = spreadIds.includes(c.id);
+                    const n = allocation?.groups.get(c.id)?.length ?? 0;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={on}
+                        onClick={() => toggleSpread(c.id)}
+                        className={`relative rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${on ? 'ring-2 ring-brand-500' : ''}`}
+                      >
+                        <ClanCard
+                          clan={c}
+                          selected={on}
+                          planned={on ? n : 0}
+                          badges={on ? <span className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white"><Check className="h-3 w-3" aria-hidden />{n} going here</span> : null}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {layout === 'gender' && (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {([
+                  ['girls', 'Girls go to', girlsClanId, setGirlsClanId, preview.mentees.filter((m) => m.gender === 'female' && !leftBehind.has(m.id)).length],
+                  ['boys', 'Boys go to', boysClanId, setBoysClanId, preview.mentees.filter((m) => m.gender === 'male' && !leftBehind.has(m.id)).length],
+                ] as const).map(([key, label, value, set, count]) => (
+                  <div key={key} className="block text-sm">
+                    <span className="mb-1 block font-medium text-foreground">{label} <span className="font-normal text-muted-foreground">({count})</span></span>
+                    <SelectMenu
+                      value={value}
+                      onChange={set}
+                      placeholder="Pick a clan"
+                      ariaLabel={label}
+                      options={receivable.map((t) => ({
+                        value: t.id,
+                        label: t.name,
+                        description: `${audienceLabel(t.audience)} · ${t.seated} in it${t.room != null ? ` · ${t.room} places left` : ''}`,
+                      }))}
+                    />
+                  </div>
+                ))}
+              </div>
+              {moving.some((m) => !m.gender) && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">{plural(moving.filter((m) => !m.gender).length, 'mentee has', 'mentees have')} no gender recorded. They go with the</span>
+                  {(['girls', 'boys'] as const).map((side) => (
+                    <button
+                      key={side}
+                      type="button"
+                      onClick={() => setUnstated(side)}
+                      aria-pressed={unstated === side}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium ${unstated === side ? 'border-brand-600 bg-brand-600 text-white' : 'border-border text-muted-foreground hover:bg-muted'}`}
+                    >
+                      {side === 'girls' ? 'Girls' : 'Boys'}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {layout === 'one' && options?.canCreateClan && (
+            <div className="mb-3 inline-flex rounded-lg bg-muted p-0.5 text-xs" role="tablist" aria-label="Where to">
               {([['existing', 'An existing clan'], ['new', 'A new clan']] as const).map(([key, label]) => (
                 <button
                   key={key}
@@ -350,7 +524,7 @@ export function MoveClans() {
                   role="tab"
                   aria-selected={mode === key}
                   onClick={() => setMode(key)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium ${mode === key ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${mode === key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                 >
                   {key === 'new' && <Plus className="h-3.5 w-3.5" aria-hidden />}{label}
                 </button>
@@ -358,7 +532,7 @@ export function MoveClans() {
             </div>
           )}
 
-          {mode === 'existing' ? (
+          {layout !== 'one' ? null : mode === 'existing' ? (
             <ClanBoard
               clans={preview.targets}
               suggestedId={preview.suggestedClanId}
@@ -401,40 +575,121 @@ export function MoveClans() {
         </Step>
       )}
 
-      {preview && preview.mentees.length > 0 && (
-        <section className="sticky bottom-4 z-10 rounded-3xl border border-brand-200 bg-card/95 p-5 shadow-lg backdrop-blur dark:border-brand-500/30">
-          <p className="text-sm font-semibold text-foreground">
-            {preview.sources.map((s) => s.name).join(' + ')}
-            <ArrowRight className="mx-2 inline h-4 w-4 text-brand-600" aria-hidden />
-            {targetName}
-          </p>
-          <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
-            <li>• {plural(moving.length, 'mentee')} move{leftBehind.size ? `; ${leftBehind.size} stay${leftBehind.size === 1 ? 's' : ''} where they are` : ''}.</li>
-            <li>• Their {plural(doneTasks, 'finished task')} and {plural(openTasks, 'unfinished task')} come with them, with submissions, attachments, feedback, roadmap progress and daily log.</li>
-            {liveSources.length > 0 && <li>• They leave {liveSources.map((s) => s.name).join(', ')}; unfinished work there is closed so nobody reviews it twice. Finished work stays on that clan&apos;s record.</li>}
-            {withMentors && preview.mentors.length > 0 && <li>• {preview.mentors.map((m) => m.name).join(', ')} join{preview.mentors.length === 1 ? 's' : ''} {targetName} as co-mentor{preview.mentors.length === 1 ? '' : 's'}, so their mentees&apos; work stays in their review queue.</li>}
-          </ul>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            {!ready && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                <TriangleAlert className="h-4 w-4" aria-hidden />
-                {!moving.length ? 'Tick at least one mentee' : mode === 'new' ? 'Name the new clan' : 'Pick a clan that can take them'}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={start}
-              disabled={!ready || starting}
-              className="ml-auto inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {starting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Users2 className="h-4 w-4" aria-hidden />}
-              Move {plural(moving.length, 'mentee')}
-            </button>
-          </div>
-        </section>
-      )}
+      <MoveHistory moves={history ?? []} onOpen={(id) => setMoveIds([id])} />
+    </div>
 
-      <MoveHistory moves={history ?? []} onOpen={setMoveId} />
+    <aside className="hidden lg:sticky lg:top-4 lg:block" aria-label="Your move">
+      <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Your move</h2>
+        {!hasGroup || !preview ? (
+          <ol className="mt-4 space-y-3 text-sm">
+            {[
+              ['Pick the clans to move', fromIds.length > 0],
+              ['Choose who moves', false],
+              ['Choose where they go', false],
+            ].map(([label, done], i) => (
+              <li key={label as string} className="flex items-center gap-2.5">
+                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${done ? 'bg-brand-600 text-white' : 'bg-muted text-muted-foreground'}`}>
+                  {done ? <Check className="h-3.5 w-3.5" aria-hidden /> : i + 1}
+                </span>
+                <span className={done ? 'text-foreground' : 'text-muted-foreground'}>{label}</span>
+              </li>
+            ))}
+            {fromIds.length > 0 && previewLoading && (
+              <li className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />Reading these clans…</li>
+            )}
+          </ol>
+        ) : (
+          <>
+            <div className="mt-4 space-y-1.5">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">From</p>
+              <div className="flex flex-wrap gap-1.5">
+                {preview.sources.map((src) => (
+                  <span key={src.id} className="max-w-full truncate rounded-lg bg-muted px-2 py-1 text-xs font-medium text-foreground">{src.name}</span>
+                ))}
+              </div>
+            </div>
+            <div className="my-2 flex justify-center"><ArrowDown className="h-4 w-4 text-brand-600" aria-hidden /></div>
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Into</p>
+              {several ? (
+                groups.length ? (
+                  <ul className="space-y-1.5">
+                    {groups.map(([id, ms]) => {
+                      const girls = ms.filter((m) => m.gender === 'female').length;
+                      const boys = ms.filter((m) => m.gender === 'male').length;
+                      const extra = over.get(id);
+                      return (
+                        <li key={id} className={`rounded-xl border px-3 py-2 ${extra ? 'border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-950/30' : 'border-border'}`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-sm font-medium text-foreground">{clanName(id)}</span>
+                            <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{ms.length}</span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            Girls {girls} · Boys {boys}{ms.length - girls - boys ? ` · ${ms.length - girls - boys} not stated` : ''}
+                            {extra ? <span className="font-medium text-amber-700 dark:text-amber-300"> · {extra} over its room</span> : null}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : <p className="text-sm text-muted-foreground">Pick the clans in step 3</p>
+              ) : (
+                <p className="truncate rounded-lg bg-brand-50 px-2 py-1 text-sm font-medium text-brand-800 dark:bg-brand-500/15 dark:text-brand-200">{targetName}</p>
+              )}
+            </div>
+
+            <dl className="mt-4 grid grid-cols-2 gap-2">
+              {[
+                ['Moving', moving.length],
+                ['Staying', leftBehind.size],
+                ['Finished tasks', doneTasks],
+                ['Unfinished', openTasks],
+              ].map(([label, value]) => (
+                <div key={label as string} className="rounded-xl bg-muted/50 px-3 py-2">
+                  <dt className="text-[11px] text-muted-foreground">{label}</dt>
+                  <dd className="text-base font-semibold tabular-nums text-foreground">{value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <details className="group mt-3 text-xs text-muted-foreground">
+              <summary className="flex cursor-pointer list-none items-center gap-1 font-medium text-foreground">
+                <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden />What happens
+              </summary>
+              <ul className="mt-2 space-y-1.5 pl-1">
+                <li>Their work comes with them: submissions, attachments, feedback, roadmap progress and daily log.</li>
+                {liveSources.length > 0 && <li>They leave {liveSources.map((x) => x.name).join(', ')}. Unfinished work there is closed so nobody reviews it twice; finished work stays on that clan&apos;s record.</li>}
+                {withMentors && preview.mentors.length > 0 && <li>{preview.mentors.map((m) => m.name).join(', ')} join{preview.mentors.length === 1 ? 's' : ''} {several ? `each of those ${plural(groups.length, 'clan')}` : targetName} as co-mentor{preview.mentors.length === 1 ? '' : 's'}, so their mentees&apos; work stays in their review queue.</li>}
+              </ul>
+            </details>
+
+            {!ready && (
+              <p className="mt-4 flex items-start gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />{notReady}
+              </p>
+            )}
+            <div className="mt-4">{moveButton(true)}</div>
+          </>
+        )}
+      </div>
+    </aside>
+
+    {hasGroup && preview && (
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-3xl items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-foreground">
+              {plural(moving.length, 'mentee')} <ArrowRight className="mx-1 inline h-3.5 w-3.5 text-brand-600" aria-hidden /> {destination}
+            </p>
+            <p className={`truncate text-xs ${ready ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-300'}`}>
+              {ready ? `${plural(doneTasks + openTasks, 'task')} come with them` : notReady}
+            </p>
+          </div>
+          {moveButton(false)}
+        </div>
+      </div>
+    )}
     </div>
   );
 }
@@ -533,7 +788,41 @@ function WhoMoves({ mentees, leftBehind, setLeftBehind, group, mentors, withMent
   );
 }
 
-function MoveProgress({ move, onDone }: { move: ClanMove | null; onDone: () => void }) {
+/** Every run a move started — one per destination clan — and a way on once they have all finished. */
+function MoveRuns({ ids, onDone }: { ids: string[]; onDone: () => void }) {
+  const [settled, setSettled] = useState<Set<string>>(new Set());
+  const onSettled = useCallback((id: string) => setSettled((s) => (s.has(id) ? s : new Set(s).add(id))), []);
+  return (
+    <div className="space-y-4">
+      {ids.map((id) => <MoveRun key={id} id={id} onSettled={onSettled} />)}
+      {settled.size >= ids.length && (
+        <div className="flex justify-end">
+          <button type="button" onClick={onDone} className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
+            Move more clans
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MoveRun({ id, onSettled }: { id: string; onSettled: (id: string) => void }) {
+  const invalidate = useInvalidate();
+  const { data: move } = useApiQuery<ClanMove>({
+    queryKey: qk.handoverPool.clanMove(id),
+    queryFn: () => clanMoveApi.get(id),
+    refetchInterval: (d) => (d?.status === 'running' || !d ? 1500 : false),
+  });
+  const finished = !!move && move.status !== 'running';
+  useEffect(() => {
+    if (!finished) return;
+    invalidate(qk.handoverPool.all);
+    onSettled(id);
+  }, [finished, id, invalidate, onSettled]);
+  return <MoveProgress move={move ?? null} />;
+}
+
+function MoveProgress({ move }: { move: ClanMove | null }) {
   const done = move?.progress?.done ?? 0;
   const total = move?.progress?.total ?? 0;
   const pct = total ? Math.round((done / total) * 100) : 0;
@@ -594,13 +883,6 @@ function MoveProgress({ move, onDone }: { move: ClanMove | null; onDone: () => v
         </div>
       )}
 
-      {!running && (
-        <div className="mt-5 flex justify-end">
-          <button type="button" onClick={onDone} className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
-            Move more clans
-          </button>
-        </div>
-      )}
     </section>
   );
 }
