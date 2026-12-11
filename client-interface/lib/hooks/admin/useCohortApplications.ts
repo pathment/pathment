@@ -33,6 +33,8 @@ export interface Application {
   stage?: string;
   assessmentInvitedAt?: string | null;
   assessmentInviteCount?: number;
+  /** The level the applicant picked themselves (untouched by any review). */
+  selfSelectedLevel?: string | null;
   /** Evidence-based placement: the level the rules landed on + the proof. */
   recommendedLevel?: string | null;
   /**

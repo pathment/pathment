@@ -40,6 +40,30 @@ describe('intake CSV import', () => {
     expect(hafiza).toMatchObject({ firstName: 'Hafiza', lastName: 'Shabbir' });
   });
 
+  it('takes the applicant\'s own level from the sheet, and fills it in on re-import', async () => {
+    await ctx.cohort.update({ levels: [{ key: 'beginner', label: 'Beginner' }, { key: 'advance', label: 'Advance' }] });
+    const before = await models.Application.create({ cohortId: ctx.cohort.id, email: 'old@example.com', source: 'import', status: 'pending', responses: {} });
+    const reviewed = await models.Application.create({
+      cohortId: ctx.cohort.id, email: 'rev@example.com', source: 'import', status: 'pending', responses: {},
+      level: 'advance', selfSelectedLevel: 'beginner', levelSource: 'ai',
+    });
+
+    await applicationService.importApplications(ctx.cohort.id, [
+      { Email: 'new@example.com', 'Your level': 'Beginner' },
+      { Email: 'old@example.com', 'Your level': 'ADVANCE ' },
+      { Email: 'rev@example.com', 'Your level': 'Beginner' },
+      { Email: 'odd@example.com', 'Your level': 'Expert' },
+    ], ctx.admin.id);
+
+    const fresh = await models.Application.findOne({ where: { cohortId: ctx.cohort.id, email: 'new@example.com' } });
+    expect(fresh).toMatchObject({ level: 'beginner', selfSelectedLevel: 'beginner', levelSource: 'self' });
+    expect(await before.reload()).toMatchObject({ level: 'advance', selfSelectedLevel: 'advance', levelSource: 'self' });
+    // A level the review set is left alone.
+    expect(await reviewed.reload()).toMatchObject({ level: 'advance', selfSelectedLevel: 'beginner', levelSource: 'ai' });
+    const odd = await models.Application.findOne({ where: { cohortId: ctx.cohort.id, email: 'odd@example.com' } });
+    expect(odd.level).toBeNull();
+  });
+
   it('still skips a row with no usable email, and says why', async () => {
     const report = await applicationService.importApplications(ctx.cohort.id, [{ Name: 'No Mail', Email: '' }], ctx.admin.id);
     expect(report.created).toBe(0);

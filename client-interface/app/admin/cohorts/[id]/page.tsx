@@ -1308,7 +1308,9 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
     const q = query.trim().toLowerCase();
     const rows = applications.filter((a) => {
       if (statusFilter !== 'all' && a.status !== statusFilter) return false;
-      if (levelFilter !== 'all' && (a.level || '') !== levelFilter) return false;
+      // Every applicant at that level, reviewed or not, accepted or not: the
+      // level they are treated as, else the one they picked themselves.
+      if (levelFilter !== 'all' && (a.level || a.selfSelectedLevel || '') !== levelFilter) return false;
       if (stageFilter !== 'all' && (a.stage || 'added') !== stageFilter) return false;
       if (scoreFilter === 'scored' && a.assessmentScore == null) return false;
       if (scoreFilter === 'unscored' && a.assessmentScore != null) return false;
@@ -1420,7 +1422,7 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
     if (key === 'level') {
       return (
         <div className="flex items-center gap-1.5">
-          <span>{a.level ? levelLabel(a.level) : '—'}</span>
+          <span>{(a.level || a.selfSelectedLevel) ? levelLabel(a.level || a.selfSelectedLevel) : '—'}</span>
           {a.recommendedLevel && a.recommendedLevel !== a.level && (
             <span title={a.levelEvidence?.reason || ''} className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
               → {levelLabel(a.recommendedLevel)}

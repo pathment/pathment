@@ -27,6 +27,14 @@ function pick(row, keys) {
   return null;
 }
 
+/** "Beginner" / "beginner" / "BEGINNER " → the cohort level's key, or null. */
+function levelFromCell(value, levels) {
+  if (!value || !levels.length) return null;
+  const want = headerKey(value);
+  const hit = levels.find((l) => headerKey(l.key || '') === want || headerKey(l.label || '') === want);
+  return hit ? hit.key : null;
+}
+
 /**
  * Application intake: importing, reviewing, and converting accepted applicants
  * into placed invites. The full intake answers live in `responses` (JSONB);
@@ -95,6 +103,7 @@ class ApplicationService {
 
     const report = { created: 0, updated: 0, skipped: [] };
     const seen = new Set();
+    const cohortLevels = Array.isArray(cohort.levels) ? cohort.levels : [];
 
     // Respect the application cap: new rows beyond it are skipped (an admin can
     // re-run with allowExceed to override). Updates to existing rows never count.
@@ -132,11 +141,22 @@ class ApplicationService {
         responses: row
       };
 
+      // The applicant's own level pick ("Your level: Beginner"), matched to one
+      // of the cohort's levels by key or label. Same as a public-link apply: it
+      // is their word, not yet reviewed.
+      const pickedLevel = levelFromCell(pick(row, ['level', 'yourLevel', 'selfSelectedLevel', 'selectedLevel']), cohortLevels);
+
       const existing = await models.Application.findOne({ where: { cohortId, email } });
       if (existing) {
         if (DECIDED.includes(existing.status)) {
           report.skipped.push({ email, reason: `Already ${existing.status}` });
           continue;
+        }
+        // Never overwrite a level the review or an admin has set; fill in only
+        // what is missing (an earlier import that dropped the column).
+        if (pickedLevel) {
+          if (!existing.selfSelectedLevel) fields.selfSelectedLevel = pickedLevel;
+          if (!existing.level) Object.assign(fields, { level: pickedLevel, levelSource: 'self' });
         }
         await existing.update(fields);
         report.updated += 1;
@@ -146,7 +166,11 @@ class ApplicationService {
           report.skipped.push({ email, reason: `Cohort at its application cap (${cap})` });
           continue;
         }
-        await models.Application.create({ cohortId, ...fields });
+        await models.Application.create({
+          cohortId,
+          ...fields,
+          ...(pickedLevel ? { level: pickedLevel, selfSelectedLevel: pickedLevel, levelSource: 'self' } : {}),
+        });
         report.created += 1;
         count += 1;
       }
