@@ -703,7 +703,7 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
         title="Automation"
         hint="What happens to an applicant without anyone pressing anything: the AI review, and the selection pools they go into."
       >
-        <IntakeAutomationPanel cohortId={cohortId} hasLevels={(cohort?.levels?.length ?? 0) > 1} />
+        <IntakeAutomationPanel cohortId={cohortId} programId={cohort?.programId} hasLevels={(cohort?.levels?.length ?? 0) > 1} />
       </SettingsSection>
 
       <SettingsSection

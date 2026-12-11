@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Github, Loader2, Sparkles, UsersRound } from 'lucide-react';
+import { Github, Layers, Loader2, Sparkles, UsersRound } from 'lucide-react';
 import { applicationApi } from '@/lib/services/intake-api';
+import { roundApi, type RoundSummary } from '@/lib/services/round-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 
 type IntakePool = { id: string; name: string; status: string; attached: boolean };
@@ -20,11 +21,54 @@ type IntakePool = { id: string; name: string; status: string; attached: boolean 
  * Each step is a switch here, so an intake can run fully hands-off or stop at
  * any point for a person to decide.
  */
-export function IntakeAutomationPanel({ cohortId, hasLevels }: { cohortId: string; hasLevels: boolean }) {
+export function IntakeAutomationPanel({ cohortId, programId, hasLevels }: { cohortId: string; programId?: string | null; hasLevels: boolean }) {
   const [autoReview, setAutoReview] = useState<boolean | null>(null);
   const [readGithub, setReadGithub] = useState<boolean | null>(null);
   const [pools, setPools] = useState<IntakePool[] | null>(null);
+  const [rounds, setRounds] = useState<RoundSummary[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+
+  // The programme's selection rounds; the one whose intake is this one is "ours".
+  useEffect(() => {
+    if (!programId) { setRounds([]); return; }
+    let alive = true;
+    roundApi.list({ programId })
+      .then((list) => { if (alive) setRounds(list.filter((r) => r.status !== 'archived')); })
+      .catch(() => { if (alive) setRounds([]); });
+    return () => { alive = false; };
+  }, [programId]);
+
+  const round = (rounds || []).find((r) => r.cohort?.id === cohortId) || null;
+
+  /*
+   * Point this intake at a round, or at none. A round is fed by one intake, and
+   * an intake feeds one round: attaching here takes the round off any other
+   * intake and this intake off any other round. Attaching also brings in
+   * everyone this intake has already accepted, at their level, with that
+   * level's work.
+   */
+  const chooseRound = async (nextId: string) => {
+    const next = (rounds || []).find((r) => r.id === nextId) || null;
+    if ((next?.id || '') === (round?.id || '')) return;
+    if (next?.cohort && next.cohort.id !== cohortId
+      && !window.confirm(`${next.name} is fed by "${next.cohort.name}". Attach it to this intake instead? "${next.cohort.name}" will stop feeding it.`)) return;
+    setBusy('round');
+    try {
+      let placed = 0;
+      if (next) placed = (await roundApi.attachIntake(next.id, cohortId))?.placed || 0;
+      else if (round) await roundApi.attachIntake(round.id, null);
+      setRounds((cur) => (cur || []).map((r) => {
+        if (next && r.id === next.id) return { ...r, cohort: { id: cohortId, name: r.cohort?.id === cohortId ? r.cohort.name : 'this intake' } };
+        if (r.cohort?.id === cohortId) return { ...r, cohort: null };
+        return r;
+      }));
+      toast.success(next
+        ? `Attached to ${next.name}${placed ? `: ${placed} accepted applicant${placed === 1 ? '' : 's'} added` : ''}`
+        : `Detached from ${round?.name}`);
+    } catch (e) {
+      toast.error(extractApiErrorMessage(e, 'Could not change the round'));
+    } finally { setBusy(null); }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -90,6 +134,41 @@ export function IntakeAutomationPanel({ cohortId, hasLevels }: { cohortId: strin
       />
 
       <div className="rounded-xl border border-slate-200 p-3">
+        <label htmlFor="intake-round" className="flex items-center gap-2 text-sm font-medium text-slate-900">
+          <Layers className="h-4 w-4 text-brand-600" /> Selection round
+        </label>
+        <p className="mt-0.5 text-xs text-slate-500">
+          Accepted applicants join this round at their level and get that level&apos;s work. Attaching brings in everyone already accepted.
+        </p>
+        {rounds === null ? (
+          <div className="mt-2 flex items-center gap-2 text-xs text-slate-400"><Loader2 className="h-3.5 w-3.5 animate-spin" />Loading rounds…</div>
+        ) : rounds.length === 0 ? (
+          <p className="mt-2 text-xs text-slate-500">
+            No selection round in this programme yet. <Link href="/admin/pools" className="font-medium text-brand-700 hover:underline">Create one</Link>, then attach it here.
+          </p>
+        ) : (
+          <div className="mt-2 flex items-center gap-2">
+            <select
+              id="intake-round"
+              value={round?.id || ''}
+              onChange={(e) => chooseRound(e.target.value)}
+              disabled={busy === 'round'}
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-card px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
+            >
+              <option value="">None: accepted applicants stay here</option>
+              {rounds.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}{r.cohort && r.cohort.id !== cohortId ? ` (fed by ${r.cohort.name})` : ''}
+                </option>
+              ))}
+            </select>
+            {busy === 'round' && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" />}
+            {round && <Link href={`/admin/pools/rounds/${round.id}`} className="shrink-0 text-xs font-medium text-brand-700 hover:underline">Open</Link>}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-200 p-3">
         <p className="flex items-center gap-2 text-sm font-medium text-slate-900">
           <UsersRound className="h-4 w-4 text-brand-600" /> Selection pools
         </p>
@@ -130,8 +209,8 @@ export function IntakeAutomationPanel({ cohortId, hasLevels }: { cohortId: strin
       {/* The pipeline, said plainly, so an admin knows what one applicant will go through. */}
       <p className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
         {autoReview && hasLevels ? 'Apply → AI review sets their level' : 'Apply → you review them'}
-        {attached.length
-          ? ` → joins ${attached.map((p) => p.name).join(', ')} at ${autoReview && hasLevels ? 'that level' : 'the level they picked (or you set)'} → gets that level’s work.`
+        {round || attached.length
+          ? ` → joins ${[...(round ? [round.name] : []), ...attached.map((p) => p.name)].join(', ')} at ${autoReview && hasLevels ? 'that level' : 'the level they picked (or you set)'} → gets that level’s work.`
           : ' → no pool attached, so they stay here.'}
       </p>
     </div>
