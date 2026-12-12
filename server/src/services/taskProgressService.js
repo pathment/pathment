@@ -5,6 +5,16 @@ const authzService = require('./authzService');
 const clanLifecycleService = require('./clanLifecycleService');
 
 const MAX_NOTE_LENGTH = 2000;
+// Notes are written in the rich text editor, so they arrive as HTML. The
+// 2000-character limit is on what the person wrote; the markup around it gets
+// room of its own, and an editor left empty ("<p></p>") is still empty.
+const MAX_NOTE_MARKUP = 20000;
+const noteText = (html) => String(html || '')
+  .replace(/<[^>]*>/g, ' ')
+  .replace(/&nbsp;|&#160;/g, ' ')
+  .replace(/&[a-z]+;|&#\d+;/gi, 'x')
+  .replace(/\s+/g, ' ')
+  .trim();
 /** How far back the log window ever reaches. Keeps an ancient assignment from drawing a hundred rows. */
 const MAX_DAYS = 30;
 
@@ -140,8 +150,9 @@ class TaskProgressService {
    */
   async log(menteeId, assignedTaskId, { note, minutesSpent = null, dateKey: requestedDay = null } = {}) {
     const text = typeof note === 'string' ? note.trim() : '';
-    if (!text) throw new ValidationError('Write a line about what you did');
-    if (text.length > MAX_NOTE_LENGTH) {
+    const written = noteText(text);
+    if (!written) throw new ValidationError('Write a line about what you did');
+    if (written.length > MAX_NOTE_LENGTH || text.length > MAX_NOTE_MARKUP) {
       throw new ValidationError(`Keep it under ${MAX_NOTE_LENGTH} characters`);
     }
 

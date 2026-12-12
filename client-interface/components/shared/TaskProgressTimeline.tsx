@@ -7,6 +7,10 @@ import { ChevronDown, Loader2, Lock, PenLine, Plus, Trash2 } from 'lucide-react'
 import { menteeApi, type TaskProgress, type TaskProgressDay } from '@/lib/services/mentee-api';
 import { mentorApi } from '@/lib/services/mentor-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
+import RichTextEditor from '@/components/shared/RichTextEditor';
+import { RichTextReader } from '@/components/shared/RichTextReader';
+import { cleanHtml, isBlankHtml } from '@/lib/utils/html';
+import { renderRichContent } from '@/lib/utils/richText';
 
 /** "Mon 24" — short enough for a dense timeline, unambiguous enough to scan. */
 const dayLabel = (dateKey: string) => {
@@ -85,6 +89,9 @@ export function TaskProgressTimeline({
   const [data, setData] = useState<TaskProgress | null>(null);
   const [loading, setLoading] = useState(true);
   const [note, setNote] = useState('');
+  // The editor takes its content once; a reload (after a save or a removal)
+  // remounts it with what is now stored.
+  const [noteVersion, setNoteVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [busyDay, setBusyDay] = useState<string | null>(null);
   /** The past day being rewritten, and the text in its box. One at a time. */
@@ -111,7 +118,9 @@ export function TaskProgressTimeline({
       setData(next);
       // Prefill today's box so editing feels like editing, not overwriting blind.
       const today = next?.days.find((d) => d.isToday);
-      setNote(today?.entry?.note ?? '');
+      // Older notes are plain text: give the editor them as paragraphs.
+      setNote(renderRichContent(today?.entry?.note));
+      setNoteVersion((v) => v + 1);
     } catch {
       setData(null);
     } finally {
@@ -139,7 +148,7 @@ export function TaskProgressTimeline({
 
   const save = async () => {
     if (!canWrite) return;
-    const text = note.trim();
+    const text = cleanHtml(note);
     if (!text) { toast.error('Write a line about what you did'); return; }
     setSaving(true);
     try {
@@ -154,7 +163,7 @@ export function TaskProgressTimeline({
 
   const saveDay = async (dateKey: string) => {
     if (!canWrite) return;
-    const text = draft.trim();
+    const text = cleanHtml(draft);
     if (!text) { toast.error('Write a line about what you did'); return; }
     setBusyDay(dateKey);
     try {
@@ -185,7 +194,7 @@ export function TaskProgressTimeline({
 
   const startEdit = (day: TaskProgressDay) => {
     setEditing(day.dateKey);
-    setDraft(day.entry?.note ?? '');
+    setDraft(renderRichContent(day.entry?.note));
   };
 
   if (loading) {
@@ -270,22 +279,22 @@ export function TaskProgressTimeline({
         {canWrite && (
           <div className="mt-4">
             <label htmlFor={`progress-${taskId}`} className="sr-only">What did you do today?</label>
-            <textarea
-              id={`progress-${taskId}`}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={3}
-              maxLength={2000}
-              placeholder="What did you do today?"
-              className="w-full rounded-xl border border-slate-200 bg-card px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
-            />
+            <div id={`progress-${taskId}`}>
+              <RichTextEditor
+                key={noteVersion}
+                content={note}
+                onChange={setNote}
+                minHeight="96px"
+                placeholder="What did you do today?"
+              />
+            </div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <p className="text-xs text-slate-400">
                 Your mentor can see this. Being stuck is worth writing down.
               </p>
               <button
                 onClick={save}
-                disabled={saving || !note.trim()}
+                disabled={saving || isBlankHtml(note)}
                 className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
               >
                 {saving && <Loader2 className="w-4 h-4 animate-spin" />} Save
@@ -421,20 +430,18 @@ function DayRow({
             <label htmlFor={`progress-day-${day.dateKey}`} className="sr-only">
               What you did on {dayLabel(day.dateKey)}
             </label>
-            <textarea
-              id={`progress-day-${day.dateKey}`}
-              value={draft}
-              onChange={(e) => onDraft(e.target.value)}
-              rows={2}
-              maxLength={2000}
-              autoFocus
-              placeholder={`What did you do on ${dayLabel(day.dateKey)}?`}
-              className="w-full rounded-xl border border-slate-200 bg-card px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
-            />
+            <div id={`progress-day-${day.dateKey}`}>
+              <RichTextEditor
+                content={draft}
+                onChange={onDraft}
+                minHeight="72px"
+                placeholder={`What did you do on ${dayLabel(day.dateKey)}?`}
+              />
+            </div>
             <div className="mt-1.5 flex items-center gap-2">
               <button
                 onClick={onSave}
-                disabled={busy || !draft.trim()}
+                disabled={busy || isBlankHtml(draft)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50"
               >
                 {busy && <Loader2 className="w-3 h-3 animate-spin" />} Save
@@ -448,7 +455,7 @@ function DayRow({
             </div>
           </div>
         ) : filled ? (
-          <p className="mt-0.5 text-sm text-slate-600 whitespace-pre-wrap">{day.entry!.note}</p>
+          <RichTextReader content={day.entry!.note} className="mt-0.5 text-sm text-slate-600" />
         ) : canRewrite ? (
           // A hover-only affordance on an empty row is undiscoverable, and an
           // empty row is exactly the one somebody came here to fill.

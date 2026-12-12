@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { CalendarDays, Loader2 } from 'lucide-react';
 import { mentorApi } from '@/lib/services/mentor-api';
+import { RichTextReader } from '@/components/shared/RichTextReader';
+import { stripHtml } from '@/lib/utils/html';
 import { qk, useApiQuery } from '@/lib/query';
 
 interface ProgressDay {
@@ -116,7 +118,7 @@ export function TaskProgressTimeline({ taskId }: { taskId: string }) {
               </span>
               <span
                 title={d.entry
-                  ? `${shortDate(d.dateKey)}: ${d.entry.note}${late ? ' (added later)' : ''}`
+                  ? `${shortDate(d.dateKey)}: ${stripHtml(d.entry.note)}${late ? ' (added later)' : ''}`
                   : `${shortDate(d.dateKey)}: nothing logged`}
                 className={`h-5 w-5 rounded-[5px] ${
                   d.isToday ? 'outline outline-2 outline-offset-1 outline-brand-400/70' : ''
@@ -153,8 +155,8 @@ export function TaskProgressTimeline({ taskId }: { taskId: string }) {
               <span className="mt-px shrink-0 tabular-nums font-medium text-slate-400 dark:text-slate-500">
                 {shortDate(d.dateKey)}
               </span>
-              <span className="min-w-0 flex-1 text-slate-600 dark:text-slate-300">
-                <span className="whitespace-pre-wrap">{d.entry!.note}</span>
+              <div className="min-w-0 flex-1 text-slate-600 dark:text-slate-300">
+                <RichTextReader content={d.entry!.note} />
                 {d.entry!.minutesSpent != null && (
                   <span className="ml-1.5 text-slate-400">· {d.entry!.minutesSpent}m</span>
                 )}
@@ -163,7 +165,7 @@ export function TaskProgressTimeline({ taskId }: { taskId: string }) {
                     added later
                   </span>
                 )}
-              </span>
+              </div>
             </li>
           ))}
         </ul>
