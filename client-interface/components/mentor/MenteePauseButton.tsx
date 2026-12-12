@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { toast } from 'sonner';
 import { PauseCircle, PlayCircle, Loader2 } from 'lucide-react';
 import { mentorApi } from '@/lib/services/mentor-api';
@@ -36,7 +37,7 @@ export function MenteePauseButton({ menteeId, disabled = false, className = '' }
     try {
       if (paused) { await mentorApi.resumeMentee(menteeId, clanId); toast.success('Mentee resumed'); setPaused(false); }
       else { await mentorApi.pauseMentee(menteeId, undefined, clanId); toast.success('Mentee paused — kept in the clan, out of reports'); setPaused(true); }
-    } catch { toast.error('Could not update pause status'); }
+    } catch (err) { toast.error(extractApiErrorMessage(err, 'Could not update pause status')); }
     finally { setBusy(false); }
   };
 

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import {
   BookOpen,
   Calendar,
@@ -353,8 +354,8 @@ export default function MenteeDetail() {
         toast.success('Mentee paused — kept in the clan, out of reports');
       }
       await refetchProfile();
-    } catch {
-      toast.error('Could not update pause status');
+    } catch (err) {
+      toast.error(extractApiErrorMessage(err, 'Could not update pause status'));
     } finally {
       setPauseBusy(false);
     }

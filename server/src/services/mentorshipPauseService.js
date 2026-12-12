@@ -195,18 +195,38 @@ class MentorshipPauseService {
   /**
    * Resume a paused mentee back to active and clear the win-back state.
    *
-   * Resolved against every clan the caller oversees, finished ones included —
-   * see `_resolveClanId`. A pause is a state to be undone wherever it was left.
+   * Resumes them where they are actually PAUSED, among every clan the caller
+   * oversees (finished ones included — a pause is a state to be undone
+   * wherever it was left). The clan the caller names is a hint, not the
+   * target: the mentee profile sends whichever clan the header has selected,
+   * or none for "All clans". A mentee active in a finished cohort and paused
+   * in its standing clan — both led by the same mentor — then either got
+   * "clanId is required…" or a resume of the clan they were already active
+   * in, and stayed paused with no way back (Dec 2026, Mighty Scripts).
    */
   async resume(user, menteeId, clanId) {
-    clanId = await this._resolveClanId(user, menteeId, clanId, { includeFinished: true });
-    const m = await models.ClanMembership.findOne({ where: { clanId, userId: menteeId, role: 'mentee' } });
-    if (!m) throw new NotFoundError('Mentee not found in this clan');
-    await m.update({
-      status: 'active', pausedAt: null, pausedReason: null, pausedBy: null,
-      reengageCount: 0, reengageStage: 0, lastReengagedAt: null,
+    const { clanIds } = await this._overseenClans(user);
+    if (!clanIds.length) throw new ForbiddenError('You do not mentor any clan');
+    if (clanId && !clanIds.includes(clanId)) throw new ForbiddenError('You do not mentor this clan');
+
+    const seats = await models.ClanMembership.findAll({
+      where: { userId: menteeId, role: 'mentee', clanId: { [Op.in]: clanIds } },
     });
-    return this._shape(m);
+    if (!seats.length) throw new NotFoundError('Mentee not found in your clans');
+    const paused = seats.filter((m) => m.status === 'paused');
+    // The named clan if they are paused there; otherwise wherever they are paused.
+    const targets = paused.some((m) => m.clanId === clanId) ? paused.filter((m) => m.clanId === clanId) : paused;
+    if (!targets.length) {
+      // Nothing to undo: already active. Answer with the seat asked about.
+      return this._shape(seats.find((m) => m.clanId === clanId) || seats[0]);
+    }
+    for (const m of targets) {
+      await m.update({
+        status: 'active', pausedAt: null, pausedReason: null, pausedBy: null,
+        reengageCount: 0, reengageStage: 0, lastReengagedAt: null,
+      });
+    }
+    return this._shape(targets[0]);
   }
 
   _shape(m) {
@@ -469,13 +489,21 @@ class MentorshipPauseService {
     // paused, and the card that says so must not go blank when it closes.
     const { clanIds, clanNameById } = await this._overseenClans(user);
     if (!clanIds.length) return { paused: false, clanId: null };
-    const where = { userId: menteeId, role: 'mentee', clanId: { [Op.in]: clanIds } };
-    if (preferredClanId && clanIds.includes(preferredClanId)) where.clanId = preferredClanId;
-    const m = await models.ClanMembership.findOne({
-      where,
+    const seats = await models.ClanMembership.findAll({
+      where: { userId: menteeId, role: 'mentee', clanId: { [Op.in]: clanIds } },
       attributes: ['clanId', 'status', 'pausedAt', 'pausedReason'], raw: true,
     });
-    if (!m) return { paused: false, clanId: null };
+    if (!seats.length) return { paused: false, clanId: null };
+    // A pause anywhere in the caller's clans is what the card must show, so
+    // Resume is offered: picking any one seat showed "active" for somebody
+    // active in a finished cohort and paused in its standing clan, and the
+    // only button was Pause. The preferred clan wins when it is paused too.
+    const preferred = preferredClanId && clanIds.includes(preferredClanId)
+      ? seats.find((x) => x.clanId === preferredClanId) : null;
+    const m = (preferred?.status === 'paused' && preferred)
+      || seats.find((x) => x.status === 'paused')
+      || preferred
+      || seats[0];
     return { paused: m.status === 'paused', clanId: m.clanId, clanName: clanNameById.get(m.clanId) || null, pausedAt: m.pausedAt, pausedReason: m.pausedReason };
   }
 

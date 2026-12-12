@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { PauseCircle, PlayCircle, X, Loader2, MoonStar, BellRing, ChevronDown } from 'lucide-react';
@@ -83,7 +84,7 @@ export function PausedMenteesPanel({ menteeBasePath = '/mentor/mentees' }: { men
     if (!ok) return;
     setBusy(s.menteeId);
     try { await mentorApi.pauseMentee(s.menteeId, undefined, s.clanId); toast.success(`${s.name} paused`); await load(); }
-    catch { toast.error('Could not pause'); }
+    catch (err) { toast.error(extractApiErrorMessage(err, 'Could not pause')); }
     finally { setBusy(null); }
   };
   const pauseAll = async () => {
@@ -117,7 +118,7 @@ export function PausedMenteesPanel({ menteeBasePath = '/mentor/mentees' }: { men
   const resume = async (p: Paused) => {
     setBusy(p.menteeId);
     try { await mentorApi.resumeMentee(p.menteeId, p.clanId); toast.success(`${p.name} resumed`); await load(); }
-    catch { toast.error('Could not resume'); }
+    catch (err) { toast.error(extractApiErrorMessage(err, 'Could not resume')); }
     finally { setBusy(null); }
   };
 
