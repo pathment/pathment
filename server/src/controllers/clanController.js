@@ -122,7 +122,7 @@ const mentorProgramDetail = catchAsync(async (req, res) => {
  * GET /api/clans/:id
  */
 const getClan = catchAsync(async (req, res) => {
-  const clan = await clanService.getClanById(req.params.id);
+  const clan = await clanService.getClanById(req.params.id, req.user);
   res.status(200).json(successResponse('Clan retrieved', { clan }));
 });
 

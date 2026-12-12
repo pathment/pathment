@@ -15,6 +15,8 @@ export interface ClanMembershipRow {
   role: 'lead_mentor' | 'co_mentor' | 'mentee' | 'core_team';
   status: string;
   user?: { id: string; firstName: string; lastName: string; email: string; role: string; profilePictureUrl?: string | null };
+  /** Only sent to someone who can change the clan's members. */
+  gender?: 'female' | 'male' | null;
 }
 
 export interface Clan {

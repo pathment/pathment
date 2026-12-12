@@ -189,7 +189,13 @@ class ClanService {
     return clans;
   }
 
-  async getClanById(clanId) {
+  /**
+   * One clan with its roster. `viewer` is who is asking: someone who can change
+   * the clan's members also gets each member's gender ('female' | 'male' |
+   * null), which the admin drawer filters by. Nobody else does — this route is
+   * open to any signed-in user, and gender is not theirs to read.
+   */
+  async getClanById(clanId, viewer = null) {
     const { Op } = require('sequelize');
     const clan = await models.Clan.findByPk(clanId, {
       include: [
@@ -251,6 +257,16 @@ class ClanService {
       }
     }
     out.memberships = memberships;
+    if (viewer && memberships.length
+      && await authzService.can(viewer, P.CLAN_MANAGE_MEMBERS, await authzService.scopeOfClan(clanId))) {
+      const { normGender } = require('./clanSuggest');
+      const people = await models.User.findAll({
+        where: { id: { [Op.in]: [...new Set(memberships.map((m) => m.userId).filter(Boolean))] } },
+        attributes: ['id', 'gender'],
+      });
+      const genderOf = new Map(people.map((u) => [u.id, normGender(u.gender)]));
+      for (const m of memberships) m.gender = genderOf.get(m.userId) ?? null;
+    }
     return out;
   }
 

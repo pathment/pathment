@@ -161,6 +161,8 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
   const [busy, setBusy] = useState(false);
   // Which members the list shows: everyone, mentors (lead + co), or mentees.
   const [memberRole, setMemberRole] = useState<'all' | 'mentor' | 'mentee'>('all');
+  // And by gender — 'unknown' is everyone who has not stated one.
+  const [memberGender, setMemberGender] = useState<'all' | 'female' | 'male' | 'unknown'>('all');
   const [moving, setMoving] = useState<{ userId: string; name: string } | null>(null);
   const [permMember, setPermMember] = useState<any | null>(null);
   const [levelsDraft, setLevelsDraft] = useState<string[]>([]);
@@ -287,9 +289,15 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
   const allMembers = clan?.memberships ?? [];
   const mentorCount = allMembers.filter((m) => m.role.includes('mentor')).length;
   const menteeCount = allMembers.length - mentorCount;
-  const members = memberRole === 'all'
+  const byRole = memberRole === 'all'
     ? allMembers
     : allMembers.filter((m) => (memberRole === 'mentor' ? m.role.includes('mentor') : !m.role.includes('mentor')));
+  // The server sends gender only to someone who can change the members; no gender
+  // on any row means this viewer does not get it, so there is nothing to filter by.
+  const hasGender = allMembers.some((m) => m.gender !== undefined);
+  const genderKey = (m: ClanMembershipRow) => m.gender || 'unknown';
+  const genderCount = (g: 'female' | 'male' | 'unknown') => byRole.filter((m) => genderKey(m) === g).length;
+  const members = memberGender === 'all' ? byRole : byRole.filter((m) => genderKey(m) === memberGender);
   const field = 'border border-slate-300 rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-brand-500';
 
   return (
@@ -507,9 +515,31 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
                     </div>
                   )}
                 </div>
+                {hasGender && allMembers.length > 0 && (
+                  <div role="group" aria-label="Show by gender" className="mb-2 flex flex-wrap gap-1.5 text-xs">
+                    {([
+                      ['all', 'Any gender', byRole.length],
+                      ['female', 'Girls', genderCount('female')],
+                      ['male', 'Boys', genderCount('male')],
+                      ['unknown', 'Not stated', genderCount('unknown')],
+                    ] as const).filter(([key, , n]) => key === 'all' || n > 0 || memberGender === key).map(([key, label, n]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setMemberGender(key)}
+                        aria-pressed={memberGender === key}
+                        className={`rounded-full border px-2.5 py-1 font-medium transition-colors ${memberGender === key ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 text-slate-600 hover:text-brand-700'}`}
+                      >
+                        {label} <span className={memberGender === key ? 'text-white/80' : 'text-slate-400'}>{n}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {members.length === 0 ? (
                   <p className="text-sm text-slate-500">
-                    {allMembers.length === 0 ? 'No members yet.' : memberRole === 'mentor' ? 'No mentors in this clan.' : 'No mentees in this clan.'}
+                    {allMembers.length === 0 ? 'No members yet.'
+                      : memberGender !== 'all' ? 'Nobody here matches.'
+                        : memberRole === 'mentor' ? 'No mentors in this clan.' : 'No mentees in this clan.'}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -526,6 +556,7 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
                           <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                             {m.role.includes('mentor') ? <Crown className="w-3 h-3" /> : <GraduationCap className="w-3 h-3" />}
                             {ROLE_LABEL[m.role] || m.role}
+                            {m.gender && <span className="text-slate-400">· {m.gender === 'female' ? 'Female' : 'Male'}</span>}
                             {m.status === 'paused' && <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-medium">Paused</span>}
                           </span>
                         </div>
