@@ -21,14 +21,13 @@ const preview = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('What this move would do', result));
 });
 
-/** POST /api/handover-pool/clan-moves  { fromClanIds, toClanId | newClan, menteeIds?, withMentors? } */
+/** POST /api/handover-pool/clan-moves  { fromClanIds, toClanId | newClan, menteeIds?, message? } */
 const start = catchAsync(async (req, res) => {
   const move = await clanMoves.start(req.user, {
     fromClanIds: req.body?.fromClanIds,
     toClanId: req.body?.toClanId || null,
     newClan: req.body?.newClan || null,
     menteeIds: req.body?.menteeIds || null,
-    withMentors: req.body?.withMentors !== false,
     message: req.body?.message || null,
   });
   res.status(202).json(successResponse('Move started', move));

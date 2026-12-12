@@ -140,7 +140,6 @@ export interface ClanMovePreview {
   programId: string;
   sources: { id: string; name: string; kind: string; frozen: boolean }[];
   mentees: MovingMentee[];
-  mentors: { id: string; name: string; avatarUrl: string | null; role: string }[];
   group: { size: number; gender: 'female' | 'male' | null; female: number; male: number; unknown: number; openTasks: number; doneTasks: number };
   suggestedClanId: string | null;
   suggestedReason: string | null;
@@ -155,13 +154,12 @@ export interface ClanMove {
   fromClans: { id: string; name: string }[];
   toClan: { id: string; name: string } | null;
   menteeIds: string[] | null;
-  withMentors: boolean;
   startedBy: { id: string; name: string } | null;
   createdAt: string;
   finishedAt: string | null;
   totals: {
     moved: number; failed: number; tasks: number; submissions: number; feedback: number; files: number;
-    roadmaps: number; logs: number; retired: number; leftBehind: number; mentorsAdded: string[];
+    roadmaps: number; logs: number; retired: number; leftBehind: number;
   } | null;
   failures: { name: string; error: string }[];
 }
@@ -172,8 +170,6 @@ export interface StartClanMove {
   newClan?: { name: string; leadMentorId?: string | null; tags?: string[] } | null;
   /** A chosen few; leave out to move everybody. */
   menteeIds?: string[] | null;
-  /** Add the source clans' mentors to the target as co-mentors (default on). */
-  withMentors?: boolean;
   /** Why, as the moved mentees' email says it. Blank = the standard reason. */
   message?: string | null;
 }

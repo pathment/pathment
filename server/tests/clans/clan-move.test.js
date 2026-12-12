@@ -94,11 +94,11 @@ describe('who may move clans', () => {
 });
 
 describe('previewing a move', () => {
-  it('lists who moves, the mentors who would come, and suggests a clan', async () => {
+  it('lists who moves and suggests a clan, with no mentors to bring', async () => {
     const p = await as(mover, () => clanMoves.preview(mover, { fromClanIds: [clanA.id] }));
     expect(p.mentees.map((m) => m.id).sort()).toEqual(mentees.map((m) => m.id).sort());
     expect(p.mentees.find((m) => m.id === mentees[0].id).open).toBe(1);
-    expect(p.mentors.map((m) => m.id)).toEqual([leadA.id]);
+    expect(p.mentors).toBeUndefined();
     expect(p.targets.map((t) => t.id)).not.toContain(clanA.id);
     expect([clanB.id, cohortTarget.id]).toContain(p.suggestedClanId);
   });
@@ -116,7 +116,8 @@ describe('running a move', () => {
     const done = await settle(mover, started.id);
     expect(done.status).toBe('done');
     expect(done.totals).toMatchObject({ moved: 3, failed: 0, tasks: 1, retired: 1 });
-    expect(done.totals.mentorsAdded).toEqual(['Tahira User']);
+    expect(done.totals.mentorsAdded).toBeUndefined();
+    expect(await models.ClanMembership.count({ where: { clanId: clanB.id, userId: leadA.id } })).toBe(0);
 
     const seated = await models.ClanMembership.count({ where: { clanId: clanB.id, role: 'mentee', status: 'active' } });
     expect(seated).toBe(3);

@@ -121,9 +121,9 @@ class ClanMoveService {
 
   /**
    * What moving these clans would do, before anything is done: who moves
-   * (with their photo, gender and how much work they have), which mentors
-   * would join the target, and the target clans ranked by the shared rules —
-   * the first one suggested.
+   * (with their photo, gender and how much work they have) and the target
+   * clans ranked by the shared rules, the first one suggested. Only mentees
+   * move; nobody joins the target's team.
    */
   async preview(user, { fromClanIds = [], toClanId = null } = {}) {
     const scope = await this._scope(user);
@@ -175,17 +175,6 @@ class ClanMoveService {
     for (const m of mentees) Object.assign(m, counts.get(m.id) || { done: 0, open: 0 });
     mentees.sort((a, b) => a.name.localeCompare(b.name));
 
-    // Mentors who set this work and would join the target as co-mentors.
-    const mentorSeats = await models.ClanMembership.findAll({
-      where: { clanId: { [Op.in]: ids }, role: { [Op.in]: ['lead_mentor', 'co_mentor'] }, status: 'active' },
-      include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] }],
-    });
-    const mentors = [];
-    for (const s of mentorSeats) {
-      if (mentors.some((m) => m.id === s.userId)) continue;
-      mentors.push({ id: s.userId, name: fullName(s.user), avatarUrl: s.user?.profilePictureUrl || null, role: s.role });
-    }
-
     // Who the group is: a clan for one gender only suggests itself when the
     // group clearly is that gender (the same 80% the board uses for a clan).
     const known = mentees.filter((m) => m.gender);
@@ -208,7 +197,6 @@ class ClanMoveService {
       programId,
       sources: sources.map((c) => ({ id: c.id, name: c.name, kind: c.kind, frozen: Boolean(c.frozenAt) })),
       mentees,
-      mentors,
       group: {
         size: mentees.length,
         gender: groupGender,
@@ -230,7 +218,7 @@ class ClanMoveService {
    * Start a move. Either `toClanId`, or `newClan: { name, leadMentorId }` to
    * create a standing clan in the sources' programme and move into it.
    */
-  async start(user, { fromClanIds = [], toClanId = null, newClan = null, menteeIds = null, withMentors = true, message = null } = {}) {
+  async start(user, { fromClanIds = [], toClanId = null, newClan = null, menteeIds = null, message = null } = {}) {
     // What the moved mentees are told, in the admin's words; blank = the standard reason.
     const note = typeof message === 'string' && message.trim() ? message.trim().slice(0, 1000) : null;
     const scope = await this._scope(user);
@@ -285,7 +273,8 @@ class ClanMoveService {
       fromClanIds: ids,
       toClanId: target.id,
       menteeIds: Array.isArray(menteeIds) && menteeIds.length ? menteeIds : null,
-      withMentors: withMentors !== false,
+      // The column stays for old moves' history; a move adds no mentors now.
+      withMentors: false,
       status: 'running',
       progress: { done: 0, total: p.mentees.length, failed: 0 },
       startedBy: user.id,
@@ -310,7 +299,6 @@ class ClanMoveService {
         fromClanIds: move.fromClanIds,
         toClanId: move.toClanId,
         menteeIds: move.menteeIds,
-        withMentors: move.withMentors,
         actorId: user.id,
         onProgress: (progress) => move.update({ progress }),
         message,
@@ -349,7 +337,6 @@ class ClanMoveService {
       fromClans: move.fromClanIds.map((id) => ({ id, name: clanNames.get(id) || 'A removed clan' })),
       toClan: move.toClanId ? { id: move.toClanId, name: clanNames.get(move.toClanId) || 'A removed clan' } : null,
       menteeIds: move.menteeIds,
-      withMentors: move.withMentors,
       startedBy: move.starter ? { id: move.starter.id, name: fullName(move.starter) } : null,
       createdAt: move.createdAt,
       finishedAt: move.finishedAt,
@@ -364,7 +351,6 @@ class ClanMoveService {
         logs: sum('logs'),
         retired: sum('cancelled'),
         leftBehind: sum('leftBehind'),
-        mentorsAdded: (report.mentorsAdded || []).map((m) => m.name),
       } : null,
       failures: report ? report.failed.map((f) => ({ name: f.name, error: f.error })) : [],
     };

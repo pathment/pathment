@@ -57,7 +57,6 @@ const { NotFoundError, ValidationError } = require('../utils/errors/errorTypes')
 
 const LIVE_TASK = ['not_started', 'assigned', 'in_progress', 'submitted', 'revision_needed'];
 const PLACED = ['active', 'paused'];
-const MENTOR_ROLES = ['lead_mentor', 'co_mentor'];
 
 class DryRunRollback extends Error {}
 
@@ -123,25 +122,12 @@ async function plan({ fromClanIds, toClanId, menteeIds = null }) {
     paused: m.seats.every((s) => s.status === 'paused'),
   }));
 
-  // The mentors who set this work. On the target's team, the copies keep them
-  // as the mentor (and in their review queue); off it, everything would be
-  // re-pointed at the target's lead.
-  const onTarget = await models.ClanMembership.findAll({
-    where: { clanId: toClanId, role: { [Op.in]: [...MENTOR_ROLES, 'core_team'] }, status: 'active' },
-    attributes: ['userId'],
-  });
-  const already = new Set([toClan.leadMentorId, ...onTarget.map((m) => m.userId)].filter(Boolean));
-  const mentorSeats = await models.ClanMembership.findAll({
-    where: { clanId: { [Op.in]: sources }, role: { [Op.in]: MENTOR_ROLES }, status: 'active' },
-    include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'email'] }],
-  });
-  const mentors = [];
-  for (const m of mentorSeats) {
-    if (already.has(m.userId) || mentors.some((x) => x.userId === m.userId)) continue;
-    mentors.push({ userId: m.userId, name: fullName(m.user) });
-  }
-
-  return { toClan, fromClans, mentees, mentors };
+  /*
+   * Only mentees move. The source clans' mentors stay where they are: the
+   * copies of their work go to the target's lead (standingWorkMirror re-points
+   * any task whose mentor is not on the target's team).
+   */
+  return { toClan, fromClans, mentees };
 }
 
 /** Attachments of the submissions the mirror copied, found up each copy's chain. */
@@ -292,41 +278,32 @@ async function leftBehind({ org, fromClanIds, menteeId, transaction }) {
 }
 
 /**
- * Run the move. `dry` rolls everything back at the end.
- * `withMentors` adds the source clans' mentors to the target as co-mentors
- * first, so the copies stay with the mentor who set the work.
+ * Run the move. `dry` rolls everything back at the end. Only mentees move;
+ * nobody is added to the target's team.
  */
 async function merge({
-  fromClanIds, toClanId, menteeIds = null, dry = false, withMentors = true, actorId = null,
+  fromClanIds, toClanId, menteeIds = null, dry = false, actorId = null,
   log = () => {}, onProgress = null, message = null, notify = true,
 }) {
   const p = await plan({ fromClanIds, toClanId, menteeIds });
   const { toClan } = p;
   const org = toClan.organizationId;
   const reason = `Moved to ${toClan.name} — this work continues there`;
-  const report = { dry, toClan: { id: toClan.id, name: toClan.name }, mentorsAdded: [], mentees: [], failed: [], backup: { memberships: [], cancelledTasks: [] } };
+  const report = { dry, toClan: { id: toClan.id, name: toClan.name }, mentees: [], failed: [], backup: { memberships: [], cancelledTasks: [] } };
   const toCohort = !isStandingClan(toClan);
   const touchedEnrollments = new Set();
-
-  const addMentors = async (t) => {
-    for (const m of p.mentors) {
-      await clanService.addMember(toClanId, { userId: m.userId, role: 'co_mentor' }, null, { transaction: t });
-    }
-  };
 
   /*
    * Every transaction is ONE mentee, and short: this runs against a live
    * database, and a long transaction would hold these mentees' rows locked
    * while they are trying to work. A dry run is the same per-mentee
-   * transaction, rolled back — with the mentors added inside it first, so the
-   * copies are attributed exactly as the real run will attribute them.
+   * transaction, rolled back.
    */
   const step = async (fn) => {
     if (!dry) return sequelize.transaction(fn);
     let out;
     try {
       await sequelize.transaction(async (t) => {
-        if (withMentors) await addMentors(t);
         out = await fn(t);
         throw new DryRunRollback();
       });
@@ -337,12 +314,6 @@ async function merge({
   };
 
   const run = async () => {
-    if (withMentors) {
-      if (!dry) await sequelize.transaction(addMentors);
-      report.mentorsAdded.push(...p.mentors);
-      for (const m of p.mentors) log(`  + co-mentor ${m.name}`);
-    }
-
     for (const m of p.mentees) {
       try {
         const row = await step(async (t) => {
@@ -433,7 +404,6 @@ async function merge({
     newValues: {
       toClanId, fromClanIds: p.fromClans.map((c) => c.id),
       mentees: report.mentees.length, failed: report.failed.length,
-      mentorsAdded: report.mentorsAdded.map((m) => m.userId),
     },
   }).catch(() => {});
   return report;

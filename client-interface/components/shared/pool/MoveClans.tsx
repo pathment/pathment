@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  ArrowDown, ArrowRight, Check, CheckCircle2, ChevronDown, Loader2, Merge, Plus, ShieldCheck, Shuffle, Split, TriangleAlert, Users2, XCircle,
+  ArrowDown, ArrowRight, Check, CheckCircle2, ChevronDown, Loader2, Merge, Plus, Shuffle, Split, TriangleAlert, Users2, XCircle,
 } from 'lucide-react';
 import { qk, useApiQuery, STALE, useInvalidate } from '@/lib/query';
 import {
@@ -90,7 +90,6 @@ export function MoveClans() {
   const [planning, setPlanning] = useState(false);
   const [whoFolded, setWhoFolded] = useState(true);
   const [leftBehind, setLeftBehind] = useState<Set<string>>(new Set());
-  const [withMentors, setWithMentors] = useState(true);
   // What the moved mentees are emailed as the reason; null = not edited, use the standard one.
   const [message, setMessage] = useState<string | null>(null);
   const [mode, setMode] = useState<'existing' | 'new'>('existing');
@@ -228,7 +227,7 @@ export function MoveClans() {
     for (const [toId, ms] of groups) {
       try {
         const result = await clanMoveApi.start({
-          fromClanIds: fromIds, toClanId: toId, newClan: null, menteeIds: ms.map((m) => m.id), withMentors, message: emailReason,
+          fromClanIds: fromIds, toClanId: toId, newClan: null, menteeIds: ms.map((m) => m.id), message: emailReason,
         });
         started.push(result.id);
       } catch (error) {
@@ -259,7 +258,6 @@ export function MoveClans() {
           ? { name: newName.trim(), leadMentorId: newLead || null, tags: setAudienceTags([], newAudience) }
           : null,
         menteeIds: everyone ? null : moving.map((m) => m.id),
-        withMentors,
         message: emailReason,
       });
       setMoveIds([result.id]);
@@ -400,7 +398,7 @@ export function MoveClans() {
           done={!!preview && moving.length > 0}
           folded={whoFolded && !!preview && preview.mentees.length > 0}
           onToggle={preview && preview.mentees.length > 0 ? () => setWhoFolded((v) => !v) : undefined}
-          summary={preview ? `${moving.length} of ${preview.mentees.length} moving · Girls ${moving.filter((m) => m.gender === 'female').length} · Boys ${moving.filter((m) => m.gender === 'male').length}${withMentors && preview.mentors.length ? ` · ${plural(preview.mentors.length, 'mentor')} come as co-mentors` : ''}` : undefined}
+          summary={preview ? `${moving.length} of ${preview.mentees.length} moving · Girls ${moving.filter((m) => m.gender === 'female').length} · Boys ${moving.filter((m) => m.gender === 'male').length}` : undefined}
         >
           {previewLoading || !preview ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />Reading these clans…</div>
@@ -412,9 +410,6 @@ export function MoveClans() {
               leftBehind={leftBehind}
               setLeftBehind={setLeftBehind}
               group={preview.group}
-              mentors={preview.mentors}
-              withMentors={withMentors}
-              setWithMentors={setWithMentors}
             />
           )}
         </Step>
@@ -699,8 +694,8 @@ export function MoveClans() {
               </summary>
               <ul className="mt-2 space-y-1.5 pl-1">
                 <li>Their work comes with them: submissions, attachments, feedback, roadmap progress and daily log.</li>
+                <li>Only mentees move. Their mentors stay in their own clans, and the work that comes across goes to the new clan&apos;s lead mentor for review.</li>
                 {liveSources.length > 0 && <li>They leave {liveSources.map((x) => x.name).join(', ')}. Unfinished work there is closed so nobody reviews it twice; finished work stays on that clan&apos;s record.</li>}
-                {withMentors && preview.mentors.length > 0 && <li>{preview.mentors.map((m) => m.name).join(', ')} join{preview.mentors.length === 1 ? 's' : ''} {several ? `each of those ${plural(groups.length, 'clan')}` : targetName} as co-mentor{preview.mentors.length === 1 ? '' : 's'}, so their mentees&apos; work stays in their review queue.</li>}
               </ul>
             </details>
 
@@ -728,14 +723,11 @@ export function MoveClans() {
   );
 }
 
-function WhoMoves({ mentees, leftBehind, setLeftBehind, group, mentors, withMentors, setWithMentors }: {
+function WhoMoves({ mentees, leftBehind, setLeftBehind, group }: {
   mentees: MovingMentee[];
   leftBehind: Set<string>;
   setLeftBehind: (s: Set<string>) => void;
   group: { size: number; female: number; male: number; unknown: number };
-  mentors: { id: string; name: string; avatarUrl: string | null; role: string }[];
-  withMentors: boolean;
-  setWithMentors: (v: boolean) => void;
 }) {
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState(mentees.length <= 12);
@@ -800,24 +792,6 @@ function WhoMoves({ mentees, leftBehind, setLeftBehind, group, mentors, withMent
         )}
       </div>
 
-      {mentors.length > 0 && (
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border p-4">
-          <input type="checkbox" checked={withMentors} onChange={(e) => setWithMentors(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-              <ShieldCheck className="h-4 w-4 text-brand-600" aria-hidden />Bring their mentors as co-mentors
-            </span>
-            <span className="mt-0.5 block text-xs text-muted-foreground">
-              Recommended. Their mentees&apos; work stays in their review queue. Turn off and it all goes to the new clan&apos;s lead.
-            </span>
-            <span className="mt-2 flex flex-wrap gap-3">
-              {mentors.map((m) => (
-                <Person key={m.id} person={{ id: m.id, name: m.name, avatarUrl: m.avatarUrl }} size="xs" secondary={m.role === 'lead_mentor' ? 'Lead mentor' : 'Co-mentor'} />
-              ))}
-            </span>
-          </span>
-        </label>
-      )}
     </div>
   );
 }
@@ -901,9 +875,6 @@ function MoveProgress({ move }: { move: ClanMove | null }) {
             </div>
           ))}
         </dl>
-      )}
-      {t && t.mentorsAdded.length > 0 && (
-        <p className="mt-3 text-xs text-muted-foreground">Joined as co-mentors: {t.mentorsAdded.join(', ')}</p>
       )}
       {t && t.leftBehind > 0 && (
         <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">

@@ -77,12 +77,14 @@ describe('merging standing clans into one', () => {
     expect(copies.find((c) => c.roadmapTaskId === step2.id).status).toBe('submitted');
   });
 
-  it('keeps the mentor who set the work, by adding them to the team', async () => {
+  it('moves only mentees: the old mentor stays out, the work goes to the new lead', async () => {
     const report = await run();
-    expect(report.mentorsAdded.map((m) => m.userId)).toEqual([mentorB.id]);
-    const team = await models.ClanMembership.findOne({ where: { clanId: target.id, userId: mentorB.id, role: 'co_mentor', status: 'active' } });
-    expect(team).toBeTruthy();
-    for (const c of await inTarget()) expect(c.mentorId).toBe(mentorB.id);
+    expect(report.mentorsAdded).toBeUndefined();
+    const seats = await models.ClanMembership.count({ where: { clanId: target.id, userId: mentorB.id } });
+    expect(seats).toBe(0);
+    const copies = await inTarget();
+    expect(copies.length).toBeGreaterThan(0);
+    for (const c of copies) expect(c.mentorId).toBe(lead.id);
   });
 
   it('brings the submission and its attachment', async () => {

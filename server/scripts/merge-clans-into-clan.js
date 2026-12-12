@@ -8,7 +8,6 @@
  *
  * --dry          do the whole run inside a transaction and roll it back
  * --yes          required to write
- * --no-mentors   do not add the source clans' mentors to the target as co-mentors
  *
  * Re-runnable: anyone already moved and anything already copied is skipped.
  * Writes a JSON report (with the previous membership and task states) next to
@@ -28,7 +27,6 @@ async function main() {
   const toClanId = arg('to');
   const fromClanIds = (arg('from') || '').split(',').map((s) => s.trim()).filter(Boolean);
   const dry = process.argv.includes('--dry');
-  const withMentors = !process.argv.includes('--no-mentors');
   if (!toClanId || !fromClanIds.length) throw new Error('Usage: --to <clanId> --from <id,id,...> (--dry | --yes)');
   if (!dry && !process.argv.includes('--yes')) throw new Error('Refusing to write without --yes (use --dry to preview)');
 
@@ -46,8 +44,8 @@ async function main() {
     async () => {
       const p = await clanMerge.plan({ fromClanIds, toClanId });
       console.log(`▶ ${dry ? 'DRY RUN — nothing will be kept' : 'Merging'}: ${p.fromClans.map((c) => c.name).join(' + ')} → ${p.toClan.name}`);
-      console.log(`  ${p.mentees.length} mentees, ${withMentors ? p.mentors.length : 0} mentors to add as co-mentors`);
-      return clanMerge.merge({ fromClanIds, toClanId, dry, withMentors, log: console.log });
+      console.log(`  ${p.mentees.length} mentees (only mentees move; no mentors are added)`);
+      return clanMerge.merge({ fromClanIds, toClanId, dry, log: console.log });
     },
   );
 
