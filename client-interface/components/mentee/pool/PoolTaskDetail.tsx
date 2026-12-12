@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { displayFileName, downloadAs } from '@/lib/utils/download';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { ArrowLeft, CheckCircle2, ExternalLink, FileText, Loader2, Paperclip, Plus, RotateCcw, Send, X } from 'lucide-react';
@@ -224,7 +225,7 @@ export function PoolTaskDetail({ id }: { id: string }) {
                       <a key={u} href={u} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><ExternalLink className="h-3.5 w-3.5" /> {u}</a>
                     ))}
                     {s.files?.map((f) => (
-                      <a key={f.id} href={f.fileUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><FileText className="h-3.5 w-3.5" /> {f.fileName}</a>
+                      <a key={f.id} href={f.fileUrl} onClick={(e) => { e.preventDefault(); void downloadAs(f.fileUrl, f.fileName); }} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><FileText className="h-3.5 w-3.5" /> {displayFileName(f.fileName)}</a>
                     ))}
                   </div>
                 )}

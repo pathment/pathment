@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { displayFileName, downloadAs } from '@/lib/utils/download';
 import {
   ChevronDown,
   ExternalLink,
@@ -89,8 +90,8 @@ function EvidenceTask({ task }: { task: Evidence["tasks"][number] }) {
                     </a>
                   ))}
                   {files.map((file) => (
-                    <a key={file.id} href={webUrl(file.fileUrl)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-sm text-brand-700 hover:underline">
-                      <FileText className="h-4 w-4 shrink-0" />{file.fileName}
+                    <a key={file.id} href={webUrl(file.fileUrl)} onClick={(e) => { e.preventDefault(); void downloadAs(webUrl(file.fileUrl)!, file.fileName); }} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-sm text-brand-700 hover:underline">
+                      <FileText className="h-4 w-4 shrink-0" />{displayFileName(file.fileName)}
                     </a>
                   ))}
                 </div>

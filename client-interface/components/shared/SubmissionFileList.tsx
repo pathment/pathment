@@ -7,6 +7,7 @@ import { isImageFile, isVideoFile } from '@/lib/utils/file-type';
 import { ImageLightbox } from '@/components/shared/ImageLightbox';
 import { VideoCard, useVideoPlayer } from '@/components/shared/VideoPlayerModal';
 import type { SubmissionFile } from '@/lib/types/submission';
+import { displayFileName, downloadAs } from '@/lib/utils/download';
 
 interface SubmissionFileListProps {
   files: SubmissionFile[];
@@ -31,7 +32,7 @@ export function SubmissionFileList({ files }: SubmissionFileListProps) {
   const renderVideo = (file: SubmissionFile) => (
     <VideoCard
       key={file.id}
-      title={file.fileName}
+      title={displayFileName(file.fileName)}
       subtitle={Number(file.fileSizeBytes) > 0 ? formatFileSize(Number(file.fileSizeBytes)) : null}
       url={file.fileUrl}
       downloadUrl={file.fileUrl}
@@ -61,7 +62,7 @@ export function SubmissionFileList({ files }: SubmissionFileListProps) {
       <div className="flex items-center justify-between gap-1 px-2 py-1.5 bg-card">
         <div className="flex items-center gap-1.5 min-w-0">
           <div className="min-w-0">
-            <p className="text-xs text-slate-900 truncate">{file.fileName}</p>
+            <p className="text-xs text-slate-900 truncate" title={displayFileName(file.fileName)}>{displayFileName(file.fileName)}</p>
             {Number(file.fileSizeBytes) > 0 && (
               <p className="text-[11px] text-slate-500">{formatFileSize(Number(file.fileSizeBytes))}</p>
             )}
@@ -69,11 +70,11 @@ export function SubmissionFileList({ files }: SubmissionFileListProps) {
         </div>
         <a
           href={file.fileUrl}
-          download
+          onClick={(e) => { e.preventDefault(); void downloadAs(file.fileUrl, file.fileName); }}
           target="_blank"
           rel="noopener noreferrer"
           className="p-1.5 hover:bg-slate-200 rounded transition-colors shrink-0"
-          title="Download"
+          title={`Download ${displayFileName(file.fileName)}`}
         >
           <Download className="w-3.5 h-3.5 text-slate-600" />
         </a>
@@ -89,7 +90,7 @@ export function SubmissionFileList({ files }: SubmissionFileListProps) {
       <div className="flex items-center gap-3 min-w-0">
         <FileText className="w-5 h-5 text-slate-600 shrink-0" />
         <div className="min-w-0">
-          <p className="text-sm text-slate-900 truncate">{file.fileName}</p>
+          <p className="text-sm text-slate-900 truncate" title={displayFileName(file.fileName)}>{displayFileName(file.fileName)}</p>
           {Number(file.fileSizeBytes) > 0 && (
             <p className="text-xs text-slate-500">{formatFileSize(Number(file.fileSizeBytes))}</p>
           )}
@@ -97,11 +98,12 @@ export function SubmissionFileList({ files }: SubmissionFileListProps) {
       </div>
       <a
         href={file.fileUrl}
-        download
+        onClick={(e) => { e.preventDefault(); void downloadAs(file.fileUrl, file.fileName); }}
         target="_blank"
         rel="noopener noreferrer"
         className="p-2 hover:bg-slate-200 rounded transition-colors shrink-0"
-        title="Download"
+        title={`Download ${displayFileName(file.fileName)}`}
+        aria-label={`Download ${displayFileName(file.fileName)}`}
       >
         <Download className="w-4 h-4 text-slate-600" />
       </a>

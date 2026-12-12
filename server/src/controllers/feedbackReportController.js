@@ -1,6 +1,7 @@
 const { catchAsync } = require('../middlewares/errorHandler');
 const { successResponse } = require('../utils/responses');
 const { uploadToCloudinary } = require('../utils/cloudinaryUpload');
+const { originalName, rawFilenameOverride } = require('../utils/uploadName');
 const svc = require('../services/feedbackReportService');
 
 const resourceTypeFor = (mime = '') => (mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'raw');
@@ -10,11 +11,13 @@ const attachmentTypeFor = (mime = '') => (mime.startsWith('video/') ? 'video' : 
 const create = catchAsync(async (req, res) => {
   let attachment = {};
   if (req.file) {
-    const result = await uploadToCloudinary(req.file.buffer, 'pathment/feedback', resourceTypeFor(req.file.mimetype));
+    const type = resourceTypeFor(req.file.mimetype);
+    const result = await uploadToCloudinary(req.file.buffer, 'pathment/feedback', type,
+      type === 'raw' ? { filename_override: rawFilenameOverride(req.file) } : {});
     attachment = {
       attachmentUrl: result.secure_url || result.url,
       attachmentType: attachmentTypeFor(req.file.mimetype),
-      attachmentName: req.file.originalname,
+      attachmentName: originalName(req.file),
     };
   }
   const report = await svc.create(req.user, { ...req.body, ...attachment });

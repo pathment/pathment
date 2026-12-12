@@ -1,5 +1,6 @@
 const { Op } = require('sequelize');
 const { uploadToCloudinary, deleteFromCloudinary } = require('../utils/cloudinaryUpload');
+const { originalName, rawFilenameOverride } = require('../utils/uploadName');
 const { models } = require('../db');
 const { NotFoundError, ForbiddenError, ValidationError } = require('../utils/errors/errorTypes');
 const notificationOrchestrator = require('./notificationOrchestrator');
@@ -114,10 +115,13 @@ class SubmissionService {
     for (const file of files) {
       try {
         const resourceType = getCloudinaryResourceType(file.mimetype);
+        // A document keeps its name and extension, or it downloads as an
+        // extension-less "file_xxxxx" the computer cannot open.
         const result = await uploadToCloudinary(
           file.buffer,
           `pathment/submissions/${taskId}`,
-          resourceType
+          resourceType,
+          resourceType === 'raw' ? { filename_override: rawFilenameOverride(file) } : {}
         );
         console.log('[Cloudinary] upload result:', {
           public_id: result.public_id,
@@ -128,7 +132,7 @@ class SubmissionService {
         });
 
         uploadedFiles.push({
-          fileName: file.originalname,
+          fileName: originalName(file),
           fileUrl: result.secure_url,
           fileType: file.mimetype,
           fileSizeBytes: file.size,

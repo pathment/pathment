@@ -2,6 +2,7 @@ const { catchAsync } = require('../middlewares/errorHandler');
 const { successResponse } = require('../utils/responses');
 const communityService = require('../services/communityService');
 const { uploadToCloudinary } = require('../utils/cloudinaryUpload');
+const { originalName, rawFilenameOverride } = require('../utils/uploadName');
 
 // Upload images/files for a post; returns attachment descriptors the client
 // then includes in createPost ({ url, name, kind }).
@@ -10,8 +11,9 @@ const uploadAttachments = catchAsync(async (req, res) => {
   const attachments = [];
   for (const f of files) {
     const isImage = (f.mimetype || '').startsWith('image/');
-    const result = await uploadToCloudinary(f.buffer, 'pathment/community', isImage ? 'image' : 'raw');
-    attachments.push({ url: result.secure_url, name: f.originalname, kind: isImage ? 'image' : 'file' });
+    const result = await uploadToCloudinary(f.buffer, 'pathment/community', isImage ? 'image' : 'raw',
+      isImage ? {} : { filename_override: rawFilenameOverride(f) });
+    attachments.push({ url: result.secure_url, name: originalName(f), kind: isImage ? 'image' : 'file' });
   }
   res.status(200).json(successResponse('Uploaded', { attachments }));
 });
