@@ -29,6 +29,7 @@ const start = catchAsync(async (req, res) => {
     newClan: req.body?.newClan || null,
     menteeIds: req.body?.menteeIds || null,
     withMentors: req.body?.withMentors !== false,
+    message: req.body?.message || null,
   });
   res.status(202).json(successResponse('Move started', move));
 });

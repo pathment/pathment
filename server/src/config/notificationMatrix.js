@@ -29,6 +29,7 @@ EXTENSION_HANDLED: 'extension_handled',
   CROSS_CLAN_ASSIGNED: 'cross_clan_assigned',
   NEW_MENTEE_IN_CLAN: 'new_mentee_in_clan',
   CLAN_GROUP_CHAT: 'clan_group_chat',
+  CLAN_MOVED: 'clan_moved',
   CLAN_JOIN_REQUEST_RECEIVED: 'clan_join_request_received',
   CLAN_JOIN_REQUEST_DECIDED: 'clan_join_request_decided',
   STANDING_CLAN_REQUEST_CREATED: 'standing_clan_request_created',
@@ -401,6 +402,18 @@ const NOTIFICATION_MATRIX = {
     type: 'system',
     audience: 'mentee',
     preferenceKey: 'clan_group_chat',
+    channels: { inApp: true, email: true, chat: false }
+  },
+  /**
+   * A mentee moved, with their work, into another clan (Move clans in the
+   * handover pool, or scripts/merge-clans-into-clan.js): why, that nothing was
+   * lost, and the new clan's WhatsApp group when it has one. Sent instead of
+   * the group-chat invite, so a move is one email, not two.
+   */
+  [NOTIFICATION_EVENTS.CLAN_MOVED]: {
+    type: 'system',
+    audience: 'mentee',
+    preferenceKey: 'clan_moved',
     channels: { inApp: true, email: true, chat: false }
   },
   [NOTIFICATION_EVENTS.CLAN_JOIN_REQUEST_RECEIVED]: {

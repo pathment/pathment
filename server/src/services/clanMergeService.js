@@ -298,7 +298,7 @@ async function leftBehind({ org, fromClanIds, menteeId, transaction }) {
  */
 async function merge({
   fromClanIds, toClanId, menteeIds = null, dry = false, withMentors = true, actorId = null,
-  log = () => {}, onProgress = null,
+  log = () => {}, onProgress = null, message = null, notify = true,
 }) {
   const p = await plan({ fromClanIds, toClanId, menteeIds });
   const { toClan } = p;
@@ -415,10 +415,17 @@ async function merge({
     }
   }
 
-  // After commit: the clan's group-chat link (no-op when it has none), and the trail.
+  // After commit: each mentee who moved is told where, why (`message`, or the
+  // standard reason) and how to join the new clan's WhatsApp group. One email,
+  // in place of the plain group-chat invite. Somebody already in the target
+  // did not move and hears nothing.
+  const nameOf = new Map(p.fromClans.map((c) => [c.id, c.name]));
   for (const row of report.mentees) {
-    if (!row.alreadyIn) {
-      await clanGroupChat.notifyMenteeJoinedClan({ clanId: toClanId, userId: row.userId, membershipId: row.membershipId });
+    if (!row.alreadyIn && notify) {
+      await clanGroupChat.notifyMenteeMovedClan({
+        clanId: toClanId, userId: row.userId, membershipId: row.membershipId,
+        fromClanNames: (row.from || []).map((id) => nameOf.get(id)), reason: message,
+      });
     }
   }
   await createAuditLog({

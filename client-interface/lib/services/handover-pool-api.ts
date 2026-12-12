@@ -113,6 +113,8 @@ export interface ClanMoveOptions {
   unrestricted: boolean;
   /** May create the clan to move into (needs a programme picked). */
   canCreateClan: boolean;
+  /** The standard reason the moved mentees are emailed, to prefill the message. */
+  defaultMessage?: string;
   /** Who could lead a new clan: the mentors already working in these clans. */
   mentors: { id: string; firstName: string; lastName: string; email: string; profilePictureUrl: string | null }[];
   programs: { id: string; name: string; closed: boolean }[];
@@ -172,6 +174,8 @@ export interface StartClanMove {
   menteeIds?: string[] | null;
   /** Add the source clans' mentors to the target as co-mentors (default on). */
   withMentors?: boolean;
+  /** Why, as the moved mentees' email says it. Blank = the standard reason. */
+  message?: string | null;
 }
 
 export const clanMoveApi = {

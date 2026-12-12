@@ -3,6 +3,9 @@ const { models } = require('../db');
 const notificationOrchestrator = require('./notificationOrchestrator');
 const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 
+/** The in-app titles the deadline notices are stored under; the chain check matches on them. */
+const TOLD_TITLE = { approaching: 'Task deadline approaching', passed: 'Task deadline passed' };
+
 const formatDueDate = (date) => {
   try {
     const d = new Date(date);
@@ -186,6 +189,68 @@ class NotificationScheduler {
     }
   }
 
+  /**
+   * The tasks in `tasks` whose earlier copy already got the notification
+   * titled `title`.
+   *
+   * Moving a mentee to another clan copies each of their tasks into the new
+   * clan as a new row, chained to the old one by `continuedFromTaskId`. The
+   * per-task dedupe saw the copy as a stranger, so a mentee was told again,
+   * months late, about a deadline they had already been told about (14 such
+   * emails after the Female's clan move of 2026-12-11). The title tells
+   * "approaching" from "passed": both are of type `task`.
+   *
+   * Told means an in-app notice OR an email on record: old in-app notices get
+   * cleared, and in production most of the earlier tasks' notices were gone
+   * while their emails were still in the queue.
+   */
+  async chainAlreadyTold(tasks, title, emailType) {
+    const told = new Set();
+    const copies = tasks.filter((t) => t.continuedFromTaskId);
+    if (!copies.length) return told;
+
+    const ancestorsOf = new Map(copies.map((t) => [t.id, []]));
+    let frontier = new Map(copies.map((t) => [t.id, t.continuedFromTaskId]));
+    // A copy of a copy is a later move; ten moves is far past any real chain.
+    for (let depth = 0; depth < 10 && frontier.size; depth += 1) {
+      for (const [copyId, parentId] of frontier) ancestorsOf.get(copyId).push(parentId);
+      const parents = await models.AssignedTask.findAll({
+        where: { id: { [Op.in]: [...new Set(frontier.values())] } },
+        attributes: ['id', 'continuedFromTaskId'],
+      });
+      const parentOf = new Map(parents.map((p) => [p.id, p.continuedFromTaskId]));
+      const next = new Map();
+      for (const [copyId, parentId] of frontier) {
+        const up = parentOf.get(parentId);
+        if (up && !ancestorsOf.get(copyId).includes(up)) next.set(copyId, up);
+      }
+      frontier = next;
+    }
+
+    const ancestors = [...new Set([...ancestorsOf.values()].flat())];
+    const notes = await models.Notification.findAll({
+      where: { relatedEntityType: 'assigned_task', relatedEntityId: { [Op.in]: ancestors }, title },
+      attributes: ['userId', 'relatedEntityId'],
+    });
+    const seen = new Set(notes.map((n) => `${n.userId}:${n.relatedEntityId}`));
+    // EmailQueue carries no organizationId attribute, so the tenant hook does
+    // not scope it; the task ids and mentee ids asked about are this
+    // workspace's own, which is what keeps this to the workspace.
+    const emails = await models.EmailQueue.findAll({
+      where: {
+        emailType,
+        recipientId: { [Op.in]: [...new Set(copies.map((t) => t.menteeId))] },
+        'metadata.relatedEntityId': { [Op.in]: ancestors },
+      },
+      attributes: ['recipientId', 'metadata'],
+    });
+    for (const e of emails) seen.add(`${e.recipientId}:${e.metadata?.relatedEntityId}`);
+    for (const t of copies) {
+      if (ancestorsOf.get(t.id).some((a) => seen.has(`${t.menteeId}:${a}`))) told.add(t.id);
+    }
+    return told;
+  }
+
   async notifyDeadlineApproaching() {
     const now = new Date();
     const next24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -201,8 +266,10 @@ class NotificationScheduler {
       ],
       limit: 200
     });
+    const alreadyTold = await this.chainAlreadyTold(tasks, TOLD_TITLE.approaching, NOTIFICATION_EVENTS.TASK_DEADLINE_APPROACHING);
 
     for (const task of tasks) {
+      if (alreadyTold.has(task.id)) continue;
       const taskTitle = task.titleOverride || task.roadmapTask?.title || 'Task';
       const dueDateFormatted = formatDueDate(task.dueDate);
       const menteeName = task.mentee?.firstName || 'there';
@@ -283,8 +350,10 @@ class NotificationScheduler {
       ],
       limit: 200
     });
+    const alreadyTold = await this.chainAlreadyTold(tasks, TOLD_TITLE.passed, NOTIFICATION_EVENTS.SUBMISSION_DEADLINE_PASSED);
 
     for (const task of tasks) {
+      if (alreadyTold.has(task.id)) continue;
       const taskTitle = task.titleOverride || task.roadmapTask?.title || 'Task';
       const dueDateFormatted = formatDueDate(task.dueDate);
       const menteeName = task.mentee?.firstName || 'there';

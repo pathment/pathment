@@ -103,6 +103,8 @@ class ClanMoveService {
     return {
       unrestricted: scope === null,
       canCreateClan: await this._canCreateIn(user, chosen),
+      // The screen prefills the email's reason with this; the admin may rewrite it.
+      defaultMessage: require('./clanGroupChat').DEFAULT_MOVE_REASON,
       mentors: [...mentors.values()].sort((a, b) => fullName(a).localeCompare(fullName(b))),
       programs: programs.map((p) => ({ id: p.id, name: p.name, closed: Boolean(p.closedAt) })),
       clans: cards.map((card) => {
@@ -228,7 +230,9 @@ class ClanMoveService {
    * Start a move. Either `toClanId`, or `newClan: { name, leadMentorId }` to
    * create a standing clan in the sources' programme and move into it.
    */
-  async start(user, { fromClanIds = [], toClanId = null, newClan = null, menteeIds = null, withMentors = true } = {}) {
+  async start(user, { fromClanIds = [], toClanId = null, newClan = null, menteeIds = null, withMentors = true, message = null } = {}) {
+    // What the moved mentees are told, in the admin's words; blank = the standard reason.
+    const note = typeof message === 'string' && message.trim() ? message.trim().slice(0, 1000) : null;
     const scope = await this._scope(user);
     const ids = [...new Set((fromClanIds || []).filter(Boolean))];
     if (!ids.length) throw new ValidationError('Pick at least one clan to move');
@@ -290,7 +294,7 @@ class ClanMoveService {
     // Detached on purpose: the request answers now and the screen polls.
     const ctx = { ...getRequestContext(), workspaceJob: true };
     setImmediate(() => {
-      runWithRequestContext(ctx, () => this._run(move.id, user)).catch((error) => {
+      runWithRequestContext(ctx, () => this._run(move.id, user, note)).catch((error) => {
         logger.error('[clanMove] background run failed', { moveId: move.id, message: error.message });
       });
     });
@@ -298,7 +302,7 @@ class ClanMoveService {
     return this.get(user, move.id);
   }
 
-  async _run(moveId, user) {
+  async _run(moveId, user, message = null) {
     const move = await models.ClanMove.findByPk(moveId);
     if (!move) return;
     try {
@@ -309,7 +313,9 @@ class ClanMoveService {
         withMentors: move.withMentors,
         actorId: user.id,
         onProgress: (progress) => move.update({ progress }),
+        message,
       });
+      report.message = message;
       await move.update({
         status: report.failed.length && !report.mentees.length ? 'failed' : 'done',
         report,

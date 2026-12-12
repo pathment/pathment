@@ -113,6 +113,45 @@ describe('merging standing clans into one', () => {
     expect(cohortOriginal.status).toBe('completed');
   });
 
+  describe('the email a moved mentee gets', () => {
+    const orchestrator = require('../../src/services/notificationOrchestrator');
+    const { NOTIFICATION_EVENTS } = require('../../src/config/notificationMatrix');
+    const { DEFAULT_MOVE_REASON } = require('../../src/services/clanGroupChat');
+    const sent = (key) => orchestrator.dispatch.mock.calls.map(([a]) => a).filter((a) => a.eventKey === key);
+    beforeEach(() => orchestrator.dispatch.mockClear());
+
+    it('says where, why and that their work came, with the WhatsApp group as the button', async () => {
+      await target.update({ whatsappGroupLink: 'https://chat.whatsapp.com/Abc123' });
+      await run();
+      const [email] = sent(NOTIFICATION_EVENTS.CLAN_MOVED);
+      expect(email.recipients).toEqual([{ userId: mentee.id }]);
+      expect(email.payload.emailSubject).toBe("You have moved to Female's clan");
+      expect(email.payload.emailActionUrl).toBe('https://chat.whatsapp.com/Abc123');
+      expect(email.payload.emailPlainBody).toContain(DEFAULT_MOVE_REASON);
+      expect(email.payload.emailPlainBody).toContain('from Old · Standing');
+      expect(email.payload.emailPlainBody).toMatch(/Nothing you have done is lost/);
+      // One email, not the plain group-chat invite as well.
+      expect(sent(NOTIFICATION_EVENTS.CLAN_GROUP_CHAT)).toHaveLength(0);
+    });
+
+    it('carries the admin\'s own reason, and opens My clan when there is no group', async () => {
+      await run({ message: 'We are combining two small clans.' });
+      const [email] = sent(NOTIFICATION_EVENTS.CLAN_MOVED);
+      expect(email.payload.emailPlainBody).toContain('Why: We are combining two small clans.');
+      expect(email.payload.emailActionUrl).toBeUndefined();
+      expect(email.payload.emailActionLabel).toBe('Open my clan');
+    });
+
+    it('writes the standard reason without em dashes', () => {
+      expect(DEFAULT_MOVE_REASON).not.toMatch(/[\u2014\u2013]/);
+    });
+
+    it('a dry run emails nobody', async () => {
+      await run({ dry: true });
+      expect(sent(NOTIFICATION_EVENTS.CLAN_MOVED)).toHaveLength(0);
+    });
+  });
+
   it('is safe to run twice', async () => {
     await run();
     const second = await run();

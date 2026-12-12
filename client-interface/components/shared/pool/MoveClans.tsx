@@ -91,6 +91,8 @@ export function MoveClans() {
   const [whoFolded, setWhoFolded] = useState(true);
   const [leftBehind, setLeftBehind] = useState<Set<string>>(new Set());
   const [withMentors, setWithMentors] = useState(true);
+  // What the moved mentees are emailed as the reason; null = not edited, use the standard one.
+  const [message, setMessage] = useState<string | null>(null);
   const [mode, setMode] = useState<'existing' | 'new'>('existing');
   const [toClanId, setToClanId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
@@ -208,6 +210,9 @@ export function MoveClans() {
     setNewName(''); setNewLead(''); setNewAudience(null); setMode('existing');
   };
 
+  // Unedited = null, so the server sends its standard reason.
+  const emailReason = message === null ? null : message.trim() || null;
+
   const startSeveral = async () => {
     if (!preview || !ready) return;
     const ok = await confirm({
@@ -223,7 +228,7 @@ export function MoveClans() {
     for (const [toId, ms] of groups) {
       try {
         const result = await clanMoveApi.start({
-          fromClanIds: fromIds, toClanId: toId, newClan: null, menteeIds: ms.map((m) => m.id), withMentors,
+          fromClanIds: fromIds, toClanId: toId, newClan: null, menteeIds: ms.map((m) => m.id), withMentors, message: emailReason,
         });
         started.push(result.id);
       } catch (error) {
@@ -255,6 +260,7 @@ export function MoveClans() {
           : null,
         menteeIds: everyone ? null : moving.map((m) => m.id),
         withMentors,
+        message: emailReason,
       });
       setMoveIds([result.id]);
       invalidate(qk.handoverPool.clanMoves);
@@ -697,6 +703,20 @@ export function MoveClans() {
                 {withMentors && preview.mentors.length > 0 && <li>{preview.mentors.map((m) => m.name).join(', ')} join{preview.mentors.length === 1 ? 's' : ''} {several ? `each of those ${plural(groups.length, 'clan')}` : targetName} as co-mentor{preview.mentors.length === 1 ? '' : 's'}, so their mentees&apos; work stays in their review queue.</li>}
               </ul>
             </details>
+
+            <label className="mt-4 block text-xs">
+              <span className="flex items-center gap-1.5 font-medium text-foreground">Why, in the email they get</span>
+              <span className="mt-0.5 block text-muted-foreground">
+                Each mentee who moves is emailed where they went, this reason, that their work came with them, and the new clan&apos;s WhatsApp group when it has one.
+              </span>
+              <textarea
+                value={message ?? options?.defaultMessage ?? ''}
+                onChange={(e) => setMessage(e.target.value)}
+                rows={5}
+                maxLength={1000}
+                className="mt-2 w-full rounded-xl border border-border bg-background px-3 py-2 text-xs leading-relaxed text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+              />
+            </label>
 
           </>
         )}
