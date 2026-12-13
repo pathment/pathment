@@ -130,6 +130,12 @@ export function CourseProgressCard({
   const closed = enrollment.lifecycle === 'CANCELLED' || enrollment.lifecycle === 'EXPIRED';
   const scope = enrollment.moduleScope || null;
   const progressByKey = new Map((enrollment.moduleProgress || []).map((m) => [m.key, m]));
+  // A whole-course task lists every module too, so progress made before it was
+  // assigned (the learner was 40% in) is visible, not just a number.
+  const wholeModules = !scope && Array.isArray(enrollment.moduleProgress) && enrollment.moduleProgress.length
+    ? enrollment.moduleProgress
+    : null;
+  const carriedOver = (wholeModules || enrollment.moduleProgress || []).filter((m) => m.doneBefore).length;
   const partMessage = scope ? PART_MESSAGE[enrollment.lifecycle] : undefined;
   const message = partMessage
     ? (viewer === 'mentee' ? partMessage.mentee : partMessage.mentor)
@@ -187,6 +193,11 @@ export function CourseProgressCard({
               <li key={m.key} className="flex items-center gap-2 px-1 py-0.5 text-sm">
                 <state.Icon className={`h-4 w-4 shrink-0 ${state.cls}`} aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-slate-700">{done?.title || m.title}</span>
+                {done?.doneBefore && (
+                  <span className="shrink-0 rounded-full bg-brand-50 px-1.5 py-px text-[11px] font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-400" title="Finished on Edorax before this task was assigned">
+                    Done before
+                  </span>
+                )}
                 <span className={`shrink-0 text-xs ${state.cls}`}>
                   {done?.totalChapters ? `${done.completedChapters ?? 0}/${done.totalChapters} · ` : ''}{state.label}
                 </span>
@@ -194,6 +205,33 @@ export function CourseProgressCard({
             );
           })}
         </ul>
+      )}
+
+      {wholeModules && (
+        <ul className="space-y-1 rounded-lg border border-border bg-white/70 p-2 dark:bg-slate-900/40" aria-label="Modules in this course">
+          {wholeModules.map((m, i) => {
+            const state = MODULE_STATE[m.status] || MODULE_STATE.NOT_STARTED;
+            return (
+              <li key={m.key || `${i}-${m.title}`} className="flex items-center gap-2 px-1 py-0.5 text-sm">
+                <state.Icon className={`h-4 w-4 shrink-0 ${state.cls}`} aria-hidden />
+                <span className="min-w-0 flex-1 truncate text-slate-700">{m.title}</span>
+                {m.doneBefore && (
+                  <span className="shrink-0 rounded-full bg-brand-50 px-1.5 py-px text-[11px] font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-400" title="Finished on Edorax before this task was assigned">
+                    Done before
+                  </span>
+                )}
+                <span className={`shrink-0 text-xs ${state.cls}`}>
+                  {m.totalChapters ? `${m.completedChapters ?? 0}/${m.totalChapters} · ` : ''}{state.label}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {carriedOver > 0 && (
+        <p className="text-xs text-slate-500">
+          {carriedOver} module{carriedOver === 1 ? ' was' : 's were'} finished on Edorax before this task was assigned — {viewer === 'mentee' ? 'your' : 'their'} earlier progress carries over.
+        </p>
       )}
 
       {enrollment.syncError && (

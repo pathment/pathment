@@ -24,6 +24,12 @@ const courseSchemas = {
     clanId: Joi.string().uuid().optional(),
   }),
 
+  // Each mentee's status on a course, before assigning it.
+  standingBody: Joi.object({
+    menteeIds: Joi.array().items(Joi.string().uuid()).min(1).max(200).unique().required(),
+    clanId: Joi.string().uuid().optional(),
+  }),
+
   // Give back enrollments that were never assigned.
   releaseBody: Joi.object({
     courseId: Joi.string().trim().max(120).required(),

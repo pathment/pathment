@@ -94,5 +94,25 @@ A programme can spread one Edorax course over several weeks and leave some modul
 - Pathment has no week or month objects: a "week" is a task with that week's due date.
 - Older Edorax with no outline endpoint: the module list is empty and courses assign whole.
 
+## A course the mentee already has
+- **Shown before assigning.** `POST /api/courses/:courseId/standing` answers, per mentee: `none`,
+  `assigned` (open here), `started` or `completed` — and where: this workspace, another workspace
+  (a deliberately unscoped read of that mentee's course rows; only state, progress and date leave
+  it), or Edorax itself (`GET /integrations/v1/learners/course-status`, which never names the other
+  organisation). The assign drawer shows it as a chip per mentee. Words: `lib/courses/standing.ts`.
+- **Never repeated silently.** A finished course is refused with `COURSE_ALREADY_COMPLETED` until the
+  assigner says so in the drawer's dialog, which sends `course.force`. The forced task shares the
+  finished seat and completes from it on the first sync. A course another Edorax organisation
+  holds cannot be forced (`COURSE_ENROLLED_ELSEWHERE`). Selection-pool and round work assign with
+  nobody to ask, so they always force (`courseService.enrollForTask`).
+- **Earlier progress carries over.** A new course row is never stamped fresh, so the first view
+  reads Edorax at once. A whole-course task stores every module in `module_progress` too, and a
+  module finished before the task was assigned is marked `doneBefore` ("Done before" on the card).
+- **The sync retries what it used to drop.** The worker also picks rows Edorax already calls
+  COMPLETED while their task is open (completing it can fail on a read-only clan), and a seat with
+  no progress record is looked up by course + learner, not by the task's id.
+- **One seat everywhere.** The pool and round paths share an existing seat like the drawer does,
+  instead of enrolling again (which re-pointed Edorax's seat at the newer task).
+
 ## Related
 [Enrollment & Progress](./enrollment-and-progress.md) · [Blockers & Delays](./blockers-and-delays.md) · [Scheduling](./scheduling.md) · [Gamification](./gamification.md) (points from tasks)

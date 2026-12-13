@@ -236,6 +236,9 @@ class TaskService {
       // Some modules of the course (week 5's part), or the whole course when none are picked.
       const moduleKeys = Array.isArray(data.course?.moduleKeys) ? data.course.moduleKeys : [];
       const moduleScope = await courseService.resolveScope(data.course?.courseId, moduleKeys);
+      // Assigning a course the mentee already finished is allowed only on
+      // purpose: the drawer shows the status, asks, and then sends `force`.
+      const force = data.course?.force === true;
       if (!data.course?.assignmentId) {
         /*
          * One action, in a safe order: take the seat on Edorax FIRST, then
@@ -244,9 +247,9 @@ class TaskService {
          * Either way the error says exactly what state things were left in.
          * Another part of a course the mentee already has shares their seat.
          */
-        const seat = await courseService.enrollAhead(data.course?.courseId, menteeId, mentorId, { moduleScope });
+        const seat = await courseService.enrollAhead(data.course?.courseId, menteeId, mentorId, { moduleScope, force });
         try {
-          return await this.createCustomTask({ ...data, course: { courseId: seat.courseId, assignmentId: seat.assignmentId, moduleKeys } }, mentorId);
+          return await this.createCustomTask({ ...data, course: { courseId: seat.courseId, assignmentId: seat.assignmentId, moduleKeys, force } }, mentorId);
         } catch (error) {
           const released = await courseService.releaseAhead(seat).then(() => true).catch((releaseError) => {
             logger.error('Could not release an Edorax seat after a failed course assignment', { menteeId, message: releaseError.message });
@@ -256,7 +259,7 @@ class TaskService {
         }
       }
       // Enrolled ahead (the seat above, or an older client's "Enroll"): confirm it.
-      coursePrepared = await courseService.prepareEnrolled(data.course.courseId, data.course.assignmentId, menteeId, { moduleScope });
+      coursePrepared = await courseService.prepareEnrolled(data.course.courseId, data.course.assignmentId, menteeId, { moduleScope, force });
     }
     if (data.schedule) {
       return require('./customTaskScheduleService').create({ ...data, enrollmentId }, mentorId, clanId);
@@ -472,7 +475,7 @@ class TaskService {
     // Courses enrolled ahead of assigning carry one enrollment id per mentee.
     // The module choice applies to everyone in the batch either way.
     const courseFor = (menteeId) => (taskFields.course?.assignmentIds
-      ? { course: { courseId: taskFields.course.courseId, assignmentId: taskFields.course.assignmentIds[menteeId], moduleKeys: taskFields.course.moduleKeys } }
+      ? { course: { courseId: taskFields.course.courseId, assignmentId: taskFields.course.assignmentIds[menteeId], moduleKeys: taskFields.course.moduleKeys, force: taskFields.course.force === true } }
       : {});
     for (const menteeId of menteeIds) {
       try {

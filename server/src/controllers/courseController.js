@@ -37,4 +37,10 @@ const release = catchAsync(async (req, res) => {
   res.status(200).json(successResponse(`Released ${result.released} enrollment(s)`, result));
 });
 
-module.exports = { status, list, outline, getForTask, enroll, release };
+// POST /api/courses/:courseId/standing — each mentee's status on this course, before assigning it.
+const standing = catchAsync(async (req, res) => {
+  const result = await courseService.standing(req.params.courseId, req.body.menteeIds, req.user, requestedClanId(req));
+  res.status(200).json(successResponse('Course standing retrieved', result));
+});
+
+module.exports = { status, list, outline, getForTask, enroll, release, standing };

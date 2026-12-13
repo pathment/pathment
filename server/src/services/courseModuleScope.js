@@ -20,24 +20,58 @@ const moduleKeyOf = (m) => (typeof m?.key === 'string' && m.key.trim() ? m.key.t
 const isScoped = (scope) => Array.isArray(scope) && scope.length > 0;
 
 /**
+ * When a module was finished, from its chapters' `completed_at` (the latest
+ * one), or null when it is unfinished or Edorax gave no dates.
+ */
+function finishedAt(m) {
+  if (m?.status !== 'COMPLETED') return null;
+  const times = (Array.isArray(m?.chapters) ? m.chapters : [])
+    .map((c) => (c?.completed_at ? new Date(c.completed_at).getTime() : NaN))
+    .filter(Number.isFinite);
+  return times.length ? new Date(Math.max(...times)).toISOString() : null;
+}
+
+/**
+ * One module of Edorax's report, as stored on the enrollment. `doneBefore`
+ * marks work the learner finished before this task existed (they were 40%
+ * in when it was assigned), so a mentor can tell carried-over from new.
+ */
+function moduleState(m, { key = moduleKeyOf(m), title = null, since = null } = {}) {
+  const completedAt = finishedAt(m);
+  const sinceMs = since ? new Date(since).getTime() : NaN;
+  return {
+    key,
+    title: m?.title || title || key,
+    status: MODULE_STATUSES.includes(m?.status) ? m.status : 'NOT_STARTED',
+    progress: Math.max(0, Math.min(100, Math.round(Number(m?.progress_percent) || 0))),
+    completedChapters: Number.isFinite(Number(m?.completed_chapters)) ? Number(m.completed_chapters) : null,
+    totalChapters: Number.isFinite(Number(m?.total_chapters)) ? Number(m.total_chapters) : null,
+    completedAt,
+    doneBefore: Boolean(completedAt && Number.isFinite(sinceMs) && new Date(completedAt).getTime() < sinceMs),
+  };
+}
+
+/**
+ * Every module of the course, for a whole-course task: what is done, what is
+ * under way, and what was done before the task was assigned. Modules with no
+ * key are kept (by title) — a whole-course task covers them too.
+ */
+function courseModules(reportModules, { since = null } = {}) {
+  return (Array.isArray(reportModules) ? reportModules : [])
+    .slice()
+    .sort((a, b) => (Number(a?.order) || 0) - (Number(b?.order) || 0))
+    .map((m) => moduleState(m, { since }));
+}
+
+/**
  * Where a scoped task stands, from the course report's `modules`. A covered
  * module missing from the report (renamed key, removed) reads as not started,
  * so a task can never complete on a module nobody can see.
  */
-function scopedProgress(scope, reportModules) {
+function scopedProgress(scope, reportModules, { since = null } = {}) {
   const byKey = new Map((Array.isArray(reportModules) ? reportModules : [])
     .filter((m) => moduleKeyOf(m)).map((m) => [moduleKeyOf(m), m]));
-  const modules = scope.map(({ key, title }) => {
-    const m = byKey.get(key);
-    return {
-      key,
-      title: m?.title || title || key,
-      status: MODULE_STATUSES.includes(m?.status) ? m.status : 'NOT_STARTED',
-      progress: Math.max(0, Math.min(100, Math.round(Number(m?.progress_percent) || 0))),
-      completedChapters: Number.isFinite(Number(m?.completed_chapters)) ? Number(m.completed_chapters) : null,
-      totalChapters: Number.isFinite(Number(m?.total_chapters)) ? Number(m.total_chapters) : null,
-    };
-  });
+  const modules = scope.map(({ key, title }) => moduleState(byKey.get(key), { key, title, since }));
   const done = modules.length > 0 && modules.every((m) => m.status === 'COMPLETED');
   const started = modules.some((m) => m.status !== 'NOT_STARTED');
   const completedLessons = modules.reduce((s, m) => s + (m.completedChapters || 0), 0);
@@ -76,6 +110,23 @@ function shareRefusal(live, moduleScope) {
 }
 
 /**
+ * Has the mentee already finished what a new task would cover? `done` is their
+ * course rows whose task is completed. A finished whole course covers any
+ * part; a finished part only clashes with a new task that includes its
+ * modules. A whole-course task over finished parts is not "done": the rest of
+ * the course is still to do. Returns the finished rows that clash.
+ */
+function completedClash(done, moduleScope) {
+  if (!done.length) return [];
+  return done.filter((row) => {
+    if (!isScoped(row.moduleScope)) return true;
+    if (!isScoped(moduleScope)) return false;
+    const keys = new Set(row.moduleScope.map((m) => m.key));
+    return moduleScope.some((m) => keys.has(m.key));
+  });
+}
+
+/**
  * The module keys a mentor picked → the stored scope, in course order, checked
  * against the course outline. Empty = the whole course (null). Throws a
  * message a mentor can act on otherwise.
@@ -90,4 +141,6 @@ function scopeFromKeys(moduleKeys, outline) {
   return { scope: outline.modules.filter((m) => m.key && keys.includes(m.key)).map((m) => ({ key: m.key, title: m.title })) };
 }
 
-module.exports = { moduleKeyOf, isScoped, scopedProgress, shareRefusal, scopeFromKeys };
+module.exports = {
+  moduleKeyOf, isScoped, scopedProgress, courseModules, moduleState, shareRefusal, completedClash, scopeFromKeys,
+};

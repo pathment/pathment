@@ -54,6 +54,7 @@ export const qk = {
     list: ['courses', 'list'] as const,
     enrollment: (taskId: string) => ['courses', 'enrollment', taskId] as const,
     outline: (courseId: string) => ['courses', 'outline', courseId] as const,
+    standing: (courseId: string, menteeIds: string) => ['courses', 'standing', courseId, menteeIds] as const,
   },
   mentor: {
     all: ['mentor'] as const,

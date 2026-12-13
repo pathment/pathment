@@ -143,6 +143,19 @@ const buildmentClient = {
     return data.enrollment || null;
   },
 
+  /**
+   * Where this learner stands on a course anywhere on Edorax — through this
+   * organization, another one, or on their own — without naming any other
+   * organization. Edorax is one platform, so a course finished elsewhere is
+   * still finished. A 404 means an older Edorax without the endpoint.
+   */
+  async getLearnerCourseStatus(credentials, { courseId, learnerEmail }) {
+    const { data } = await request(credentials, 'GET', '/learners/course-status', {
+      query: { course_id: courseId, learner_email: learnerEmail },
+    });
+    return data;
+  },
+
   async getProgress(credentials, { courseId, learnerEmail }) {
     const { data } = await request(credentials, 'GET', '/progress', {
       query: { course_id: courseId, learner_email: learnerEmail },

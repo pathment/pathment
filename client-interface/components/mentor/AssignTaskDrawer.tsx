@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useDrawerMotion, drawerPanelClass, drawerBackdropClass } from '@/components/shared/drawerMotion';
 import { toast } from 'sonner';
@@ -13,7 +13,7 @@ import { groupDiscussionsApi, scenarioLength, SCENARIO_MAX_CHARS } from '@/lib/s
 import { CharacterCount } from '@/components/shared/CharacterCount';
 import { useApiQuery, useInvalidate, qk } from '@/lib/query';
 import { useMentorRoadmaps, type LinearRoadmap } from '@/lib/hooks/mentor';
-import { extractApiErrorMessage } from '@/lib/utils/api-error';
+import { extractApiErrorMessage, getErrorCode } from '@/lib/utils/api-error';
 import { RoadmapStepsDrawer } from '@/components/mentor/RoadmapStepsDrawer';
 import { StepCustomizeModal } from '@/components/mentor/StepCustomizeModal';
 import RichTextEditor from '@/components/shared/RichTextEditor';
@@ -27,7 +27,9 @@ import { interviewApi, type InterviewKitSummary } from '@/lib/services/interview
 import { quizApi, type QuizKitSummary } from '@/lib/services/quiz-api';
 import Link from 'next/link';
 import { Mic, ListChecks, Code2, CalendarRange, ChevronDown, Video, GraduationCap, MessageSquareQuote } from 'lucide-react';
-import { useCoursesStatus, useCourses, useCourseOutline } from '@/lib/hooks/shared';
+import { useCoursesStatus, useCourses, useCourseOutline, useCourseStanding } from '@/lib/hooks/shared';
+import { standingLabel, triage, type CourseStanding } from '@/lib/courses/standing';
+import { CourseRepeatDialog } from '@/components/shared/CourseRepeatDialog';
 import { CoursePicker } from '@/components/shared/CoursePicker';
 import { OpenSourceOrgPicker } from '@/components/shared/OpenSourceOrgPicker';
 import type { OpenSourceOrg } from '@/lib/services/open-source-orgs-api';
@@ -122,6 +124,14 @@ const LEVEL_TYPES = ['assignment', 'project', 'reading', 'video', 'open_source',
  * mentee (single) or many (bulk). Replaces the old broken /mentor/tasks?tab=create
  * navigation. Full fields + focus trap + Escape + ARIA, re-skinned indigo/slate.
  */
+/** How loud a course-standing chip is. */
+const STANDING_TONE: Record<'neutral' | 'info' | 'warning' | 'success', string> = {
+  neutral: 'text-slate-600 bg-slate-100',
+  info: 'text-brand-700 bg-brand-50',
+  warning: 'text-amber-700 bg-amber-50',
+  success: 'text-emerald-700 bg-emerald-50',
+};
+
 export function AssignTaskDrawer({
   mode,
   mentee,
@@ -546,6 +556,21 @@ export function AssignTaskDrawer({
   const blockedCount = rawTargetIds.length - targetCount;
   const courseReady = !!courseId && targetCount > 0;
   const menteeName = (id: string) => (mentee?.id === id ? mentee.name : cohort.find((m) => m.id === id)?.name) || 'A mentee';
+  const menteeAvatar = (id: string) => (mentee?.id === id ? mentee.avatarUrl : cohort.find((m) => m.id === id)?.avatarUrl) ?? null;
+
+  // What each mentee already has of the picked course — assigned, started or
+  // finished, here, in another workspace or on Edorax — shown beside them
+  // before anyone submits. In bulk the whole list is checked, so the chips are
+  // there while picking. A level's work goes to whoever is at the level, so
+  // there is nobody to show it for.
+  const standingIds = useMemo(
+    () => (mode === 'bulk' ? cohort.map((m) => m.id).slice(0, 200) : (mentee ? [mentee.id] : [])),
+    [mode, cohort, mentee],
+  );
+  const { byMentee: standing } = useCourseStanding(isCourse && !forLevel ? courseId : null, standingIds, clanId);
+  // Asked before a course goes to someone who already has it.
+  const [repeatAsk, setRepeatAsk] = useState<{ repeat: string[]; blocked: string[]; clear: string[] } | null>(null);
+  const standingOf = (id: string): CourseStanding => standing[id] || { menteeId: id, state: 'completed', where: null, canForce: true };
   const firstName = mentee?.name?.split(' ')[0] || 'the mentee';
 
   // Single-mode roadmap where the one mentee already has this roadmap.
@@ -553,7 +578,12 @@ export function AssignTaskDrawer({
     ? (!!title.trim() && (type !== 'interview' || !!kitId) && (type !== 'quiz' || !!quizKitId) && (type !== 'open_source' || openSourceOrgs.length > 0) && (type !== 'talk' || talks.length > 0) && (type !== 'course' || courseReady) && (!isGroupDiscussion || (!!linkedDiscussion && !scenarioCleared && !scenarioTooLong && !dueTooEarly)) &&(assignedNow || schedule.mode === 'now' || (!!schedule.startsOn && !!schedule.timeLocal && schedule.dueOffsetDays > 0 && (schedule.mode !== 'weekly' || schedule.daysOfWeek.length > 0))))
     : (!!roadmapId && selectedSteps.size > 0));
 
-  const submit = async () => {
+  /**
+   * `force`: give a course again to those who already finished it, on purpose.
+   * `only`: assign to these mentees and no others (the ones not skipped).
+   * `decided`: the repeat question was already answered.
+   */
+  const submit = async (opts: { force?: boolean; only?: string[]; decided?: boolean } = {}) => {
     if (historical) {
       toast.error('This cohort is historical. An admin must reopen the program before assigning tasks.');
       return;
@@ -564,6 +594,17 @@ export function AssignTaskDrawer({
       return;
     }
     if (!canSubmit || saving) return;
+    // A course someone already finished, or already has here, is never given
+    // again silently: say who, and let the assigner decide.
+    if (isCourse && !forLevel && source === 'custom' && !opts.decided) {
+      const split = triage(targetIds, standing);
+      if (split.repeat.length || split.blocked.length) {
+        setRepeatAsk(split);
+        return;
+      }
+    }
+    const chosen = opts.only ?? targetIds;
+    if (!chosen.length) { setRepeatAsk(null); return; }
     try {
       setSaving(true);
 
@@ -650,18 +691,19 @@ export function AssignTaskDrawer({
           ? { talkIds: talks.map((t) => t.id) }
           : {}),
         // The server enrolls on Edorax first, then creates the task on it.
-        ...(type === 'course' && courseId ? { course: { courseId, ...(moduleKeys.length ? { moduleKeys } : {}) } } : {}),
+        ...(type === 'course' && courseId ? { course: { courseId, ...(moduleKeys.length ? { moduleKeys } : {}), ...(opts.force ? { force: true } : {}) } } : {}),
         ...(type === 'course' && courseOptional ? { isOptional: true } : {}),
         ...(isGroupDiscussion && linkedDiscussion ? { discussionGroupId: linkedDiscussion.id } : {}),
         ...(schedule.mode !== 'now' && !assignedNow ? { schedule: { ...schedule, mode: schedule.mode } } : {}),
         ...(scheduleSlotId ? { scheduleSlotId } : {}),
       };
       if (mode === 'bulk') {
-        const res: any = await taskApi.bulkCreateCustomTasks({ ...base, menteeIds: [...selected], ...(clanId ? { clanId } : {}) });
+        const res: any = await taskApi.bulkCreateCustomTasks({ ...base, menteeIds: isCourse ? chosen : [...selected], ...(clanId ? { clanId } : {}) });
         const assigned = res?.data?.assigned ?? 0;
         const failed: { menteeId: string; ok: boolean; error?: string }[] = (res?.data?.results || []).filter((r: { ok: boolean }) => !r.ok);
         // Who failed, and why — kept on screen beside the course so the mentor
         // can fix it and assign the rest again; the toast is the headline.
+        setRepeatAsk(null);
         const reasons = Object.fromEntries(failed.map((r) => [r.menteeId, r.error || 'Could not assign']));
         setCourseErrors(isCourse ? reasons : {});
         const who = failed.slice(0, 3).map((r) => `${menteeName(r.menteeId)}: ${r.error || 'Could not assign'}`).join('\n');
@@ -686,11 +728,19 @@ export function AssignTaskDrawer({
           ? `Assigned into ${slotLabel}`
           : `Task assigned to ${mentee?.name || 'the mentee'}`);
       }
+      setRepeatAsk(null);
       onAssigned?.();
       clearFormDraft(draftKey);
       beginExit();
     } catch (error: any) {
-      toast.error(extractApiErrorMessage(error, 'Could not assign'));
+      // The check above missed it (it was still loading, or it changed since):
+      // the server refuses with the same question, so ask it now.
+      if (isCourse && mentee && getErrorCode(error) === 'COURSE_ALREADY_COMPLETED' && !opts.force) {
+        setRepeatAsk({ repeat: [mentee.id], blocked: [], clear: [] });
+      } else {
+        setRepeatAsk(null);
+        toast.error(extractApiErrorMessage(error, 'Could not assign'));
+      }
     } finally {
       setSaving(false);
     }
@@ -1008,6 +1058,14 @@ export function AssignTaskDrawer({
                             Only {selectedCourse.availableSeats} seat{selectedCourse.availableSeats === 1 ? '' : 's'} left for {selected.size} mentees — the rest won&apos;t be assigned.
                           </p>
                         )}
+                        {mode !== 'bulk' && mentee && courseId && (() => {
+                          const chip = standingLabel(standing[mentee.id]);
+                          return chip ? (
+                            <p className={`rounded-md px-2 py-1 text-xs font-medium ${STANDING_TONE[chip.tone]}`}>
+                              {firstName}: {chip.label}
+                            </p>
+                          ) : null;
+                        })()}
                         {targetIds.filter((id) => courseErrors[id]).map((id) => (
                           <p key={id} role="alert" className="text-xs text-red-600 dark:text-red-400">
                             {mode === 'bulk' ? `${menteeName(id)}: ` : ''}{courseErrors[id]}
@@ -1464,6 +1522,10 @@ export function AssignTaskDrawer({
                             {blocked && (
                               <span className="text-[11px] font-medium text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-md shrink-0">Assigned</span>
                             )}
+                            {!blocked && isCourse && courseId && (() => {
+                              const chip = standingLabel(standing[m.id]);
+                              return chip ? <span title={chip.label} className={`max-w-[11rem] truncate text-[11px] font-medium px-1.5 py-0.5 rounded-md shrink-0 ${STANDING_TONE[chip.tone]}`}>{chip.label}</span> : null;
+                            })()}
                             {!blocked && m.risk === 'high' && (
                               <span title="At risk" className="text-[11px] font-medium text-red-600 bg-red-50 px-1.5 py-0.5 rounded-md shrink-0">At risk</span>
                             )}
@@ -1480,7 +1542,7 @@ export function AssignTaskDrawer({
 
               <div className="px-6 py-4 border-t border-slate-200 flex justify-end gap-2">
                 <button onClick={closeKeepingDraft} className="px-4 py-2 border border-slate-200 text-slate-700 rounded-xl text-sm hover:bg-slate-50">Cancel</button>
-                <button onClick={submit} disabled={!canSubmit || saving} title={source === 'custom' && isCourse && !courseId ? 'Choose a course first' : 'Ctrl+Enter'} className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm inline-flex items-center gap-2 disabled:opacity-50">
+                <button onClick={() => void submit()} disabled={!canSubmit || saving} title={source === 'custom' && isCourse && !courseId ? 'Choose a course first' : 'Ctrl+Enter'} className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm inline-flex items-center gap-2 disabled:opacity-50">
                   {saving ? <Loader2 className="w-4 h-4 animate-spin text-brand-600" /> : <Check className="w-4 h-4" />}
                   {forLevel
                     ? (source === 'roadmap' ? `Add ${selectedSteps.size} step${selectedSteps.size === 1 ? '' : 's'} to ${forLevel.label}` : `Add to ${forLevel.label}`)
@@ -1492,6 +1554,18 @@ export function AssignTaskDrawer({
               </div>
             </>
         </div>
+        {repeatAsk && (
+          <CourseRepeatDialog
+            courseTitle={selectedCourse?.title || title}
+            repeat={repeatAsk.repeat.map((id) => ({ id, name: menteeName(id), avatarUrl: menteeAvatar(id), standing: standingOf(id) }))}
+            blocked={repeatAsk.blocked.map((id) => ({ id, name: menteeName(id), avatarUrl: menteeAvatar(id), standing: standingOf(id) }))}
+            clearCount={repeatAsk.clear.length}
+            busy={saving}
+            onCancel={() => setRepeatAsk(null)}
+            onSkip={() => void submit({ only: repeatAsk.clear, decided: true })}
+            onAssignAgain={() => void submit({ force: true, only: [...repeatAsk.clear, ...repeatAsk.repeat], decided: true })}
+          />
+        )}
         {viewSteps && selectedRoadmap && <RoadmapStepsDrawer roadmap={selectedRoadmap} onClose={() => setViewSteps(false)} />}
         {customizeStep && (
           <StepCustomizeModal

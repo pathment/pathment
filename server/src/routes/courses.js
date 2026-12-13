@@ -17,6 +17,9 @@ const canAssign = requirePermissionAnyScope(PERMISSIONS.TASK_ASSIGN);
 router.get('/status', canAssign, c.status);
 router.get('/', canAssign, validateQuery(courseSchemas.refreshQuery), c.list);
 router.get('/:courseId/outline', canAssign, validateParams(courseSchemas.courseParam), c.outline);
+// What each mentee already has of a course (assigned, started, finished — here,
+// in another workspace or on Edorax), shown before assigning it.
+router.post('/:courseId/standing', canAssign, validateParams(courseSchemas.courseParam), validateBody(courseSchemas.standingBody), c.standing);
 router.post('/enrollments', canAssign, validateBody(courseSchemas.enrollBody), c.enroll);
 router.post('/enrollments/release', canAssign, validateBody(courseSchemas.releaseBody), c.release);
 

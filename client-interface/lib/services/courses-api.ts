@@ -71,6 +71,10 @@ export interface CourseModuleProgress extends CourseModuleRef {
   progress: number;
   completedChapters: number | null;
   totalChapters: number | null;
+  /** When the module was finished on Edorax, if it was. */
+  completedAt?: string | null;
+  /** Finished before this task was assigned: carried over, not new work. */
+  doneBefore?: boolean;
 }
 
 /** A course's modules, for assigning part of it. */
@@ -100,6 +104,9 @@ export const coursesApi = {
   outline: (courseId: string) => apiClient.get(`/courses/${encodeURIComponent(courseId)}/outline`),
   getForTask: (taskId: string, refresh = false) =>
     apiClient.get(`/courses/assignments/${taskId}`, { params: refresh ? { refresh: true } : undefined }),
+  /** What each mentee already has of this course (assigned, started, completed — and where). */
+  standing: (courseId: string, menteeIds: string[], clanId?: string | null) =>
+    apiClient.post(`/courses/${encodeURIComponent(courseId)}/standing`, { menteeIds, ...(clanId ? { clanId } : {}) }),
   /** Enroll mentees on the provider ahead of assigning the course task. */
   enroll: (courseId: string, menteeIds: string[]) => apiClient.post('/courses/enrollments', { courseId, menteeIds }),
   /** Cancel enrollments that were never assigned as a task. */

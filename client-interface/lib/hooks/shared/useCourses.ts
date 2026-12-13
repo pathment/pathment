@@ -2,6 +2,7 @@
 
 import { qk, STALE, useApiQuery } from '@/lib/query';
 import { coursesApi, type Course, type CourseEnrollment, type CourseOutline, type CourseStatus } from '@/lib/services/courses-api';
+import type { CourseStanding } from '@/lib/courses/standing';
 
 const DISCONNECTED: CourseStatus = { connected: false, provider: 'buildment', organizationName: null, appUrl: null };
 
@@ -71,4 +72,27 @@ export function useCourseOutline(courseId: string | null | undefined) {
     staleTime: STALE.long,
   });
   return { outline: data ?? null, loading };
+}
+
+/**
+ * What each of these mentees already has of one course — assigned, started,
+ * finished, here or elsewhere — so the assign drawer can say so before anyone
+ * submits. Keyed by mentee id. A failed check shows nothing rather than
+ * blocking: the server still refuses a repeat with COURSE_ALREADY_COMPLETED.
+ */
+export function useCourseStanding(courseId: string | null | undefined, menteeIds: string[], clanId?: string | null) {
+  const ids = [...menteeIds].sort();
+  const { data, loading, refetch } = useApiQuery<Record<string, CourseStanding>>({
+    queryKey: qk.courses.standing(courseId || '', `${clanId || ''}:${ids.join(',')}`),
+    queryFn: async () => {
+      try {
+        const res: any = await coursesApi.standing(courseId as string, ids, clanId); // eslint-disable-line @typescript-eslint/no-explicit-any
+        const rows: CourseStanding[] = res?.data?.results ?? [];
+        return Object.fromEntries(rows.map((r) => [r.menteeId, r]));
+      } catch { return {}; }
+    },
+    enabled: !!courseId && ids.length > 0,
+    staleTime: STALE.short,
+  });
+  return { byMentee: data ?? {}, loading, refetch };
 }
