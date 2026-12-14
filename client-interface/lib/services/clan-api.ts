@@ -5,7 +5,14 @@ import type { DeletionPreview } from '@/components/admin/DeleteWithPreview';
 export const clanApi = {
   /** No page/limit → full program-scoped list (for pickers/dropdowns).
    *  Pass page/limit for the server-paginated admin list ({ clans, total, … }). */
-  list: (params: { programId?: string; status?: string; search?: string; page?: number; limit?: number } = {}) =>
+  list: (params: {
+    programId?: string; status?: string; search?: string; page?: number; limit?: number;
+    /** Admin directory: clan type(s), comma-separated. */
+    kind?: string;
+    mentees?: 'none' | 'few' | 'many';
+    mentors?: 'none' | 'one' | 'several';
+    sort?: string;
+  } = {}) =>
     apiClient.get('/clans', { params }),
   /** Org-wide clan-health snapshot grouped by program (admin dashboard). */
   health: () => apiClient.get('/clans/health'),

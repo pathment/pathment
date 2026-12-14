@@ -21,7 +21,12 @@ module.exports = {
     status: Joi.string().valid('active', 'inactive', 'archived').optional().allow(null, ''),
     search: Joi.string().trim().max(120).optional().allow(''),
     page: Joi.number().integer().min(1).optional(),
-    limit: Joi.number().integer().min(1).max(100).optional()
+    limit: Joi.number().integer().min(1).max(100).optional(),
+    // Admin directory filters. `kind` may name several: "standing,pool".
+    kind: Joi.string().pattern(/^(cohort|standing|pool)(,(cohort|standing|pool))*$/).optional().allow(''),
+    mentees: Joi.string().valid('none', 'few', 'many').optional().allow(''),
+    mentors: Joi.string().valid('none', 'one', 'several').optional().allow(''),
+    sort: Joi.string().valid('type', 'newest', 'oldest', 'name', 'mentees_desc', 'mentees_asc', 'mentors_desc', 'mentors_asc').optional().allow('')
   }),
 
   idParams: Joi.object({

@@ -69,12 +69,12 @@ const clanInsights = catchAsync(async (req, res) => {
  * List clans (optionally filtered by program/status).
  */
 const listClans = catchAsync(async (req, res) => {
-  const { programId, status, search, page, limit } = req.query;
+  const { programId, status, search, page, limit, kind, mentees, mentors, sort } = req.query;
   // A program_admin sees only their programs' clans (org admins: all).
   const programScope = await authzService.adminProgramScope(req.user, {
     assignments: req.loadAssignments ? await req.loadAssignments() : undefined
   });
-  const filters = { programId, status, search };
+  const filters = { programId, status, search, kind, mentees, mentors, sort };
   if (Array.isArray(programScope) && programScope.length) filters.programIds = programScope;
 
   // Paginated when the caller asks for a page/limit; otherwise the full

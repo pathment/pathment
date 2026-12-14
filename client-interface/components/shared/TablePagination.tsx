@@ -110,7 +110,9 @@ export function TablePagination({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {pageSizeOptions.map((n) => (
+                {/* The current size is always an option: a list that starts
+                    at 15 or 25 rows otherwise showed an empty selector. */}
+                {Array.from(new Set([...pageSizeOptions, limit])).sort((x, y) => x - y).map((n) => (
                   <SelectItem key={n} value={String(n)}>
                     {n}
                   </SelectItem>

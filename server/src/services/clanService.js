@@ -12,7 +12,7 @@ const { mirrorPriorWork } = require('./standingWorkMirror');
 const clanGroupChat = require('./clanGroupChat');
 const avatarService = require('./clanAvatarService');
 const gamificationService = require('./gamificationService');
-const { isProgrammeClan, isNonProgrammeClan, isPoolClan, isStandingClan } = require('../config/clanKinds');
+const { CLAN_KINDS, isProgrammeClan, isNonProgrammeClan, isPoolClan, isStandingClan } = require('../config/clanKinds');
 
 // The permissions a co-mentor holds by default — and therefore the exact set a
 // lead mentor / admin may toggle on or off for an individual co-mentor. Derived
@@ -104,9 +104,11 @@ class ClanService {
     }
   }
 
-  async listClans({ programId, programIds, status, userId, search, page, limit } = {}) {
+  async listClans({ programId, programIds, status, userId, search, page, limit, kind, mentees, mentors, sort } = {}) {
     const { Op } = require('sequelize');
     const where = {};
+    const kinds = String(kind || '').split(',').map((k) => k.trim()).filter((k) => CLAN_KINDS.includes(k));
+    if (kinds.length) where.kind = { [Op.in]: kinds };
     if (Array.isArray(programIds)) {
       const allowed = programId ? programIds.filter((id) => id === programId) : programIds;
       where.programId = { [Op.in]: allowed };
@@ -139,6 +141,49 @@ class ClanService {
       { model: models.User, as: 'leadMentor', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] }
     ];
 
+    /**
+     * Active member counts, as SQL, so the directory can filter and sort on
+     * them across every page rather than only the one in view.
+     *
+     * Correlated on "Clan".id: the outer query is the workspace-scoped Clan
+     * read, and a clan's memberships belong to its workspace, so these
+     * subqueries cannot reach another tenant's rows.
+     */
+    const menteeCountSql = sequelize.literal(
+      `(SELECT COUNT(*) FROM clan_memberships cm WHERE cm.clan_id = "Clan"."id" AND cm.status = 'active' AND cm.role = 'mentee')`
+    );
+    const mentorCountSql = sequelize.literal(
+      `(SELECT COUNT(*) FROM clan_memberships cm WHERE cm.clan_id = "Clan"."id" AND cm.status = 'active' AND cm.role IN ('lead_mentor', 'co_mentor', 'core_team'))`
+    );
+    const countFilters = [];
+    const RANGES = {
+      mentees: { none: [0, 0], few: [1, 9], many: [10, null] },
+      mentors: { none: [0, 0], one: [1, 1], several: [2, null] },
+    };
+    for (const [key, sql, value] of [['mentees', menteeCountSql, mentees], ['mentors', mentorCountSql, mentors]]) {
+      const range = RANGES[key][value];
+      if (!range) continue;
+      const [min, max] = range;
+      countFilters.push(sequelize.where(sql, { [Op.gte]: min }));
+      if (max != null) countFilters.push(sequelize.where(sql, { [Op.lte]: max }));
+    }
+    if (countFilters.length) where[Op.and] = [...(where[Op.and] || []), ...countFilters];
+
+    // Default: cohorts first, then standing clans, then selection rounds;
+    // newest first within each.
+    const kindRank = sequelize.literal(`CASE "Clan"."kind" WHEN 'cohort' THEN 0 WHEN 'standing' THEN 1 WHEN 'pool' THEN 2 ELSE 3 END`);
+    const ORDERS = {
+      type: [[kindRank, 'ASC'], ['createdAt', 'DESC']],
+      newest: [['createdAt', 'DESC']],
+      oldest: [['createdAt', 'ASC']],
+      name: [['name', 'ASC']],
+      mentees_desc: [[menteeCountSql, 'DESC'], ['name', 'ASC']],
+      mentees_asc: [[menteeCountSql, 'ASC'], ['name', 'ASC']],
+      mentors_desc: [[mentorCountSql, 'DESC'], ['name', 'ASC']],
+      mentors_asc: [[mentorCountSql, 'ASC'], ['name', 'ASC']],
+    };
+    const order = [...(ORDERS[sort] || ORDERS.type), ['id', 'ASC']];
+
     // ── Paginated mode (admin list): capped page + grouped member counts ──────
     if (limit != null) {
       const parsedLimit = Math.min(100, Math.max(1, Number(limit) || 20));
@@ -146,7 +191,7 @@ class ClanService {
       const { rows, count } = await models.Clan.findAndCountAll({
         where,
         include: baseInclude, // belongsTo only → safe with limit, no row multiplication
-        order: [['createdAt', 'DESC']],
+        order,
         limit: parsedLimit,
         offset: (parsedPage - 1) * parsedLimit,
         distinct: true,

@@ -26,6 +26,8 @@ export interface Clan {
   description?: string;
   whatsappGroupLink?: string | null;
   status: string;
+  /** 'cohort' | 'standing' | 'pool' (a selection round). */
+  kind?: string;
   tags: string[];
   levelLabel?: string | null;
   /** Cohort level keys this clan serves (empty = any level). */
@@ -56,6 +58,10 @@ export interface UseAdminClansReturn {
   setSearch: (v: string) => void;
   programFilter: string;
   setProgramFilter: (v: string) => void;
+  /** Type, status, size and sort. Empty values mean "all" (sort: by type). */
+  filters: ClanDirectoryFilters;
+  setFilter: (key: keyof ClanDirectoryFilters, value: string) => void;
+  clearFilters: () => void;
   selected: Set<string>;
   selectedCount: number;
   allVisibleSelected: boolean;
@@ -73,25 +79,54 @@ export interface UseAdminClansReturn {
  */
 interface ClanPage { clans: Clan[]; total: number | null }
 
+export interface ClanDirectoryFilters {
+  kind: string;
+  status: string;
+  mentees: string;
+  mentors: string;
+  sort: string;
+}
+
+export const NO_CLAN_FILTERS: ClanDirectoryFilters = { kind: '', status: '', mentees: '', mentors: '', sort: '' };
+
+/** The page sizes TablePagination offers; the first is the default. */
+export const CLAN_PAGE_SIZES = [10, 20, 50, 100];
+
 const EMPTY: ClanPage = { clans: [], total: null };
 
 export function useAdminClans(): UseAdminClansReturn {
   const invalidate = useInvalidate();
-  const pagination = usePagination({ initialPage: 1, initialLimit: 12 });
+  // The default must be one of the sizes the selector offers, or "Rows per
+  // page" shows nothing selected (it was 12, against 10/20/50/100).
+  const pagination = usePagination({ initialPage: 1, initialLimit: CLAN_PAGE_SIZES[0] });
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 400);
   const [programFilter, setProgramFilter] = useState('');
+  const [filters, setFilters] = useState<ClanDirectoryFilters>(NO_CLAN_FILTERS);
+  const setFilter = useCallback((key: keyof ClanDirectoryFilters, value: string) => {
+    setFilters((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
+  }, []);
+  const clearFilters = useCallback(() => {
+    setFilters(NO_CLAN_FILTERS);
+    setProgramFilter('');
+    setSearch('');
+  }, []);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
 
   const { data, loading, error, refetch } = useApiQuery<ClanPage>({
-    queryKey: qk.admin.clanList(pagination.page, pagination.limit, debouncedSearch.trim(), programFilter),
+    queryKey: qk.admin.clanList(pagination.page, pagination.limit, debouncedSearch.trim(), programFilter, { ...filters }),
     queryFn: async () => {
       const res = await clanApi.list({
         page: pagination.page,
         limit: pagination.limit,
         ...(debouncedSearch.trim() && { search: debouncedSearch.trim() }),
         ...(programFilter && { programId: programFilter }),
+        ...(filters.kind && { kind: filters.kind }),
+        ...(filters.status && { status: filters.status }),
+        ...(filters.mentees && { mentees: filters.mentees as 'none' | 'few' | 'many' }),
+        ...(filters.mentors && { mentors: filters.mentors as 'none' | 'one' | 'several' }),
+        ...(filters.sort && { sort: filters.sort }),
       });
       return { clans: res?.data?.clans ?? [], total: res?.data?.total ?? null };
     },
@@ -112,7 +147,7 @@ export function useAdminClans(): UseAdminClansReturn {
   useEffect(() => {
     pagination.reset();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch, programFilter]);
+  }, [debouncedSearch, programFilter, filters]);
 
   useEffect(() => {
     const visible = new Set(clans.map((c) => c.id));
@@ -179,6 +214,9 @@ export function useAdminClans(): UseAdminClansReturn {
     setSearch,
     programFilter,
     setProgramFilter,
+    filters,
+    setFilter,
+    clearFilters,
     selected,
     selectedCount,
     allVisibleSelected,

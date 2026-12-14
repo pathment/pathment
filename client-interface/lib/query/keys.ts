@@ -204,8 +204,8 @@ export const qk = {
     clanHealth: ['admin', 'clan-health'] as const,
     aiConnections: ['admin', 'ai-connections'] as const,
     apps: ['admin', 'apps'] as const,
-    clanList: (page: number, limit: number, search: string, programId: string) =>
-      ['admin', 'clans', page, limit, search, programId] as const,
+    clanList: (page: number, limit: number, search: string, programId: string, filters: Record<string, string> = {}) =>
+      ['admin', 'clans', page, limit, search, programId, filters] as const,
     menteeList: (page: number, limit: number, search: string) =>
       ['admin', 'mentees', page, limit, search] as const,
     mentorList: (page: number, limit: number, search: string) =>

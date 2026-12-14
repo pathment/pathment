@@ -19,6 +19,7 @@ import { DeleteWithPreview } from '@/components/admin/DeleteWithPreview';
 import { ClanAudienceField } from '@/components/shared/clan-suggest/ClanAudienceField';
 import { audienceFromTags, setAudienceTags, type Audience } from '@/lib/clans/suggest';
 import { useAdminClanPublicJoin, useAdminClans, type Clan, type ClanMembershipRow } from '@/lib/hooks/admin';
+import { CLAN_PAGE_SIZES, type ClanDirectoryFilters } from '@/lib/hooks/admin/useAdminClans';
 import { clanApi } from '@/lib/services/clan-api';
 import { programsApi } from '@/lib/services/program-api';
 import { mentorApi } from '@/lib/services/mentor-api';
@@ -638,6 +639,53 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
   );
 }
 
+/** The directory's filter menus, in order. "" is "all" (for sort: by type). */
+const DIRECTORY_FILTERS: { key: keyof ClanDirectoryFilters; label: string; options: SelectOption[] }[] = [
+  { key: 'kind', label: 'Clan type', options: [
+    { value: '', label: 'All types' },
+    { value: 'cohort', label: 'Cohort clans' },
+    { value: 'standing', label: 'Standing clans' },
+    { value: 'pool', label: 'Pools and rounds' },
+  ] },
+  { key: 'status', label: 'Status', options: [
+    { value: '', label: 'Active and inactive' },
+    { value: 'active', label: 'Active only' },
+    { value: 'inactive', label: 'Inactive only' },
+  ] },
+  { key: 'mentees', label: 'Mentees', options: [
+    { value: '', label: 'Any mentees' },
+    { value: 'none', label: 'No mentees' },
+    { value: 'few', label: '1–9 mentees' },
+    { value: 'many', label: '10+ mentees' },
+  ] },
+  { key: 'mentors', label: 'Mentors', options: [
+    { value: '', label: 'Any mentors' },
+    { value: 'none', label: 'No mentors' },
+    { value: 'one', label: 'One mentor' },
+    { value: 'several', label: '2+ mentors' },
+  ] },
+  { key: 'sort', label: 'Sort', options: [
+    { value: '', label: 'Sort: by type' },
+    { value: 'mentees_desc', label: 'Most mentees' },
+    { value: 'mentees_asc', label: 'Fewest mentees' },
+    { value: 'mentors_desc', label: 'Most mentors' },
+    { value: 'mentors_asc', label: 'Fewest mentors' },
+    { value: 'name', label: 'Name A–Z' },
+    { value: 'newest', label: 'Newest first' },
+    { value: 'oldest', label: 'Oldest first' },
+  ] },
+];
+
+const KIND_LABEL: Record<string, string> = { cohort: 'Cohort', standing: 'Standing', pool: 'Pool' };
+
+function ClanKindChip({ kind }: { kind: string }) {
+  return (
+    <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+      {KIND_LABEL[kind] ?? kind}
+    </span>
+  );
+}
+
 function AdminClansInner() {
   // Server-side search + program filter + pagination (capped on the backend).
   const {
@@ -650,6 +698,9 @@ function AdminClansInner() {
     setSearch,
     programFilter,
     setProgramFilter,
+    filters,
+    setFilter,
+    clearFilters,
     selected,
     selectedCount,
     allVisibleSelected,
@@ -708,7 +759,8 @@ function AdminClansInner() {
     () => [{ value: '', label: 'All programs' }, ...programs.map((p: any) => ({ value: p.id, label: p.name }))],
     [programs]
   );
-  const hasFilters = !!search.trim() || !!programFilter;
+  const hasFilters = !!search.trim() || !!programFilter
+    || !!(filters.kind || filters.status || filters.mentees || filters.mentors);
 
   return (
     <div className="space-y-6">
@@ -748,6 +800,25 @@ function AdminClansInner() {
               </div>
             )}
             <span className="text-xs text-slate-500 shrink-0 tabular-nums">{pagination.total} clan{pagination.total === 1 ? '' : 's'}</span>
+          </div>
+
+          {/* Type, status and size: all by default; sorted cohort → standing → round. */}
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter and sort clans">
+            {DIRECTORY_FILTERS.map(({ key, label, options }) => (
+              <div key={key} className="w-44">
+                <SelectMenu
+                  value={filters[key]}
+                  onChange={(v) => setFilter(key, v)}
+                  options={options}
+                  ariaLabel={label}
+                />
+              </div>
+            ))}
+            {hasFilters && (
+              <button type="button" onClick={clearFilters} className="text-sm font-medium text-brand-600 hover:text-brand-700">
+                Clear filters
+              </button>
+            )}
           </div>
 
           {clans.length > 0 && (
@@ -816,7 +887,7 @@ function AdminClansInner() {
                 <>
                   <Search className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                   <p className="text-slate-600">No clans match your search.</p>
-                  <button onClick={() => { setSearch(''); setProgramFilter(''); }} className="text-brand-600 hover:text-brand-700 text-sm font-medium mt-2">Clear filters</button>
+                  <button onClick={clearFilters} className="text-brand-600 hover:text-brand-700 text-sm font-medium mt-2">Clear filters</button>
                 </>
               ) : (
                 <>
@@ -833,7 +904,7 @@ function AdminClansInner() {
                   const n = counts(c);
                   return <tr key={c.id} className={selected.has(c.id) ? 'bg-brand-50 dark:bg-brand-950/30' : ''}>
                     <td><input type="checkbox" checked={selected.has(c.id)} onChange={() => toggleOne(c.id)} aria-label={`Select ${c.name}`} className="h-4 w-4 rounded border-border" /></td>
-                    <td><div className="flex items-center gap-3"><ClanAvatar name={c.name} src={c.avatarUrl} size="sm"/><button type="button" onClick={() => setOpenClan(c.id)} className="font-semibold text-brand-700 dark:text-brand-300 text-left hover:underline">{c.name}</button><ClanStatusBadge status={c.status} /></div><p className="text-xs text-muted-foreground mt-1">{c.program?.name || 'No program'}{c.levelLabel ? ` · ${c.levelLabel}` : ''}</p>{c.tags?.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{c.tags.slice(0,3).join(' · ')}{c.tags.length>3 ? ` +${c.tags.length-3}` : ''}</p>}</td>
+                    <td><div className="flex items-center gap-3"><ClanAvatar name={c.name} src={c.avatarUrl} size="sm"/><button type="button" onClick={() => setOpenClan(c.id)} className="font-semibold text-brand-700 dark:text-brand-300 text-left hover:underline">{c.name}</button><ClanStatusBadge status={c.status} />{c.kind && <ClanKindChip kind={c.kind} />}</div><p className="text-xs text-muted-foreground mt-1">{c.program?.name || 'No program'}{c.levelLabel ? ` · ${c.levelLabel}` : ''}</p>{c.tags?.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{c.tags.slice(0,3).join(' · ')}{c.tags.length>3 ? ` +${c.tags.length-3}` : ''}</p>}</td>
                     <td>{c.leadMentor ? `${c.leadMentor.firstName} ${c.leadMentor.lastName}` : <span className="text-amber-700 dark:text-amber-300">Needs a lead mentor</span>}</td>
                     <td className="tabular-nums">{n.mentees}</td><td className="tabular-nums">{n.mentors}</td>
                     <td><span className={`rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap ${c.publicJoinAllowed ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-muted text-muted-foreground'}`}>{c.publicJoinAllowed ? c.publicJoinEnabled ? 'Link active' : 'Allowed' : 'Closed'}</span></td>
@@ -858,8 +929,10 @@ function AdminClansInner() {
             </div>
           )}
 
-          {pagination.total > pagination.limit && (
-            <TablePagination pagination={pagination} isLoading={loading} className="pt-1" />
+          {/* Shown whenever there is more than the smallest page, so a larger
+              page size can always be changed back. */}
+          {pagination.total > CLAN_PAGE_SIZES[0] && (
+            <TablePagination pagination={pagination} isLoading={loading} className="pt-1" pageSizeOptions={CLAN_PAGE_SIZES} />
           )}
         </>
       )}
