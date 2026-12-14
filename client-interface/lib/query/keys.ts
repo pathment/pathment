@@ -134,6 +134,7 @@ export const qk = {
     list: (programId?: string | null) => ['rounds', 'list', programId ?? ''] as const,
     detail: (id: string) => ['rounds', id] as const,
     settings: (id: string) => ['rounds', id, 'settings'] as const,
+    awaitingSignUp: (id: string) => ['rounds', id, 'awaiting-sign-up'] as const,
     scores: (id: string) => ['rounds', id, 'scores'] as const,
     shortlists: (id: string) => ['rounds', id, 'shortlists'] as const,
     shortlist: (id: string, shortlistId: string) => ['rounds', id, 'shortlist', shortlistId] as const,

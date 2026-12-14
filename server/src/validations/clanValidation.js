@@ -5,6 +5,11 @@ const Joi = require('joi');
  * crafted `?limit=10000` can never dump the whole table — it 400s instead.
  */
 module.exports = {
+  // A selection round re-sending invitations: to these applications, or (no
+  // list) to everyone it is still waiting on.
+  resendSignUp: Joi.object({
+    applicationIds: Joi.array().items(Joi.string().uuid()).max(1000).optional(),
+  }),
   followUpQuery: Joi.object({
     page: Joi.number().integer().min(1).default(1),
     limit: Joi.number().integer().min(1).max(50).default(20),

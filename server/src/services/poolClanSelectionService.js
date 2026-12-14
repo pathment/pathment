@@ -90,6 +90,9 @@ class PoolClanSelectionService {
       // screen because they are the only thing here waiting on a person who
       // is not the candidate.
       extensions: await poolClanService.openExtensions(clan.id),
+      // Accepted through the intake, invited, not signed up yet: they join the
+      // moment they do. Counted here so the round can say so up front.
+      awaitingSignUp: await require('./roundSignUpService').summary(clan.id),
     };
   }
 

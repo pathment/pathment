@@ -168,6 +168,37 @@ export interface RoundDetail {
   awaitingReview: number;
   /** Requests for more time nobody has answered yet. */
   extensions: RoundExtension[];
+  /** Accepted through the intake, invited, and not signed up yet. */
+  awaitingSignUp?: RoundSignUpSummary;
+}
+
+/** Where one waiting person's invitation stands. */
+export type InvitationState = 'pending' | 'expiring_soon' | 'expired' | 'revoked' | 'not_sent' | 'used';
+
+export interface RoundSignUpSummary {
+  total: number;
+  pending: number;
+  expiringSoon: number;
+  /** Expired, pulled or never sent: these need the invitation sent again. */
+  needsResend: number;
+  nextExpiry: string | null;
+}
+
+/** Somebody accepted into this round's intake who has no account yet. */
+export interface RoundAwaitingPerson {
+  applicationId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  level: string | null;
+  acceptedAt: string | null;
+  invitation: { state: InvitationState; sentAt: string | null; expiresAt: string | null; daysLeft: number | null };
+}
+
+export interface RoundResendResult {
+  sent: number;
+  skipped: { applicationId: string; reason: string }[];
+  failed: { applicationId: string; reason: string }[];
 }
 
 /** One piece of a candidate's work in the round. */
@@ -235,6 +266,17 @@ export const roundApi = {
   get: (id: string) => apiClient.get<Envelope<RoundDetail>>(at(id)).then((r) => r.data),
   roster: (id: string) =>
     apiClient.get<Envelope<{ candidates: RoundCandidate[]; levels: string[]; awaitingReview: number }>>(`${at(id)}/members`).then((r) => r.data),
+
+  /** Accepted through the intake and not signed up yet, most urgent first. */
+  awaitingSignUp: (id: string) =>
+    apiClient.get<Envelope<{ intake: { id: string; name: string } | null; summary: RoundSignUpSummary; people: RoundAwaitingPerson[] }>>(
+      `${at(id)}/awaiting-sign-up`,
+    ).then((r) => r.data),
+  /** Send the invitation again: to these applications, or to everyone still waiting. */
+  resendSignUp: (id: string, applicationIds?: string[]) =>
+    apiClient.post<Envelope<RoundResendResult>>(
+      `${at(id)}/awaiting-sign-up/resend`, applicationIds?.length ? { applicationIds } : {},
+    ).then((r) => r.data),
 
   /** Point an intake at this round, or pass null to take it off the one it is on. */
   attachIntake: (id: string, cohortId: string | null) =>

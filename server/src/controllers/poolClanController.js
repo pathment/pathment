@@ -46,6 +46,18 @@ exports.roster = catchAsync(async (req, res) => {
   ok(res, 'Candidates', await selection.roster(req.params.id));
 });
 
+/** Accepted through the intake, invited, and not signed up yet. */
+exports.awaitingSignUp = catchAsync(async (req, res) => {
+  ok(res, 'Waiting to sign up', await require('../services/roundSignUpService').list(req.params.id));
+});
+
+/** Send the invitation again: to the ids given, or to everyone still waiting. */
+exports.resendSignUp = catchAsync(async (req, res) => {
+  ok(res, 'Invitations sent again', await require('../services/roundSignUpService').resend(
+    req.params.id, { applicationIds: req.body.applicationIds || null }, req.user,
+  ));
+});
+
 /** The round's terms and the work each level is set to do. */
 exports.getSettings = catchAsync(async (req, res) => {
   const clan = await selection.round(req.params.id);

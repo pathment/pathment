@@ -261,6 +261,11 @@ const readRound = requireAnyPermission(POOL_ANY, atRound);
 
 router.get('/:id/selection', authenticate, readRound, poolClan.getRound);
 router.get('/:id/selection/members', authenticate, readRound, poolClan.roster);
+// Accepted through the intake and not signed up yet: who, and sending their
+// invitation again. Inviting candidates is pool.members, as on /api/pools.
+router.get('/:id/selection/awaiting-sign-up', authenticate, readRound, poolClan.awaitingSignUp);
+router.post('/:id/selection/awaiting-sign-up/resend', authenticate, onRound(PERMISSIONS.POOL_MEMBERS),
+  validateBody(clanSchemas.resendSignUp), poolClan.resendSignUp);
 router.put('/:id/selection/intake', authenticate, onRound(PERMISSIONS.POOL_MANAGE), poolClan.attachIntake);
 router.get('/:id/selection/settings', authenticate, readRound, poolClan.getSettings);
 router.put('/:id/selection/settings', authenticate, onRound(PERMISSIONS.POOL_MANAGE), poolClan.setSettings);

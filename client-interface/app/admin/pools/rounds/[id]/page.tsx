@@ -3,7 +3,7 @@
 import { use, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, ChevronRight, ClipboardCheck, GraduationCap, LayoutGrid, ListOrdered, Settings2, SlidersHorizontal, Target, UsersRound, Waypoints } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ClipboardCheck, GraduationCap, Hourglass, LayoutGrid, ListOrdered, Settings2, SlidersHorizontal, Target, UsersRound, Waypoints } from 'lucide-react';
 import { TabBar } from '@/components/admin/ui';
 import { Drawer } from '@/components/shared/Drawer';
 import { ClanAvatar } from '@/components/shared/ClanAvatar';
@@ -19,6 +19,8 @@ import { RoundReview } from '@/components/admin/rounds/RoundReview';
 import { RoundLevelWork } from '@/components/admin/rounds/RoundLevelWork';
 import { RoundSettings } from '@/components/admin/rounds/RoundSettings';
 import { RoundTeam } from '@/components/admin/rounds/RoundTeam';
+import { RoundSignUpBanner } from '@/components/admin/rounds/RoundSignUpBanner';
+import { RoundAwaitingSignUp } from '@/components/admin/rounds/RoundAwaitingSignUp';
 import { DeleteWithPreview } from '@/components/admin/DeleteWithPreview';
 
 /**
@@ -43,6 +45,9 @@ const TABS = [
   // are in exactly that state.
   { key: 'review', label: 'To review', icon: ClipboardCheck },
   { key: 'selection', label: 'Selection', icon: ListOrdered },
+  // Accepted through the intake, not signed up yet. Only shown while anybody
+  // is; they are not members, so they are not in Candidates.
+  { key: 'waiting', label: 'Waiting to sign up', icon: Hourglass },
 ];
 
 type ManagePanel = 'root' | 'work' | 'settings' | 'team';
@@ -63,8 +68,10 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
     errorMessage: 'Could not load this round',
   });
 
+  const waitingCount = data?.awaitingSignUp?.total || 0;
+  const visibleTabs = useMemo(() => TABS.filter((t) => t.key !== 'waiting' || waitingCount > 0), [waitingCount]);
   const raw = search.get('tab') || 'overview';
-  const tab = TABS.some((t) => t.key === raw) ? raw : 'overview';
+  const tab = visibleTabs.some((t) => t.key === raw) ? raw : 'overview';
   const go = (key: string) => router.replace(`${pathname}?tab=${key}`, { scroll: false });
 
   const reload = async () => {
@@ -72,16 +79,17 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
     invalidate(qk.round.all);
   };
 
-  const tabs = useMemo(() => TABS.map((t) => ({
+  const tabs = useMemo(() => visibleTabs.map((t) => ({
     id: t.key,
     label: t.label,
     icon: t.icon,
     count: data
       ? t.key === 'candidates' ? data.candidates.length
         : t.key === 'review' ? data.awaitingReview || undefined
-          : undefined
+          : t.key === 'waiting' ? waitingCount || undefined
+            : undefined
       : undefined,
-  })), [data]);
+  })), [data, visibleTabs, waitingCount]);
 
   if (loading && !data) return <Spinner />;
   if (error || !data) return <ErrorNote>{error || 'Round not found'}</ErrorNote>;
@@ -91,6 +99,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
   const canManage = can('pool.manage');
   const canAssign = can('pool.assign');
   const canSelect = can('pool.select');
+  const canInvite = can('pool.members');
 
   return (
     <div className="space-y-6">
@@ -213,6 +222,8 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
         </Drawer>
       )}
 
+      {tab !== 'waiting' && <RoundSignUpBanner summary={data.awaitingSignUp} onOpen={() => go('waiting')} />}
+
       <TabBar tabs={tabs} activeTab={tab} onChange={go} scrollable />
 
       {tab === 'overview' && (
@@ -225,6 +236,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
       {/* Candidates IS clan review: a round is a clan, so it is that screen, on this round. */}
       {tab === 'candidates' && <RoundClanReview data={data} onChange={reload} />}
       {tab === 'review' && <RoundReview data={data} onChange={reload} />}
+      {tab === 'waiting' && <RoundAwaitingSignUp data={data} canInvite={canInvite} onChange={reload} />}
       {tab === 'selection' && (
         <RoundSelection data={data} onChange={reload} canSelect={canSelect} onManage={() => setManage('settings')} />
       )}

@@ -311,6 +311,25 @@ same three tabs (Overview, Candidates, Selection) and the same Manage drawer.
 - An extension request **is a submission row**, so the two are told apart on every screen that
   lists them — otherwise "asked for five more days" reads as a hand-in.
 
+### Waiting to sign up
+An applicant accepted through the intake a round is fed by joins the round only once they have an
+account (`poolAutomationService.placeAcceptedForUser`, on register or invite acceptance). Until
+then they are an accepted application and an email, not a member, so the roster cannot show
+them. `roundSignUpService` lists them for the round: accepted applications of the round's
+intake with no account anywhere, minus anyone accepted straight into another clan, with each
+invitation's state (`pending`, `expiring_soon` within 3 days, `expired`, `revoked`, `not_sent`)
+and days left.
+
+- `GET /clans/:id/selection/awaiting-sign-up` (any `pool.*`): the list and a summary. The
+  summary is also on the round's detail as `awaitingSignUp`.
+- `POST /clans/:id/selection/awaiting-sign-up/resend` (`pool.members`), body
+  `{ applicationIds? }`: sends the invitation again through
+  `applicationService.acceptApplication(…, { resend: true })`, the intake's own resend, so an
+  expired link is replaced. Ids the round is not waiting on are skipped, never mailed.
+- The round page shows a banner above its tabs (amber when an invitation has expired or
+  expires within 3 days) and a **Waiting to sign up** tab with a countdown per person and
+  Send again (one, or all, after a confirmation). Nobody is placed from here.
+
 ## Related
 [Intake & Assessments](./intake-and-assessments.md) · [Roadmaps & Tasks](./roadmaps-and-tasks.md) ·
 [Authorization](./authorization-rbac.md) · [Programs, Cohorts & Clans](./programs-cohorts-clans.md) ·
