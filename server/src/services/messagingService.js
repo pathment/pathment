@@ -8,6 +8,7 @@ const {
 const schedulingService = require('./schedulingService');
 const { VISIBLE_MEMBERSHIP_STATUSES, HISTORICAL_MEMBERSHIP_STATUSES } = require('../config/membership');
 const { getRequestContext } = require('../utils/auditContext');
+const { buildConversationContexts } = require('./conversationContext');
 const logger = require('../utils/logger');
 const { uploadToCloudinary } = require('../utils/cloudinaryUpload');
 const path = require('path');
@@ -768,27 +769,21 @@ class MessagingService {
       return acc;
     }, {});
 
-    // Tag each conversation with the clan(s) its OTHER participants belong to,
-    // so the mentor UI can scope the conversation list by clan. One batched
-    // ClanMembership query for all counterparts.
+    // Who each counterpart is, clan-wise, as THIS viewer may see it. One
+    // batched membership query for the viewer and every counterpart on the
+    // page; see conversationContext.js for the rule.
     const otherUserIds = new Set();
     for (const conversation of orderedConversations) {
       for (const p of (conversation.participants || [])) {
         if (p.userId && p.userId !== userId) otherUserIds.add(p.userId);
       }
     }
-    const clanIdsByUser = new Map();
-    if (otherUserIds.size) {
-      const memberships = await models.ClanMembership.findAll({
-        // Include paused — dual-clan mentees paused in one clan still belong there for scoping.
-        where: { userId: { [Op.in]: [...otherUserIds] }, status: { [Op.in]: VISIBLE_MEMBERSHIP_STATUSES } },
-        attributes: ['userId', 'clanId']
-      });
-      for (const m of memberships) {
-        if (!clanIdsByUser.has(m.userId)) clanIdsByUser.set(m.userId, new Set());
-        clanIdsByUser.get(m.userId).add(m.clanId);
-      }
-    }
+    const { contexts: contextByUser, clanIdsByUser } = await this.#counterpartContexts(
+      userId,
+      [...otherUserIds],
+      scope,
+      options.portal?.role || null
+    );
 
     const seenDirectKeys = new Set();
 
@@ -838,6 +833,9 @@ class MessagingService {
           role: p.user?.role
         })),
         clanIds: [...new Set(otherParticipants.flatMap((p) => [...(clanIdsByUser.get(p.userId) || [])]))],
+        context: json.type === 'direct' && otherParticipants[0]
+          ? contextByUser.get(otherParticipants[0].userId) || null
+          : null,
         lastMessage
       }];
     });
@@ -1424,6 +1422,57 @@ class MessagingService {
     return { deleted: true };
   }
 
+  /**
+   * The clan context of each counterpart, plus the bare clan ids the inbox has
+   * always returned.
+   *
+   * ONE membership query covers the viewer and every counterpart: the viewer's
+   * rows say which clan a conversation is about (one they share), the
+   * counterparts' rows say where those people are. It goes through the ORM,
+   * so the workspace scope hook bounds it, and through the viewer's programme
+   * scope, so a clan they may not see never reaches the response.
+   */
+  async #counterpartContexts(viewerId, counterpartIds, scope, portalRole) {
+    const contexts = new Map();
+    const clanIdsByUser = new Map();
+    if (!counterpartIds.length) return { contexts, clanIdsByUser };
+
+    const rows = await models.ClanMembership.findAll({
+      where: {
+        userId: { [Op.in]: [viewerId, ...counterpartIds] },
+        // Paused still belongs: a mentee paused in one clan is still in it.
+        status: { [Op.in]: VISIBLE_MEMBERSHIP_STATUSES },
+      },
+      attributes: ['userId', 'clanId', 'role', 'status', 'joinedAt'],
+      include: [{
+        model: models.Clan,
+        as: 'clan',
+        attributes: ['id', 'name', 'kind', 'status', 'frozenAt', 'programId'],
+        required: true,
+        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'], required: false }],
+      }],
+    });
+    const memberships = rows.map((row) => row.get({ plain: true }));
+
+    for (const m of memberships) {
+      if (m.userId === viewerId) continue;
+      if (!clanIdsByUser.has(m.userId)) clanIdsByUser.set(m.userId, new Set());
+      clanIdsByUser.get(m.userId).add(m.clanId);
+    }
+
+    const built = buildConversationContexts({
+      viewerId,
+      counterpartIds,
+      memberships,
+      scope,
+      // An admin looking from the admin portal, or (no portal stated) anyone
+      // whose scope is the whole workspace.
+      viewerIsAdmin: portalRole === 'admin' || Boolean(scope?.unrestricted),
+    });
+    built.forEach((value, key) => contexts.set(key, value));
+    return { contexts, clanIdsByUser };
+  }
+
   async getConversationByIdForUser(conversationId, userId) {
     await this.assertUserInConversation(userId, conversationId);
 
@@ -1454,6 +1503,20 @@ class MessagingService {
     const json = conversation.toJSON();
     const otherParticipants = (json.participants || []).filter((p) => p.userId !== userId);
 
+    // The same clan context the inbox shows, so a thread opened from the
+    // directory has the right header before the list refreshes.
+    let context = null;
+    const counterpartId = json.type === 'direct' ? otherParticipants[0]?.userId : null;
+    if (counterpartId) {
+      const viewer = await models.User.findByPk(userId, { attributes: ['id', 'role', 'capabilities'] });
+      const portalRole = getRequestContext().portalRole || null;
+      const scope = viewer
+        ? await require('./authzService').programScopeFor(viewer, portalRole)
+        : null;
+      const { contexts } = await this.#counterpartContexts(userId, [counterpartId], scope, portalRole);
+      context = contexts.get(counterpartId) || null;
+    }
+
     return {
       id: json.id,
       type: json.type,
@@ -1461,6 +1524,7 @@ class MessagingService {
       relatedEnrollmentId: json.relatedEnrollmentId,
       lastMessageAt: json.lastMessageAt,
       unreadCount: 0,
+      context,
       participants: otherParticipants.map((p) => ({
         id: p.user?.id || p.userId,
         firstName: p.user?.firstName || '',

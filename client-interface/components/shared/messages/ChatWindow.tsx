@@ -7,6 +7,7 @@ import { Archive, ArrowLeft, Loader2, MessageSquare, MoreVertical, ShieldCheck, 
 import type { ChatMessage, ConversationSummary } from '@/lib/types/messaging';
 import MessageItem, { type SenderTag } from './MessageItem';
 import MessageComposer from './MessageComposer';
+import ConversationContextLabel from './ConversationContextLabel';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -250,7 +251,7 @@ export default function ChatWindow({
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h2 className="text-foreground font-semibold text-base truncate">
+                  <h2 className="text-foreground font-semibold text-base truncate" title={recipient?.email || undefined}>
                     {selectedTitle}
                   </h2>
                   {recipient?.role === 'mentor' && (
@@ -269,9 +270,11 @@ export default function ChatWindow({
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground truncate">
-                  {recipient?.email || 'Direct message'}
-                </p>
+                <ConversationContextLabel
+                  context={selectedConversation.context}
+                  variant="header"
+                  fallback={recipient?.email || 'Direct message'}
+                />
               </div>
             </div>
           ) : (

@@ -6,6 +6,7 @@ import { Archive, ArchiveRestore, Filter, MessageSquare, MoreVertical, RefreshCw
 
 import type { ConversationSummary, SearchableUser } from '@/lib/types/messaging';
 import UserSearchCombobox from './UserSearchCombobox';
+import ConversationContextLabel from './ConversationContextLabel';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -327,6 +328,11 @@ export default function ConversationList({
                       </DropdownMenu>
                     </div>
                   </div>
+                  {conversation.context && conversation.context.state !== 'hidden' && (
+                    <div className="mb-0.5 flex min-w-0">
+                      <ConversationContextLabel context={conversation.context} variant="row" />
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <p className={`text-xs truncate flex items-center gap-1 ${hasUnread ? 'font-medium text-slate-800 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'}`}>
                       {conversation.lastMessage?.senderId && conversation.lastMessage.senderId !== participant?.id && (() => {

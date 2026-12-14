@@ -34,6 +34,32 @@ socket, listens for new/delivered/read/reaction events, renders:
   clan and so were previously unreachable to reply to.
 - Open a conversation → messages mark read → the sender's ticks flip blue in real time.
 
+## Where a message comes from (clan context)
+Every direct conversation carries `context`: the other person's clan and programme, as the
+reader may see them. It shows under the name in the chat header and in the conversation list;
+hovering or focusing it lists every clan the reader can see.
+
+- **Nothing is stored.** A conversation has no clan of its own (`related_task_id` and
+  `related_enrollment_id` are almost never set). The context is worked out on each read from
+  `clan_memberships`, so a mentee who moves from a finished cohort to a standing clan reads as
+  the standing clan without anything to backfill.
+- **One query** for the whole list: the viewer's and every counterpart's active or paused
+  memberships, with clan and programme, through the ORM (so tenant-scoped). See
+  `messagingService.#counterpartContexts`; the rule itself is in
+  `server/src/services/conversationContext.js`.
+- **Which clan leads:** one the reader shares with them, then a mentoring seat before a
+  learner seat, then active before paused, then live clans before finished cohorts before a
+  selection round before the Open pool, then the most recent join. The rest show as "+N".
+- **Who sees what:** only clans in the reader's programme scope (`programScopeFor` for the
+  portal they are in). An unrestricted admin sees every clan; a programme admin sees their
+  programmes' clans; a mentor sees the clans they mentor; a mentee sees only clans they are in
+  themselves, so never a classmate's other clans.
+- **No clan** is said to admins only: "No clan yet" for an unrestricted admin, "No clan in
+  your programs" for a programme admin (which reveals nothing about other programmes). Anyone
+  else simply sees no clan line.
+- The Open pool is the pool-kind clan named "Open pool"; any other pool clan is a selection
+  round.
+
 ## Rules & edge cases
 - **Delivered = the recipient's app is connected** (even a background tab), not "actively looking." App fully closed/logged out → stays single ✓ until they reconnect.
 - Read receipts are always on; reactions are one-per-user (re-react replaces, same emoji removes).

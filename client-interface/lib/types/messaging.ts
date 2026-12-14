@@ -40,6 +40,34 @@ export interface MessageReaction {
   emoji: string;
 }
 
+/** One clan membership of the other person in a conversation. */
+export interface ConversationClanRef {
+  id: string;
+  name: string;
+  kind: 'cohort' | 'standing' | 'pool';
+  isOpenPool: boolean;
+  finished: boolean;
+  paused: boolean;
+  role: 'mentee' | 'lead_mentor' | 'co_mentor' | 'core_team' | string;
+  programId: string | null;
+  programName: string | null;
+}
+
+/**
+ * The clan a conversation is about, worked out by the server from memberships
+ * and limited to clans the viewer may see.
+ *   clan    the other person is in at least one clan you can see
+ *   none    you are an admin and they are in no clan (in your programmes, when
+ *           `scope` is 'programs')
+ *   hidden  nothing you may see; show no clan line at all
+ */
+export interface ConversationContext {
+  state: 'clan' | 'none' | 'hidden';
+  scope?: 'workspace' | 'programs';
+  clan: ConversationClanRef | null;
+  others: ConversationClanRef[];
+}
+
 export interface ConversationSummary {
   id: string;
   type: 'direct' | 'system' | 'group';
@@ -50,6 +78,8 @@ export interface ConversationSummary {
   participants: ConversationParticipantUser[];
   /** Clans the other participant(s) belong to — lets the mentor view scope by clan. */
   clanIds?: string[];
+  /** Where the other person is, clan-wise, as you may see it. Direct threads only. */
+  context?: ConversationContext | null;
   isArchived?: boolean;
   lastMessage?: ChatMessage;
 }
