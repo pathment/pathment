@@ -3,8 +3,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, Clock, Code2, Eye, FileUp, Keyboard, ListChecks, Loader2,
-  Maximize2, Mic, Monitor, Pencil, Play, RotateCcw, ShieldCheck, Timer, Upload, Video, WifiOff,
+  ArrowLeft, CalendarClock, CheckCircle2, Clock, Code2, Eye, FileUp, Globe, Keyboard, ListChecks, Loader2,
+  Maximize2, Mic, MonitorX, Pencil, Play, RotateCcw, ShieldCheck, Timer, Upload, Video, VideoOff, Wifi,
 } from 'lucide-react';
 import {
   publicApi, assessmentProctorApi, assessmentVideoEndpoints,
@@ -20,8 +20,15 @@ import { VideoAnswer } from '@/components/proctoring/VideoAnswer';
 import { CodeEditor } from '@/components/shared/CodeEditor';
 import {
   ScreenShareStep, DeviceProblemNotice, CameraOffOverlay, ScreenOffOverlay, UploadProblemDialog,
-  FullscreenRequiredOverlay, ConnectionBanner, browserCapabilities, deviceProblemFor,
+  FullscreenRequiredOverlay, ConnectionBanner, SecondScreenOverlay, browserCapabilities, deviceProblemFor,
 } from '@/components/proctoring/ProctorUI';
+import {
+  AssessmentReadyCard, CheckRow, InstructionList, LaunchShell, NextButton, buildInstructionSteps, sectionsOf,
+  type LaunchFacts, type LaunchStep,
+} from '@/components/apply/AssessmentLaunch';
+import {
+  listDevices, pictureProblemText, useCameraPicture, useMicHeard, useSecondScreen, type DeviceOption,
+} from '@/lib/proctoring/checks';
 import { useOfflineSave, readUnsent } from '@/lib/proctoring/useOfflineSave';
 import { useOnline } from '@/lib/proctoring/useOnline';
 import { requestDevice, mediaProblemText, slowConnection, type MediaProblem } from '@/lib/proctoring/devices';
@@ -156,6 +163,22 @@ export function AssessmentRunner({
   /** Questions switched to a typed answer (they chose to, or a take couldn't start). */
   const [typedFor, setTypedFor] = useState<Record<string, TypedReason>>({});
   const slow = useMemo(() => slowConnection(), []);
+  // The launch: which step, what they agreed to, and the checks' findings.
+  const launchSteps: LaunchStep[] = useMemo(
+    () => [...(inProgress ? [] : ['rules' as const]), ...(needsSetup ? ['check' as const] : []), ...(proctored ? ['screen' as const] : [])],
+    [inProgress, needsSetup, proctored],
+  );
+  const [step, setStep] = useState<LaunchStep>(launchSteps[0] ?? 'rules');
+  const [agreed, setAgreed] = useState(false);
+  /** They said the mic opened but isn't picking them up, and will type instead. */
+  const [micSkipped, setMicSkipped] = useState(false);
+  /** The camera opened with no picture and isn't required: carry on without it. */
+  const [camSkipped, setCamSkipped] = useState(false);
+  const [cameras, setCameras] = useState<DeviceOption[]>([]);
+  const [mics, setMics] = useState<DeviceOption[]>([]);
+  const [chosen, setChosen] = useState<{ camera?: string; mic?: string }>({});
+  const extendedScreen = useSecondScreen();
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   // Setup and the session camera.
   const [setupStream, setSetupStream] = useState<MediaStream | null>(null);
@@ -192,6 +215,9 @@ export function AssessmentRunner({
   const online = useOnline();
   // The mic check in setup: the bar moves when they speak.
   const micLevel = useAudioLevel(phase === 'setup' ? setupStream : null);
+  const micHeard = useMicHeard(phase === 'setup' ? setupStream : null);
+  // Is the camera picture real (not black, not frozen)?
+  const picture = useCameraPicture(phase === 'setup' && setupStream?.getVideoTracks().length ? setupStream : null);
 
   // Autosave goes through the device: kept there until the server has it.
   const draftSaves = useOfflineSave<Record<string, AssessmentAnswer>>({
@@ -283,17 +309,20 @@ export function AssessmentRunner({
    */
   const enterSetup = async () => {
     setPhase('setup');
+    setStep('check');
     releaseSetup();
     setAsking(true);
+    setMicSkipped(false);
+    setCamSkipped(false);
     const found: { camera: DeviceState; mic: DeviceState } = { camera: null, mic: null };
     const tracks: MediaStreamTrack[] = [];
     if (cameraWanted) {
-      const cam = await requestDevice('camera');
+      const cam = await requestDevice('camera', chosen.camera);
       found.camera = cam.problem || 'ok';
       if (cam.stream) tracks.push(...cam.stream.getVideoTracks());
     }
     if (micWanted) {
-      const mic = await requestDevice('mic');
+      const mic = await requestDevice('mic', chosen.mic);
       found.mic = mic.problem || 'ok';
       if (mic.stream) tracks.push(...mic.stream.getAudioTracks());
     }
@@ -302,13 +331,33 @@ export function AssessmentRunner({
     setSetupStream(stream);
     setDevices(found);
     setAsking(false);
+    // Names show only once a device was allowed; list them for "use another".
+    if (cameraWanted) setCameras(await listDevices('videoinput'));
+    if (micWanted) setMics(await listDevices('audioinput'));
+  };
+
+  /** Swap one device for another the person picked, keeping the other. */
+  const switchDevice = async (device: 'camera' | 'mic', deviceId: string) => {
+    setChosen((c) => ({ ...c, [device]: deviceId }));
+    setAsking(true);
+    const keep = (setupRef.current?.getTracks() ?? []).filter((t) => (device === 'camera' ? t.kind !== 'video' : t.kind !== 'audio'));
+    (setupRef.current?.getTracks() ?? []).filter((t) => !keep.includes(t)).forEach((t) => t.stop());
+    const got = await requestDevice(device, deviceId);
+    const fresh = got.stream ? (device === 'camera' ? got.stream.getVideoTracks() : got.stream.getAudioTracks()) : [];
+    const tracks = [...keep, ...fresh];
+    const stream = tracks.length ? new MediaStream(tracks) : null;
+    setupRef.current = stream;
+    setSetupStream(stream);
+    setDevices((d) => ({ ...d, [device]: got.problem || 'ok' }));
+    if (device === 'mic') setMicSkipped(false); else setCamSkipped(false);
+    setAsking(false);
   };
   useEffect(() => {
     if (phase === 'setup' && setupVideoRef.current && setupStream) {
       setupVideoRef.current.srcObject = setupStream;
       setupVideoRef.current.play().catch(() => { });
     }
-  }, [phase, setupStream]);
+  }, [phase, step, setupStream]);
   useEffect(() => {
     if (answering && videoRef.current && camStream) {
       videoRef.current.srcObject = camStream;
@@ -324,6 +373,7 @@ export function AssessmentRunner({
       if (res.status !== 'in_progress') { toast.message('Time is up — your saved answers were submitted.'); onChanged(); return false; }
       setDeadlineAt(res.deadlineAt);
       setPhase('answering');
+      requestAnimationFrame(() => rootRef.current?.scrollIntoView({ block: 'start' }));
       return true;
     } catch (e) {
       toast.error(extractApiErrorMessage(e, 'Could not start the assessment'));
@@ -333,9 +383,12 @@ export function AssessmentRunner({
 
   const startFromSetup = async () => {
     if (proctored && !screen.live) { toast.error('Share your entire screen to start.'); return; }
-    const video = setupRef.current?.getVideoTracks() ?? [];
+    if (proctored && extendedScreen === true) { toast.error('Disconnect your second screen to start.'); return; }
+    const video = camSkipped ? [] : (setupRef.current?.getVideoTracks() ?? []);
     if (cameraRequired && !video.length) { toast.error('Turn your camera on to start.'); return; }
+    if (cameraRequired && picture !== 'ok') { toast.error(pictureProblemText(picture) || 'Wait for your camera picture to appear.'); return; }
     if (micRequired && devices.mic !== 'ok') { toast.error(mediaProblemText('mic', (devices.mic || 'unknown') as MediaProblem)); return; }
+    if (micRequired && !micHeard) { toast.error('Say something so we can check your microphone picks you up.'); return; }
     // The session camera is the setup's own video track; the preview is only let
     // go once the start has worked, so a failed start leaves them ready to retry.
     // No camera (and none required): the attempt runs without one, and its
@@ -343,10 +396,11 @@ export function AssessmentRunner({
     camRef.current = video.length ? new MediaStream(video) : null;
     setCamStream(camRef.current);
     setSessionCamera(video.length > 0);
-    setMicOk(!micWanted || devices.mic === 'ok');
+    setMicOk(!micWanted || (devices.mic === 'ok' && !micSkipped));
     if (proctored) await proctor.requestFullscreen(); // must ride this click
     if (await begin()) {
       setupRef.current?.getAudioTracks().forEach((t) => t.stop());
+      if (camSkipped) setupRef.current?.getVideoTracks().forEach((t) => t.stop());
       setupRef.current = null;
       setSetupStream(null);
     }
@@ -369,6 +423,12 @@ export function AssessmentRunner({
     if (proctored && !screen.live && answering && take.recording) void take.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen.live]);
+
+  // A second screen plugged in mid-attempt is noted (and the overlay stops them).
+  useEffect(() => {
+    if (proctored && answering && extendedScreen === true) proctor.log('multiple_monitors', { during: 'attempt' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proctored, answering, extendedScreen]);
 
   useEffect(() => () => {
     camRef.current?.getTracks().forEach((t) => t.stop());
@@ -490,122 +550,250 @@ export function AssessmentRunner({
     );
   }
 
-  // ── Overview ───────────────────────────────────────────────────────────────
+  // ── The launch facts, shared by the card and the steps ─────────────────────
+  const facts: LaunchFacts = {
+    title: assessment.title,
+    description: assessment.description,
+    instructions: assessment.instructions,
+    minutes: assessment.timeLimitMins,
+    timed,
+    proctored,
+    questionCount: questions.length,
+    sections: sectionsOf(questions),
+    hasVideo,
+    hasAudio,
+    anyTypable,
+    oneSitting,
+    needsCheck: needsSetup,
+    dueAt: assessmentDeadline,
+  };
+
+  // ── Overview: "your assessment is ready" ───────────────────────────────────
   if (phase === 'overview') {
     return (
-      <div className="mt-6 rounded-2xl border border-slate-200 bg-card p-6">
-        {title}
-        {meta}
-        {assessment.description && <p className="mt-3 text-sm text-slate-600 whitespace-pre-wrap">{assessment.description}</p>}
-        {assessment.instructions && <p className="mt-2 text-sm text-slate-500 whitespace-pre-wrap rounded-lg bg-slate-50 dark:bg-white/5 p-3">{assessment.instructions}</p>}
-        {(timed || proctored || hasVideo || hasAudio) && (
-          <ul className="mt-4 space-y-2 text-sm text-slate-600">
-            {timed && <li className="flex gap-2"><Timer className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />You have {assessment.timeLimitMins} minutes once you start. The clock keeps running if you close the page, and it submits by itself at zero.</li>}
-            {proctored && <li className="flex gap-2"><Monitor className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Proctored: your camera stays on and your entire screen is shared the whole time. Pictures of both are taken at random moments, and leaving the page is noted.</li>}
-            {hasVideo && <li className="flex gap-2"><Video className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Some questions are answered on camera — you record a short video.</li>}
-            {hasAudio && <li className="flex gap-2"><Mic className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Some questions are answered out loud — you record your voice.</li>}
-            {(hasVideo || hasAudio) && anyTypable && <li className="flex gap-2"><Keyboard className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />No camera or microphone on this device? You can still take it — type the answers you can&apos;t record. The reviewers will see they were typed.</li>}
-            {(hasVideo || hasAudio) && <li className="flex gap-2"><WifiOff className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Slow connection? Recordings keep sending in the background and pick up where they stopped. Keep this page open until they&apos;re sent.{slow ? ' Yours looks slow, so recordings are made smaller.' : ''}</li>}
-            {oneSitting && <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />One sitting: once you submit, you can&apos;t change your answers.</li>}
-          </ul>
-        )}
-        {deviceProblem ? (
-          <div className="mt-5"><DeviceProblemNotice problem={deviceProblem} noun="assessment" tone="light" /></div>
-        ) : (
-          <button onClick={() => (needsSetup ? void enterSetup() : void begin())}
-            className="mt-6 inline-flex items-center gap-2 px-6 h-11 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-medium">
-            <Play className="w-4 h-4" />{inProgress ? 'Continue my assessment' : needsSetup ? 'Check my camera and microphone' : 'Start assessment'}
-          </button>
-        )}
-      </div>
+      <AssessmentReadyCard
+        facts={facts}
+        resuming={inProgress}
+        blocker={deviceProblem ? <DeviceProblemNotice problem={deviceProblem} noun="assessment" tone="light" /> : undefined}
+        onStart={() => {
+          const first = launchSteps[0];
+          if (!first) { void begin(); return; }
+          if (first === 'check') { void enterSetup(); return; }
+          setStep(first);
+          setPhase('setup');
+        }}
+      />
     );
   }
 
-  // ── Setup (camera, microphone, screen) ────────────────────────────────────────────
+  // ── The launch: instructions → system check → share screen → begin ─────────
   if (phase === 'setup') {
-    const camReady = !!setupStream?.getVideoTracks().length;
-    const micReady = devices.mic === 'ok';
-    // A device that is missing but not required: they can go on and type.
-    const canStart = !asking
-      && (!cameraRequired || camReady)
-      && (!micRequired || micReady)
-      && !(proctored && !screen.live);
-    const missingButOk = !asking && ((cameraWanted && !camReady && !cameraRequired) || (micWanted && !micReady && !micRequired));
-    const row = (device: 'camera' | 'mic', state: DeviceState, required: boolean) => {
-      const label = device === 'camera' ? 'Camera' : 'Microphone';
-      const Icon = device === 'camera' ? Video : Mic;
-      return (
-        <div className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
-          <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${state === 'ok' ? 'text-emerald-600' : state ? 'text-amber-600' : 'text-slate-400'}`} />
-          <div className="min-w-0 flex-1 text-sm">
-            <p className="font-medium text-slate-800">
-              {label}{' '}
-              <span className={`font-normal ${state === 'ok' ? 'text-emerald-700' : state ? 'text-amber-700' : 'text-slate-400'}`}>
-                {asking && !state ? '· checking…' : state === 'ok' ? '· working' : state ? `· not working${required ? '' : ' (you can type instead)'}` : ''}
-              </span>
-            </p>
-            {state && state !== 'ok' && <p className="mt-0.5 text-xs text-slate-500">{mediaProblemText(device, state)}</p>}
-            {device === 'mic' && state === 'ok' && (
-              <div className="mt-2 flex items-center gap-2">
-                <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
-                  <div className="h-full bg-emerald-500 transition-[width] duration-100" style={{ width: `${Math.round(micLevel * 100)}%` }} />
-                </div>
-                <span className="text-[11px] text-slate-400 shrink-0">Say something — the bar should move</span>
+    const exit = () => { releaseSetup(); screen.stop(); setPhase('overview'); setStep(launchSteps[0] ?? 'rules'); };
+    const at = launchSteps.indexOf(step);
+    const isLast = at === launchSteps.length - 1;
+    const prev = at > 0 ? launchSteps[at - 1] : null;
+    const goTo = (next: LaunchStep) => {
+      if (next === 'check') { void enterSetup(); return; }
+      if (next === 'rules') releaseSetup();
+      setStep(next);
+    };
+    const finish = () => (needsSetup ? void startFromSetup() : void begin());
+
+    // What the system check found.
+    const camReady = !camSkipped && !!setupStream?.getVideoTracks().length;
+    const micReady = devices.mic === 'ok' && !micSkipped;
+    const pictureOk = camReady && picture === 'ok';
+    const cameraPass = !cameraWanted || pictureOk || (!cameraRequired && (camSkipped || (!asking && !setupStream?.getVideoTracks().length)));
+    const micPass = !micWanted || (micReady && micHeard) || (!micRequired && (micSkipped || (!asking && devices.mic !== 'ok')));
+    const screensPass = !proctored || extendedScreen !== true;
+    const checkPass = !asking && cameraPass && micPass && screensPass;
+    const screenPass = screen.live && screensPass;
+    const typingFallback = !asking && ((cameraWanted && !camReady && !cameraRequired) || (micWanted && !micReady && !micRequired));
+
+    const canGo = step === 'rules' ? agreed : step === 'check' ? checkPass : screenPass;
+    const picker = (device: 'camera' | 'mic', options: DeviceOption[]) => (options.length > 1 ? (
+      <label className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+        Use another {device === 'camera' ? 'camera' : 'microphone'}:
+        <select
+          value={chosen[device] || (device === 'camera' ? setupStream?.getVideoTracks()[0]?.getSettings().deviceId : setupStream?.getAudioTracks()[0]?.getSettings().deviceId) || ''}
+          onChange={(e) => void switchDevice(device, e.target.value)}
+          className="min-w-0 max-w-[16rem] truncate rounded-lg border border-slate-200 bg-card px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
+          {options.map((o) => <option key={o.deviceId} value={o.deviceId}>{o.label}</option>)}
+        </select>
+      </label>
+    ) : null);
+
+    return (
+      <LaunchShell
+        title={assessment.title}
+        steps={launchSteps}
+        current={step}
+        onExit={exit}
+        footer={(
+          <>
+            <button type="button" onClick={() => (prev ? goTo(prev) : exit())}
+              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+              <ArrowLeft className="h-4 w-4" />{prev ? 'Back' : 'Cancel'}
+            </button>
+            {isLast ? (
+              <button type="button" onClick={finish} disabled={!canGo}
+                className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand-600 px-6 font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+                <Play className="h-4 w-4" />{inProgress ? 'Continue assessment' : timed ? 'Begin, start the clock' : 'Begin assessment'}
+              </button>
+            ) : (
+              <NextButton onClick={() => goTo(launchSteps[at + 1])} disabled={!canGo}>Continue</NextButton>
+            )}
+          </>
+        )}
+      >
+        {step === 'rules' && (
+          <div>
+            <h2 className="text-2xl font-semibold text-slate-900">Before you begin</h2>
+            <p className="mt-1 text-slate-600">Read these steps carefully. They explain exactly what happens from here until you submit.</p>
+            <div className="mt-6 rounded-2xl border border-slate-200 bg-card p-6">
+              <InstructionList steps={buildInstructionSteps(facts)} />
+            </div>
+            {assessment.instructions && (
+              <div className="mt-4 rounded-2xl border border-brand-100 bg-brand-50/60 p-5 dark:border-brand-500/30 dark:bg-brand-500/10">
+                <p className="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-brand-200">A note from the program team</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">{assessment.instructions}</p>
               </div>
             )}
-          </div>
-        </div>
-      );
-    };
-    return (
-      <div className="mt-6 rounded-2xl border border-slate-200 bg-card p-6">
-        <h2 className="font-semibold text-slate-900">Check your camera and microphone</h2>
-        <p className="text-sm text-slate-500 mt-1">
-          {proctored ? 'Turn on your camera and share your entire screen.' : 'Some answers are recorded. We check your devices before the clock starts.'}
-        </p>
-        {cameraWanted && (
-          <div className="mt-4 rounded-xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center">
-            {camReady
-              ? <video ref={setupVideoRef} muted playsInline className="w-full h-full object-cover -scale-x-100" />
-              : <span className="text-slate-400 text-sm inline-flex items-center gap-2"><Video className="w-4 h-4" />{asking ? 'Waiting for your camera…' : 'No camera picture'}</span>}
+            <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-card p-4 hover:border-brand-300">
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
+              <span className="text-sm text-slate-700">I have read these instructions, and I will complete this assessment on my own, without AI tools, other people or outside help.</span>
+            </label>
           </div>
         )}
-        <div className="mt-4 space-y-2">
-          {cameraWanted && row('camera', devices.camera, cameraRequired)}
-          {micWanted && row('mic', devices.mic, micRequired)}
-        </div>
-        {!asking && (!camReady && cameraWanted || !micReady && micWanted) && (
-          <button type="button" onClick={() => void enterSetup()} className="mt-2 inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700">
-            <RotateCcw className="w-3.5 h-3.5" />Check again
-          </button>
+
+        {step === 'check' && (
+          <div>
+            <h2 className="text-2xl font-semibold text-slate-900">Check your setup</h2>
+            <p className="mt-1 text-slate-600">We make sure everything works before the clock starts. Nothing is recorded on this screen.</p>
+
+            <div className="mt-6 grid gap-5 md:grid-cols-[1.1fr_1fr]">
+              {cameraWanted ? (
+                <div className="relative self-start overflow-hidden rounded-2xl bg-slate-900 aspect-video flex items-center justify-center">
+                  {camReady
+                    ? <video ref={setupVideoRef} muted playsInline className="absolute inset-0 h-full w-full object-cover -scale-x-100" />
+                    : <span className="inline-flex items-center gap-2 text-sm text-slate-400"><VideoOff className="h-4 w-4" />{asking ? 'Turning on your camera…' : 'No camera picture'}</span>}
+                  {camReady && picture !== 'ok' && (
+                    <span className="absolute bottom-3 left-3 rounded-lg bg-black/60 px-2 py-1 text-xs text-white">
+                      {picture === 'checking' ? 'Checking the picture…' : picture === 'blank' ? 'Picture is black' : 'Picture is frozen'}
+                    </span>
+                  )}
+                </div>
+              ) : <div className="hidden md:block" />}
+
+              <div className="space-y-2.5">
+                {cameraWanted && (
+                  <CheckRow
+                    icon={<Video className="h-4 w-4" />}
+                    label="Camera"
+                    state={asking && !devices.camera ? 'checking' : camSkipped ? 'warn' : devices.camera && devices.camera !== 'ok' ? (cameraRequired ? 'problem' : 'warn') : pictureOk ? 'ok' : picture === 'checking' ? 'checking' : cameraRequired ? 'problem' : 'warn'}
+                    detail={asking && !devices.camera ? 'turning on…' : camSkipped ? 'skipped' : devices.camera && devices.camera !== 'ok' ? 'not working' : pictureOk ? 'working' : picture === 'checking' ? 'checking the picture…' : 'no picture'}
+                  >
+                    {devices.camera && devices.camera !== 'ok' && <p className="mt-0.5 text-xs text-slate-600">{mediaProblemText('camera', devices.camera)}</p>}
+                    {camReady && (picture === 'blank' || picture === 'frozen') && <p className="mt-0.5 text-xs text-slate-600">{pictureProblemText(picture)}</p>}
+                    {!camSkipped && picker('camera', cameras)}
+                    {!cameraRequired && camReady && (picture === 'blank' || picture === 'frozen') && (
+                      <button type="button" onClick={() => setCamSkipped(true)} className="mt-2 text-xs font-medium text-brand-700 hover:text-brand-800">Continue without the camera</button>
+                    )}
+                  </CheckRow>
+                )}
+                {micWanted && (
+                  <CheckRow
+                    icon={<Mic className="h-4 w-4" />}
+                    label="Microphone"
+                    state={asking && !devices.mic ? 'checking' : micSkipped ? 'warn' : devices.mic && devices.mic !== 'ok' ? (micRequired ? 'problem' : 'warn') : micHeard ? 'ok' : 'idle'}
+                    detail={asking && !devices.mic ? 'turning on…' : micSkipped ? 'you will type instead' : devices.mic && devices.mic !== 'ok' ? 'not working' : micHeard ? 'we can hear you' : 'say something'}
+                  >
+                    {devices.mic && devices.mic !== 'ok' && <p className="mt-0.5 text-xs text-slate-600">{mediaProblemText('mic', devices.mic)}</p>}
+                    {devices.mic === 'ok' && !micSkipped && (
+                      <>
+                        <div className="mt-2 flex items-center gap-2">
+                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                            <div className={`h-full transition-[width] duration-100 ${micHeard ? 'bg-emerald-500' : 'bg-brand-500'}`} style={{ width: `${Math.round(micLevel * 100)}%` }} />
+                          </div>
+                        </div>
+                        {!micHeard && <p className="mt-1.5 text-xs text-slate-600">Say &ldquo;Hello, my name is…&rdquo; out loud. The bar should move and this turns green.</p>}
+                        {picker('mic', mics)}
+                        {!micHeard && !micRequired && (
+                          <button type="button" onClick={() => setMicSkipped(true)} className="mt-2 block text-xs font-medium text-brand-700 hover:text-brand-800">
+                            The bar doesn&apos;t move. I&apos;ll type my spoken answers
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </CheckRow>
+                )}
+                {proctored && (
+                  <CheckRow
+                    icon={<MonitorX className="h-4 w-4" />}
+                    label="One screen"
+                    state={extendedScreen === true ? 'problem' : extendedScreen === false ? 'ok' : 'warn'}
+                    detail={extendedScreen === true ? 'a second screen is connected' : extendedScreen === false ? 'only one screen' : 'can’t be checked in this browser'}
+                  >
+                    {extendedScreen === true && <p className="mt-0.5 text-xs text-slate-600">Unplug the extra monitor or TV, or set your displays to &ldquo;Duplicate&rdquo; instead of &ldquo;Extend&rdquo;. This turns green by itself.</p>}
+                    {extendedScreen === null && <p className="mt-0.5 text-xs text-slate-600">Make sure only one screen is connected. Chrome or Edge can check this for you.</p>}
+                  </CheckRow>
+                )}
+                <CheckRow
+                  icon={slow ? <Wifi className="h-4 w-4" /> : <Globe className="h-4 w-4" />}
+                  label="Connection"
+                  state={!online ? 'problem' : slow ? 'warn' : 'ok'}
+                  detail={!online ? 'offline' : slow ? 'slow' : 'good'}
+                >
+                  {!online && <p className="mt-0.5 text-xs text-slate-600">Reconnect to the internet to continue.</p>}
+                  {online && slow && <p className="mt-0.5 text-xs text-slate-600">You can still take it. Recordings are made smaller and keep sending in the background.</p>}
+                </CheckRow>
+              </div>
+            </div>
+
+            {!asking && (!camReady && cameraWanted || devices.mic !== 'ok' && micWanted) && (
+              <button type="button" onClick={() => void enterSetup()} className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800">
+                <RotateCcw className="h-4 w-4" />Check again
+              </button>
+            )}
+            {typingFallback && (
+              <p className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 p-3.5 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
+                <Keyboard className="mt-0.5 h-4 w-4 shrink-0" />
+                You can still take it. The questions you can&apos;t record will ask you to type your answer instead, and the reviewers will see they were typed.
+              </p>
+            )}
+          </div>
         )}
-        {missingButOk && (
-          <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-            <Keyboard className="w-4 h-4 shrink-0" />
-            You can still take it: the questions you can&apos;t record will ask you to type your answer instead, and the reviewers will see they were typed.
-          </p>
+
+        {step === 'screen' && (
+          <div>
+            <h2 className="text-2xl font-semibold text-slate-900">Share your entire screen</h2>
+            <p className="mt-1 text-slate-600">This is the last step. Press Share screen, choose &ldquo;Entire screen&rdquo; in the window that opens, then press Share.</p>
+            <div className="mt-6 space-y-3">
+              {extendedScreen === true && (
+                <CheckRow icon={<MonitorX className="h-4 w-4" />} label="Second screen connected" state="problem">
+                  <p className="mt-0.5 text-xs text-slate-600">Unplug the extra monitor or TV, or set your displays to &ldquo;Duplicate&rdquo;, before you begin.</p>
+                </CheckRow>
+              )}
+              <ScreenShareStep screen={screen} tone="light" />
+              <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-card p-4 text-sm text-slate-600">
+                <Maximize2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+                <span>When you press Begin, the assessment opens in fullscreen{timed ? ' and the clock starts' : ''}. Stay in fullscreen and keep your camera and screen sharing on until you submit.</span>
+              </div>
+              <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-card p-4 text-sm text-slate-600">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+                <span>Turning off the camera, stopping the share or connecting a second screen pauses you until it is fixed, and is recorded for the reviewers.</span>
+              </div>
+            </div>
+          </div>
         )}
-        {proctored && <div className="mt-4"><ScreenShareStep screen={screen} tone="light" /></div>}
-        <div className="mt-4 flex items-start gap-2 text-xs text-slate-500 bg-slate-50 dark:bg-white/5 rounded-lg p-3 border border-slate-200">
-          <ShieldCheck className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />
-          {timed ? 'The clock starts when you press Start and keeps running if you leave. ' : ''}
-          {cameraWanted && camReady ? `Turning the camera off${proctored ? ' or stopping the screen share' : ''} pauses you until it’s back, and is noted for the reviewers.` : 'Your answers save as you go.'}
-        </div>
-        <div className="mt-5 flex items-center justify-between gap-3">
-          <button onClick={() => { releaseSetup(); screen.stop(); setPhase('overview'); }} className="px-4 py-2 text-slate-600 text-sm hover:text-slate-900">Back</button>
-          <button onClick={() => void startFromSetup()} disabled={!canStart}
-            className="inline-flex items-center gap-2 px-6 h-11 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-medium disabled:opacity-50">
-            {inProgress ? 'Continue' : 'Start'} <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+      </LaunchShell>
     );
   }
 
   // ── Answering / submitting ─────────────────────────────────────────────────
   const lowTime = remaining !== null && remaining <= 60;
   return (
-    <div className="mt-6 rounded-2xl border border-slate-200 bg-card">
+    <div ref={rootRef} className="mt-6 rounded-2xl border border-slate-200 bg-card scroll-mt-4">
       {/* Sticky bar: the clock, proctoring, progress, autosave. */}
       <div className="sticky top-0 z-10 rounded-t-2xl border-b border-slate-200 bg-card/95 backdrop-blur px-6 py-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -789,6 +977,7 @@ export function AssessmentRunner({
       {proctor.fullscreenBlocked && proctor.cameraLive && !(proctored && !screen.live) && (
         <FullscreenRequiredOverlay noun="assessment" onEnter={proctor.requestFullscreen} onCannot={proctor.continueWithoutFullscreen} />
       )}
+      {proctored && answering && extendedScreen === true && <SecondScreenOverlay noun="assessment" />}
       {uploadProblem !== null && (
         <UploadProblemDialog count={uploadProblem} onRetry={() => void submit({ force: false, auto: false })} onSubmitAnyway={() => void submit({ force: true })} />
       )}

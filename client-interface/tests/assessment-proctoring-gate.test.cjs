@@ -45,7 +45,7 @@ test('the start is refused until a camera track actually exists', () => {
 
 test('both refusals come before the server is told to start the clock', () => {
   const source = read(RUNNER);
-  const fn = source.slice(source.indexOf('const startFromSetup'), source.indexOf('const startFromSetup') + 1200);
+  const fn = source.slice(source.indexOf('const startFromSetup'), source.indexOf('const startFromSetup') + 2000);
 
   const screenGate = fn.indexOf('!screen.live');
   const cameraGate = fn.indexOf('!video.length');

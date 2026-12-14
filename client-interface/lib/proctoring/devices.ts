@@ -51,14 +51,16 @@ export interface DeviceResult {
   problem: MediaProblem | null;
 }
 
-/** Ask for one device on its own. Never throws. */
-export async function requestDevice(device: MediaDevice): Promise<DeviceResult> {
+/** Ask for one device on its own (a specific one when `deviceId` is given). Never throws. */
+export async function requestDevice(device: MediaDevice, deviceId?: string): Promise<DeviceResult> {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
     return { stream: null, problem: typeof window !== 'undefined' && window.isSecureContext === false ? 'insecure' : 'unsupported' };
   }
   try {
     const stream = await navigator.mediaDevices.getUserMedia(
-      device === 'camera' ? { video: true } : { audio: { echoCancellation: true, noiseSuppression: true } },
+      device === 'camera'
+        ? { video: deviceId ? { deviceId: { exact: deviceId } } : true }
+        : { audio: { echoCancellation: true, noiseSuppression: true, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } },
     );
     const tracks = device === 'camera' ? stream.getVideoTracks() : stream.getAudioTracks();
     if (!tracks.length) { stream.getTracks().forEach((t) => t.stop()); return { stream: null, problem: 'not_found' }; }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, CheckCircle2, Loader2, Pencil, Check, Lock, MailCheck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronDown, ChevronUp, Copy, Loader2, Pencil, Check, Lock, MailCheck } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { publicApi } from '@/lib/services/public-api';
@@ -98,6 +98,11 @@ export default function ApplicationStatusPage() {
   const [recoverEmail, setRecoverEmail] = useState('');
   const [recovering, setRecovering] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
+  const [showAllInfo, setShowAllInfo] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyLink = () => {
+    void navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  };
 
   const load = useCallback(() => {
     setLoading(true);
@@ -222,38 +227,46 @@ export default function ApplicationStatusPage() {
   const SKIP = new Set(['firstName', 'lastName', 'phone', 'email']);
   const extra = Object.entries(application.responses || {}).filter(([k, v]) => !SKIP.has(k) && v != null && String(v).trim() !== '');
 
+  const firstName = application.firstName?.trim();
+  const awaiting = !!data.awaitingInvite && !withdrawn && !assessment;
+  const details: [string, string][] = [
+    ['Name', `${application.firstName || ''} ${application.lastName || ''}`.trim()],
+    ['Email', application.email],
+    ['Phone', application.phone || ''],
+    ...(levelLabel ? [['Level', levelLabel] as [string, string]] : []),
+    ...extra.map(([k, v]) => [prettyKey(k), String(v)] as [string, string]),
+  ].filter(([, v]) => v) as [string, string][];
+  const shown = showAllInfo ? details : details.slice(0, 3);
+
   return (
-    <div className="max-w-2xl mx-auto px-4 py-12">
-      <h1 className="text-2xl font-semibold text-slate-900">Your application</h1>
-      <p className="mt-1 text-slate-600">{program?.name}{data.cohort ? ` · ${data.cohort.name}` : ''}</p>
-
-      {withdrawn ? (
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 dark:bg-slate-800/40 p-6 text-center">
-          {removedByTeam ? (
-            <>
-              <p className="font-medium text-slate-700">This application is closed.</p>
-              <p className="mt-1 text-sm text-slate-500">The programme team has closed it. If you think this is a mistake, reply to the email you received from them.</p>
-            </>
-          ) : (
-            <>
-              <p className="font-medium text-slate-700">You withdrew this application.</p>
-              <p className="mt-1 text-sm text-slate-500">If that was a mistake, you can apply again from the program page.</p>
-            </>
-          )}
-        </div>
-      ) : (
-        <Timeline status={application.status} hasAssessment={!!assessment} />
-      )}
-
-      {/* ── Status ──────────────────────────────────────────── */}
-      <div className="mt-6 rounded-2xl border border-slate-200 bg-card p-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm text-slate-500">Status</p>
-            <span className={`mt-1 inline-block text-sm font-medium rounded-full px-3 py-1 ${meta.cls}`}>{meta.label}</span>
+    <div className="max-w-2xl mx-auto px-4 py-10">
+      {/* ── Header: who, which program, where it stands ─────────── */}
+      <div className="rounded-2xl border border-slate-200 bg-card p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">{program?.name}{data.cohort ? ` · ${data.cohort.name}` : ''}</p>
+            <h1 className="mt-1 text-2xl font-semibold text-slate-900">{firstName ? `Hi ${firstName}, here’s your application` : 'Your application'}</h1>
+            <p className="mt-1 text-xs text-slate-500">Applied {fmt(application.createdAt)}</p>
           </div>
-          <p className="text-right text-xs text-slate-400">Applied {fmt(application.createdAt)}</p>
+          <span className={`shrink-0 text-sm font-medium rounded-full px-3 py-1 ${meta.cls}`}>{meta.label}</span>
         </div>
+        {withdrawn ? (
+          <div className="mt-5 rounded-xl bg-slate-50 dark:bg-slate-800/40 p-4 text-sm">
+            {removedByTeam ? (
+              <>
+                <p className="font-medium text-slate-700">This application is closed.</p>
+                <p className="mt-1 text-slate-500">The programme team has closed it. If you think this is a mistake, reply to the email you received from them.</p>
+              </>
+            ) : (
+              <>
+                <p className="font-medium text-slate-700">You withdrew this application.</p>
+                <p className="mt-1 text-slate-500">If that was a mistake, you can apply again from the program page.</p>
+              </>
+            )}
+          </div>
+        ) : (
+          <Timeline status={application.status} hasAssessment={!!assessment || !!data.awaitingInvite} />
+        )}
         {submitted && (
           <p className="mt-4 inline-flex items-center gap-1.5 text-sm text-emerald-700">
             <CheckCircle2 className="w-4 h-4" /> Assessment submitted{submission?.submittedAt ? ` · ${fmt(submission.submittedAt)}` : ''}
@@ -262,28 +275,109 @@ export default function ApplicationStatusPage() {
         )}
       </div>
 
+      {/* ── The next step comes first ───────────────────────────── */}
+      {awaiting && (
+        <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-card">
+          <div className="flex items-start gap-4 p-6">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15"><MailCheck className="h-6 w-6" /></span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold text-slate-900">You&apos;re all set{firstName ? `, ${firstName}` : ''}</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                We received your application. Your assessment link will arrive by email at <span className="font-medium text-slate-800 break-words">{application.email}</span>{' '}when it&apos;s ready for you.
+              </p>
+            </div>
+          </div>
+          <ol className="border-t border-slate-100 px-6 py-5 space-y-4">
+            {[
+              { done: true, title: 'Application received', body: fmt(application.createdAt) },
+              { done: false, title: 'Assessment link by email', body: 'Check your inbox, and your spam or promotions folder too.' },
+              { done: false, title: 'Review and decision', body: 'After you submit the assessment, the team reviews it and tells you the result by email.' },
+            ].map((s, i) => (
+              <li key={s.title} className="flex gap-3">
+                <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${s.done ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                  {s.done ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                </span>
+                <div className="min-w-0 text-sm">
+                  <p className="font-medium text-slate-900">{s.title}</p>
+                  <p className="text-slate-500">{s.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-6 py-3.5 dark:bg-white/5">
+            <p className="text-xs text-slate-500">Bookmark this page. You can come back to it any time to check your status.</p>
+            <button type="button" onClick={copyLink} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-card px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-brand-300 hover:text-brand-700">
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}{copied ? 'Copied' : 'Copy link'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {assessment && !withdrawn && (
+        <AssessmentRunner
+          // A new assessment (level changed) or a fresh load starts the runner over.
+          key={`${assessment.id}:${submission?.status || 'none'}:${submission?.submissionCount || 0}`}
+          token={token}
+          assessment={assessment}
+          submission={submission}
+          canEdit={!!data.canEditAssessment}
+          assessmentDeadline={assessDeadline}
+          serverNow={data.serverNow}
+          onChanged={load}
+        />
+      )}
+
+      {/* ── What's next ─────────────────────────────────────── */}
+      {!withdrawn && !awaiting && (
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 dark:bg-slate-800/40 p-5 text-sm text-slate-600">
+          <p className="font-medium text-slate-700">What happens next</p>
+          <p className="mt-1">
+            {application.status === 'accepted' ? "🎉 You're in! Check your email for your invite to join."
+              : application.status === 'rejected' ? 'Thanks for applying. This time it wasn’t a match, and we wish you the best.'
+              : <>We review applications{deadline ? <> after they close on <span className="font-medium">{fmt(deadline)}</span></> : ' once they close'}. You&apos;ll hear from us by email, so keep this link to check back any time.</>}
+          </p>
+          {application.status === 'rejected' && application.decisionReason && (
+            <div className="mt-3 rounded-lg border border-slate-200 bg-card p-3">
+              <p className="text-xs font-medium text-slate-500">A note from the team</p>
+              <p className="mt-0.5 text-sm text-slate-700 whitespace-pre-wrap">{application.decisionReason}</p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ── Your information (view / edit) ──────────────────── */}
       {!withdrawn && (
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-card p-6">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-slate-900">Your information</h2>
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-card">
+          <div className="flex items-center justify-between gap-3 px-6 pt-5">
+            <div>
+              <h2 className="font-semibold text-slate-900">Your information</h2>
+              {!editingInfo && <p className="text-xs text-slate-500">What you sent with your application.</p>}
+            </div>
             {data.canEditInfo && !editingInfo && (
-              <button onClick={startEditInfo} className="inline-flex items-center gap-1.5 text-sm text-brand-700 hover:text-brand-800 font-medium"><Pencil className="w-4 h-4" /> Edit</button>
+              <button onClick={startEditInfo} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-brand-700 hover:bg-brand-50 hover:text-brand-800 font-medium dark:hover:bg-brand-500/10"><Pencil className="w-4 h-4" /> Edit</button>
             )}
           </div>
 
           {!editingInfo ? (
-            <dl className="mt-3 divide-y divide-slate-100">
-              {[['Name', `${application.firstName || ''} ${application.lastName || ''}`.trim()], ['Email', application.email], ['Phone', application.phone || ''], ...(levelLabel ? [['Level', levelLabel] as [string, string]] : [])]
-                .filter(([, v]) => v).map(([k, v]) => (
-                  <div key={k} className="flex gap-3 py-2"><dt className="w-36 shrink-0 text-xs font-medium text-slate-500">{k}</dt><dd className="text-sm text-slate-700 break-words">{v}</dd></div>
+            <>
+              <dl className="mt-3 divide-y divide-slate-100 px-6">
+                {shown.map(([k, v]) => (
+                  <div key={k} className="grid gap-1 py-2.5 sm:grid-cols-[10rem_1fr] sm:gap-4">
+                    <dt className="text-xs font-medium text-slate-500 sm:pt-0.5">{k}</dt>
+                    <dd className={`text-sm text-slate-800 break-words whitespace-pre-wrap ${showAllInfo ? '' : 'line-clamp-2'}`}>{v}</dd>
+                  </div>
                 ))}
-              {extra.map(([k, v]) => (
-                <div key={k} className="flex gap-3 py-2"><dt className="w-36 shrink-0 text-xs font-medium text-slate-500 capitalize">{prettyKey(k)}</dt><dd className="text-sm text-slate-700 break-words">{String(v)}</dd></div>
-              ))}
-            </dl>
+              </dl>
+              {details.length > 3 && (
+                <button type="button" onClick={() => setShowAllInfo((x) => !x)}
+                  className="flex w-full items-center justify-center gap-1 border-t border-slate-100 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 rounded-b-2xl dark:hover:bg-white/5">
+                  {showAllInfo ? <>Show less <ChevronUp className="h-4 w-4" /></> : <>Show all {details.length} details <ChevronDown className="h-4 w-4" /></>}
+                </button>
+              )}
+              {details.length <= 3 && <div className="pb-3" />}
+            </>
           ) : (
-            <div className="mt-4 space-y-4">
+            <div className="mt-4 space-y-4 px-6 pb-6">
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="block text-sm font-medium text-slate-700 mb-1">First name <span className="text-rose-500">*</span></label>
                   <input value={form.firstName || ''} onChange={(e) => setField('firstName', e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-brand-500" /></div>
@@ -317,48 +411,6 @@ export default function ApplicationStatusPage() {
                 <button onClick={saveInfo} disabled={savingInfo} className="px-4 h-10 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-2">{savingInfo && <Loader2 className="w-4 h-4 animate-spin" />}Save changes</button>
                 <button onClick={() => setEditingInfo(false)} className="px-4 h-10 rounded-lg border border-slate-200 text-slate-600 text-sm hover:bg-slate-50">Cancel</button>
               </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── Assessment ──────────────────────────────────────── */}
-      {data.awaitingInvite && !withdrawn && (
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-card p-6 flex items-start gap-3">
-          <MailCheck className="w-5 h-5 text-brand-600 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium text-slate-900">Your assessment comes by email</p>
-            <p className="mt-1 text-sm text-slate-600">We&apos;ll email you a link to your assessment when it&apos;s ready for you. Keep an eye on your inbox (and spam folder).</p>
-          </div>
-        </div>
-      )}
-      {assessment && !withdrawn && (
-        <AssessmentRunner
-          // A new assessment (level changed) or a fresh load starts the runner over.
-          key={`${assessment.id}:${submission?.status || 'none'}:${submission?.submissionCount || 0}`}
-          token={token}
-          assessment={assessment}
-          submission={submission}
-          canEdit={!!data.canEditAssessment}
-          assessmentDeadline={assessDeadline}
-          serverNow={data.serverNow}
-          onChanged={load}
-        />
-      )}
-
-      {/* ── What's next ─────────────────────────────────────── */}
-      {!withdrawn && (
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 dark:bg-slate-800/40 p-5 text-sm text-slate-600">
-          <p className="font-medium text-slate-700">What happens next</p>
-          <p className="mt-1">
-            {application.status === 'accepted' ? "🎉 You're in! Check your email for your invite to join."
-              : application.status === 'rejected' ? 'Thanks for applying — this time it wasn’t a match. We wish you the best.'
-              : <>We review applications{deadline ? <> after they close on <span className="font-medium">{fmt(deadline)}</span></> : ' once they close'}. You&apos;ll hear from us by email — keep this link to check back any time.</>}
-          </p>
-          {application.status === 'rejected' && application.decisionReason && (
-            <div className="mt-3 rounded-lg border border-slate-200 bg-card p-3">
-              <p className="text-xs font-medium text-slate-500">A note from the team</p>
-              <p className="mt-0.5 text-sm text-slate-700 whitespace-pre-wrap">{application.decisionReason}</p>
             </div>
           )}
         </div>

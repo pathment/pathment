@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Laptop, Loader2, Maximize2, Monitor, MonitorOff, RotateCcw, VideoOff, WifiOff } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Laptop, Loader2, Maximize2, Monitor, MonitorOff, MonitorX, RotateCcw, VideoOff, WifiOff } from 'lucide-react';
 import type { ScreenShare, ScreenShareProblem } from '@/lib/proctoring/useScreenShare';
 
 /**
@@ -150,6 +150,20 @@ export function ScreenOffOverlay({ noun, screen, onShared }: { noun: Noun; scree
       footnote={screen.problem ? <ScreenProblem problem={screen.problem} /> : null}
     >
       This {noun} requires your entire screen to be shared the whole time. Share it again to continue — {STILL_RUNNING} and this pause is recorded for the reviewers.
+    </BlockOverlay>
+  );
+}
+
+/** A second screen was plugged in mid-attempt: stop here until it's gone. */
+export function SecondScreenOverlay({ noun }: { noun: Noun }) {
+  return (
+    <BlockOverlay
+      icon={<MonitorX className="w-9 h-9 text-red-400" />}
+      title="Disconnect your second screen"
+      footnote={<p className="text-xs text-slate-500 mt-4">This goes away by itself once only one screen is connected.</p>}
+    >
+      This {noun} must be taken on one screen. Unplug the extra monitor or TV, or set your displays to
+      &ldquo;Duplicate&rdquo; (mirror) instead of &ldquo;Extend&rdquo;. Until then {STILL_RUNNING}, and this is recorded for the reviewers.
     </BlockOverlay>
   );
 }

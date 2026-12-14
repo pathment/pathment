@@ -86,8 +86,8 @@ test('a big recording is sent in pieces that cover it exactly, none but the last
 test('the runner asks for the camera and the microphone separately', () => {
   const source = read(RUNNER);
   assert.doesNotMatch(source, /getUserMedia\(\{ video: true, audio:/, 'camera and mic are still requested in one call');
-  assert.match(source, /requestDevice\('camera'\)/);
-  assert.match(source, /requestDevice\('mic'\)/);
+  assert.match(source, /requestDevice\('camera'[,)]/);
+  assert.match(source, /requestDevice\('mic'[,)]/);
 });
 
 test('the runner offers a typed answer for a recorded question it cannot record', () => {
