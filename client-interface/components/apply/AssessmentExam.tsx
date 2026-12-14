@@ -117,18 +117,37 @@ export function ExamShell({ children }: { children: ReactNode }) {
   );
 }
 
-/** They left the page and came back: the questions stay covered until they say they understand. */
-export function AwayOverlay({ count, onAcknowledge }: { count: number; onAcknowledge: () => void }) {
+/**
+ * They left the page and came back: the questions stay covered until they say
+ * they understand. The first time is a warning, the last one before the limit
+ * says plainly that the next leave submits the assessment.
+ */
+export function AwayOverlay({ count, limit, onAcknowledge }: { count: number; limit: number; onAcknowledge: () => void }) {
+  const left = limit - count; // leaves still allowed before it submits on the next
+  const last = left <= 1;
   return (
     <BlockOverlay
-      tone="amber"
+      tone={last ? 'red' : 'amber'}
       icon={<LogOut className="h-8 w-8" />}
-      title="You left the assessment"
+      title={last ? 'Last warning' : 'Warning: you left the assessment'}
       action={<OverlayButton onClick={onAcknowledge} icon={<Check className="h-5 w-5" />}>I understand, continue</OverlayButton>}
-      footnote={<p className="mt-4 text-xs leading-relaxed text-slate-500">Stay on this page until you submit.</p>}
+      footnote={(
+        <div className="mt-5 flex items-center justify-center gap-1.5" aria-label={`Left ${count} of ${limit} times`}>
+          {Array.from({ length: limit }, (_, i) => (
+            <span key={i} className={`h-2 w-8 rounded-full ${i < count ? (last ? 'bg-red-500' : 'bg-amber-400') : 'bg-slate-200 dark:bg-white/15'}`} />
+          ))}
+        </div>
+      )}
     >
-      Switching to another tab, window or app is not allowed during this assessment.
-      {count > 1 && <> This has happened <span className="font-semibold text-amber-700 dark:text-amber-300">{count} times</span>.</>}
+      {last ? (
+        <>
+          You left the assessment again. <span className="font-semibold text-red-700 dark:text-red-300">If you leave one more time, your assessment will be submitted automatically</span> with the answers you have so far.
+        </>
+      ) : (
+        <>
+          Switching to another tab, window or app is not allowed. This was recorded. If you leave {limit} times, your assessment is submitted automatically.
+        </>
+      )}
     </BlockOverlay>
   );
 }

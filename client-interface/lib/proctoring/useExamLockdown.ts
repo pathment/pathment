@@ -14,7 +14,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  *     box still works, so people can edit what they typed);
  *   - leaving (another tab, another app, a notification click) stops the
  *     questions with a warning they must acknowledge, and each leave is
- *     counted where they can see it;
+ *     counted where they can see it; the host decides what a count means
+ *     (the intake assessment submits on the third);
  *   - closing or reloading the page asks first.
  *
  * Every refusal is logged for the reviewers. Nothing here can stop a second
@@ -38,9 +39,11 @@ export interface ExamLockdown {
   acknowledge: () => void;
 }
 
-export function useExamLockdown({ active, log, pauseAwayWatch = false }: {
+export function useExamLockdown({ active, log, pauseAwayWatch = false, onLeave }: {
   active: boolean;
   log: (type: string, meta?: Record<string, unknown>) => void;
+  /** Called the moment they leave, with how many times they have left so far (1, 2, 3…). */
+  onLeave?: (count: number) => void;
   /** A moment where losing focus is expected (the screen-share picker is open). */
   pauseAwayWatch?: boolean;
 }): ExamLockdown {
@@ -48,6 +51,9 @@ export function useExamLockdown({ active, log, pauseAwayWatch = false }: {
   const [awayCount, setAwayCount] = useState(0);
   const logRef = useRef(log);
   useEffect(() => { logRef.current = log; }, [log]);
+  const onLeaveRef = useRef(onLeave);
+  useEffect(() => { onLeaveRef.current = onLeave; }, [onLeave]);
+  const countRef = useRef(0);
   const pauseRef = useRef(pauseAwayWatch);
   useEffect(() => { pauseRef.current = pauseAwayWatch; }, [pauseAwayWatch]);
 
@@ -88,7 +94,12 @@ export function useExamLockdown({ active, log, pauseAwayWatch = false }: {
     const left = (reason: string) => {
       if (pauseRef.current || leftAt) return;
       leftAt = Date.now();
-      refuse('left_assessment', { reason });
+      // Counted when they leave, not when they come back: someone who never
+      // returns has still left, and the host may act on it straight away.
+      countRef.current += 1;
+      setAwayCount(countRef.current);
+      refuse('left_assessment', { reason, count: countRef.current });
+      onLeaveRef.current?.(countRef.current);
     };
     const back = () => {
       if (!leftAt) return;
@@ -96,7 +107,6 @@ export function useExamLockdown({ active, log, pauseAwayWatch = false }: {
       leftAt = 0;
       // A blink (a system popup that took focus for a moment) still counts, but is labelled.
       refuse('returned_to_assessment', { awayMs });
-      setAwayCount((n) => n + 1);
       setAwayOpen(true);
     };
     const onVisibility = () => { if (document.hidden) left('tab_hidden'); else back(); };

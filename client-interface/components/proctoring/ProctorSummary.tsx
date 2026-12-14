@@ -25,6 +25,7 @@ export const FLAG_LABEL: Record<string, string> = {
   shortcut_blocked: 'Blocked keyboard shortcut (copy, print, dev tools…)',
   screenshot_key: 'Pressed Print Screen',
   left_assessment: 'Left the assessment (another tab, window or app)',
+  auto_submitted_left_page: 'Submitted automatically for leaving the page 3 times',
   camera_off: 'Camera turned off',
   camera_restored: 'Camera restored',
   // From the phone app — same log, different vocabulary.

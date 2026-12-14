@@ -133,8 +133,8 @@ test('the clock is always on screen and warns under the clock, not in a toast', 
 
 test('a proctored attempt locks down: paste, shortcuts and leaving', () => {
   const source = read(RUNNER);
-  assert.match(source, /useExamLockdown\(\{ active: proctored && answering/);
-  assert.match(source, /lockdown\.awayOpen && !proctor\.fullscreenBlocked && <AwayOverlay/);
+  assert.match(source, /useExamLockdown\(\{\s+active: proctored && answering/);
+  assert.match(source, /lockdown\.awayOpen && !proctor\.fullscreenBlocked && lockdown\.awayCount < LEAVE_LIMIT && \(\s+<AwayOverlay/);
   assert.match(source, /take\.recording\) \{ toast\.message\('Stop the recording before you move/);
   const lock = read('lib/proctoring/useExamLockdown.ts');
   for (const event of ["'paste'", "'cut'", "'drop'", "'selectstart'", "'keydown'", "'visibilitychange'", "'blur'", "'beforeunload'"]) {
@@ -142,4 +142,20 @@ test('a proctored attempt locks down: paste, shortcuts and leaving', () => {
   }
   assert.match(lock, /refuse\('paste_blocked'\)/);
   assert.match(lock, /key === 'f12'/);
+});
+
+test('leaving: a warning, a last warning, then the third leave submits', () => {
+  const source = read(RUNNER);
+  assert.match(source, /export const LEAVE_LIMIT = 3;/);
+  assert.match(source, /if \(count < LEAVE_LIMIT\) return;[\s\S]{0,200}submitRef\.current\(\{ force: true \}\)/, 'the third leave no longer submits');
+  assert.match(source, /proctor\.log\('auto_submitted_left_page'/);
+  assert.match(source, /pauseAwayWatch: screen\.busy,/, 'stopping the screen share must not make leaving free');
+  const lock = read('lib/proctoring/useExamLockdown.ts');
+  const left = lock.slice(lock.indexOf('const left = (reason'), lock.indexOf('const back = ()'));
+  assert.match(left, /onLeaveRef\.current\?\.\(countRef\.current\)/, 'a leave is acted on when it happens, not when they return');
+  const exam = read('components/apply/AssessmentExam.tsx');
+  assert.match(exam, /Last warning/);
+  assert.match(exam, /If you leave one more time, your assessment will be submitted automatically/);
+  const text = launch.buildInstructionSteps(facts()).map((s) => s.body).join(' ');
+  assert.match(text, /the third time your assessment is submitted automatically/, 'the rule is not in the instructions');
 });

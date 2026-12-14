@@ -78,7 +78,7 @@ export function buildInstructionSteps(f: LaunchFacts): InstructionStep[] {
   if (f.proctored) {
     steps.push({
       title: 'Stay on this page',
-      body: 'The assessment runs in fullscreen. Leaving the page, switching tabs or exiting fullscreen is recorded for the reviewers. Do not use your phone, another person, or AI tools.',
+      body: 'The assessment runs in fullscreen. Leaving the page, switching tabs or exiting fullscreen is recorded for the reviewers. The first time you leave you get a warning, the second time a last warning, and the third time your assessment is submitted automatically. Do not use your phone, another person, or AI tools.',
     });
   }
   steps.push({

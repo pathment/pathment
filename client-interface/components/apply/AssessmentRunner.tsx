@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, ArrowRight, CalendarClock, Check, CheckCircle2, Clock, Code2, Eye, FileUp, Flag, Globe, Keyboard, ListChecks, Loader2, Send,
+  AlertTriangle, ArrowLeft, ArrowRight, CalendarClock, Check, CheckCircle2, Clock, Code2, Eye, FileUp, Flag, Globe, Keyboard, ListChecks, Loader2, Send,
   Maximize2, Mic, MonitorX, Pencil, Play, RotateCcw, ShieldCheck, Timer, Upload, Video, VideoOff, Wifi,
 } from 'lucide-react';
 import {
@@ -50,6 +50,9 @@ const TYPING_BECAUSE: Record<TypedReason, string> = {
 
 /** A device's state in setup: not asked yet, working, or why not. */
 type DeviceState = 'ok' | MediaProblem | null;
+
+/** Leaving a proctored attempt this many times submits it. */
+export const LEAVE_LIMIT = 3;
 
 /** The answers, kept on the device until the server has them. */
 const unsentKey = (token: string) => `pathment.answers.assessment.${token}`;
@@ -253,7 +256,24 @@ export function AssessmentRunner({
   const clearDraft = draftSaves.clear;
   useEffect(() => { logRef.current = proctor.log; }, [proctor.log]);
   // The hard edges of a proctored attempt: no paste, no shortcuts, leaving stops the questions.
-  const lockdown = useExamLockdown({ active: proctored && answering, log: proctor.log, pauseAwayWatch: !screen.live || screen.busy });
+  // Submitted for leaving: kept for this tab so the page can say why after it reloads.
+  const [leftOut, setLeftOut] = useState<boolean>(() => typeof window !== 'undefined' && window.sessionStorage.getItem(`${posKey}.leftOut`) === '1');
+  const markLeftOut = () => { setLeftOut(true); try { window.sessionStorage.setItem(`${posKey}.leftOut`, '1'); } catch { /* private mode */ } };
+  // Leaving: a warning the first time, a last warning the second, and the
+  // third submits what they have.
+  const submitRef = useRef<(o?: { auto?: boolean; force?: boolean }) => Promise<void>>(async () => { });
+  const lockdown = useExamLockdown({
+    active: proctored && answering,
+    log: proctor.log,
+    // Only while the screen-share picker is open: stopping the share must not make leaving free.
+    pauseAwayWatch: screen.busy,
+    onLeave: (count) => {
+      if (count < LEAVE_LIMIT) return;
+      proctor.log('auto_submitted_left_page', { leaves: count });
+      markLeftOut();
+      void submitRef.current({ force: true });
+    },
+  });
 
   const setAnswer = useCallback((qId: string, patch: AssessmentAnswer) => {
     setAnswers((prev) => ({ ...prev, [qId]: { ...prev[qId], ...patch } }));
@@ -526,6 +546,8 @@ export function AssessmentRunner({
     }
   };
 
+  useEffect(() => { submitRef.current = submit; });
+
   // ── Header bits shared by every phase ──────────────────────────────────────
   const meta = (
     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -552,6 +574,12 @@ export function AssessmentRunner({
         {title}
         {meta}
         <div className="mt-4">
+          {(submitted || phase === 'done') && leftOut && (
+            <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span>Your assessment was submitted automatically because you left the page {LEAVE_LIMIT} times. The answers you gave up to then were saved and will be reviewed.</span>
+            </div>
+          )}
           {submitted || phase === 'done' ? (
             <p className="inline-flex items-center gap-1.5 text-sm text-emerald-700">
               <CheckCircle2 className="w-4 h-4" /> Submitted{submission?.submittedAt ? ` · ${fmt(submission.submittedAt)}` : ''}.
@@ -991,7 +1019,7 @@ export function AssessmentRunner({
             </div>
             {proctored && (
               <span title="Camera and screen are being recorded" className={`hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium md:inline-flex ${lockdown.awayCount || proctor.focusLosses ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200' : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>
-                <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />Proctored{lockdown.awayCount ? ` · left ${lockdown.awayCount}×` : ''}
+                <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />Proctored{lockdown.awayCount ? ` · left ${lockdown.awayCount} of ${LEAVE_LIMIT}` : ''}
               </span>
             )}
             {remaining !== null ? <ExamTimer remaining={remaining} total={assessment.timeLimitMins} /> : (
@@ -1148,7 +1176,9 @@ export function AssessmentRunner({
           <FullscreenRequiredOverlay noun="assessment" onEnter={proctor.requestFullscreen} onCannot={proctor.continueWithoutFullscreen} />
         )}
         {proctored && answering && extendedScreen === true && <SecondScreenOverlay noun="assessment" />}
-        {lockdown.awayOpen && !proctor.fullscreenBlocked && <AwayOverlay count={lockdown.awayCount} onAcknowledge={lockdown.acknowledge} />}
+        {lockdown.awayOpen && !proctor.fullscreenBlocked && lockdown.awayCount < LEAVE_LIMIT && (
+          <AwayOverlay count={lockdown.awayCount} limit={LEAVE_LIMIT} onAcknowledge={lockdown.acknowledge} />
+        )}
         {uploadProblem !== null && (
           <UploadProblemDialog count={uploadProblem} onRetry={() => void submit({ force: false, auto: false })} onSubmitAnyway={() => void submit({ force: true })} />
         )}
