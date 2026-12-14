@@ -20,6 +20,11 @@ export const FLAG_LABEL: Record<string, string> = {
   paste_blocked: 'Paste blocked',
   copy_blocked: 'Copy blocked',
   context_menu_blocked: 'Right-click blocked',
+  cut_blocked: 'Cut blocked',
+  drop_blocked: 'Tried to drag text in',
+  shortcut_blocked: 'Blocked keyboard shortcut (copy, print, dev tools…)',
+  screenshot_key: 'Pressed Print Screen',
+  left_assessment: 'Left the assessment (another tab, window or app)',
   camera_off: 'Camera turned off',
   camera_restored: 'Camera restored',
   // From the phone app — same log, different vocabulary.
@@ -38,7 +43,7 @@ export const FLAG_LABEL: Record<string, string> = {
 };
 
 /** Events that only carry the timing for the interruptions line, not flags of their own. */
-const TIMING_ONLY = new Set(['attempt_opened', 'connection_restored', 'fullscreen_restored']);
+const TIMING_ONLY = new Set(['attempt_opened', 'connection_restored', 'fullscreen_restored', 'returned_to_assessment']);
 
 /** The server's totals (proctoring media.proctorStats). */
 export interface ProctorStats {

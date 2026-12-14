@@ -1,9 +1,9 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, CalendarClock, CheckCircle2, Clock, Code2, Eye, FileUp, Globe, Keyboard, ListChecks, Loader2,
+  ArrowLeft, ArrowRight, CalendarClock, Check, CheckCircle2, Clock, Code2, Eye, FileUp, Flag, Globe, Keyboard, ListChecks, Loader2, Send,
   Maximize2, Mic, MonitorX, Pencil, Play, RotateCcw, ShieldCheck, Timer, Upload, Video, VideoOff, Wifi,
 } from 'lucide-react';
 import {
@@ -29,6 +29,9 @@ import {
 import {
   listDevices, pictureProblemText, useCameraPicture, useMicHeard, useSecondScreen, type DeviceOption,
 } from '@/lib/proctoring/checks';
+import { useExamLockdown } from '@/lib/proctoring/useExamLockdown';
+import { promptParts } from '@/lib/assessments/prompt';
+import { AwayOverlay, ExamShell, ExamTimer, FlagButton, QuestionNav, WarnLine, type NavItem } from '@/components/apply/AssessmentExam';
 import { useOfflineSave, readUnsent } from '@/lib/proctoring/useOfflineSave';
 import { useOnline } from '@/lib/proctoring/useOnline';
 import { requestDevice, mediaProblemText, slowConnection, type MediaProblem } from '@/lib/proctoring/devices';
@@ -148,13 +151,31 @@ export function AssessmentRunner({
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [uploadProblem, setUploadProblem] = useState<number | null>(null);
-  const [focusedId, setFocusedId] = useState<string | null>(questions[0]?.id ?? null);
+  // Where they are (question index; questions.length is the review page) and
+  // what they flagged, kept for this tab so a reload lands on the same question.
+  const posKey = `pathment.assessment.pos.${token}`;
+  const [index, setIndex] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0;
+    const n = Number(window.sessionStorage.getItem(posKey));
+    return Number.isInteger(n) && n >= 0 && n <= questions.length ? n : 0;
+  });
+  const [flagged, setFlagged] = useState<Record<string, boolean>>(() => {
+    if (typeof window === 'undefined') return {};
+    try { return JSON.parse(window.sessionStorage.getItem(`${posKey}.flags`) || '{}'); } catch { return {}; }
+  });
+  useEffect(() => {
+    try { window.sessionStorage.setItem(posKey, String(index)); window.sessionStorage.setItem(`${posKey}.flags`, JSON.stringify(flagged)); } catch { /* private mode */ }
+  }, [posKey, index, flagged]);
+  const [navOpen, setNavOpen] = useState(false);
+  const [focusedId, setFocusedId] = useState<string | null>(questions[Math.min(index, questions.length - 1)]?.id ?? null);
   const [missing, setMissing] = useState<Set<string>>(new Set());
   const skewRef = useRef(serverNow ? Date.parse(serverNow) - Date.now() : 0);
   const submittingRef = useRef(false);
   /** Time ran out and the submit failed: when the clock may try again. */
   const autoRetryAt = useRef(0);
   const timeUpToldRef = useRef(false);
+  const warnedRef = useRef({ five: false, one: false });
+  const [timeNote, setTimeNote] = useState<string | null>(null);
   // What setup found, and what the attempt runs with.
   const [devices, setDevices] = useState<{ camera: DeviceState; mic: DeviceState }>({ camera: null, mic: null });
   const [asking, setAsking] = useState(false);
@@ -231,6 +252,8 @@ export function AssessmentRunner({
   const saveDraft = draftSaves.save;
   const clearDraft = draftSaves.clear;
   useEffect(() => { logRef.current = proctor.log; }, [proctor.log]);
+  // The hard edges of a proctored attempt: no paste, no shortcuts, leaving stops the questions.
+  const lockdown = useExamLockdown({ active: proctored && answering, log: proctor.log, pauseAwayWatch: !screen.live || screen.busy });
 
   const setAnswer = useCallback((qId: string, patch: AssessmentAnswer) => {
     setAnswers((prev) => ({ ...prev, [qId]: { ...prev[qId], ...patch } }));
@@ -282,6 +305,9 @@ export function AssessmentRunner({
     const tick = () => {
       const left = Math.round((end - (Date.now() + skewRef.current)) / 1000);
       setRemaining(left);
+      // Said under the clock, not in a toast that would cover it.
+      if (left <= 300 && left > 60 && !warnedRef.current.five) { warnedRef.current.five = true; setTimeNote('5 minutes left. Check your answers.'); setTimeout(() => setTimeNote(null), 10_000); }
+      if (left <= 60 && left > 0 && !warnedRef.current.one) { warnedRef.current.one = true; setTimeNote('1 minute left. Your answers submit automatically at zero.'); }
       if (left <= 0 && !submittingRef.current) {
         // Offline: what they saved is already with us, and the server submits
         // it at the deadline on its own. Wait for the connection instead of
@@ -453,7 +479,6 @@ export function AssessmentRunner({
     } catch (e) { toast.error(extractApiErrorMessage(e, 'Upload failed')); } finally { setUploadingId(null); }
   };
 
-  const answeredCount = questions.filter((q) => answered(q, answers[q.id], takeOf(q.id))).length;
 
   // ── Submit ─────────────────────────────────────────────────────────────────
   const submit = async ({ auto = false, force = false }: { auto?: boolean; force?: boolean } = {}) => {
@@ -462,7 +487,7 @@ export function AssessmentRunner({
       const gaps = questions.filter((q) => q.required && !answered(q, answers[q.id], takeOf(q.id))).map((q) => q.id);
       if (gaps.length) {
         setMissing(new Set(gaps));
-        document.getElementById(`aq-${gaps[0]}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setIndex(questions.length);
         toast.error(`Answer the ${gaps.length === 1 ? 'question' : `${gaps.length} questions`} marked in red first.`);
         return;
       }
@@ -790,197 +815,344 @@ export function AssessmentRunner({
     );
   }
 
-  // ── Answering / submitting ─────────────────────────────────────────────────
-  const lowTime = remaining !== null && remaining <= 60;
+  // ── Answering / submitting: one question at a time ───────────────────────────
+  const total = questions.length;
+  const reviewing = index >= total;
+  const q = reviewing ? null : questions[index];
+  const sectionOf = (x: PublicAssessmentQuestion) => (typeof x.config?.section === 'string' ? x.config.section : '');
+  const navItems: NavItem[] = questions.map((x) => ({
+    id: x.id, section: sectionOf(x), answered: answered(x, answers[x.id], takeOf(x.id)), flagged: !!flagged[x.id], missing: missing.has(x.id),
+  }));
+  const unansweredCount = navItems.filter((i) => !i.answered).length;
+  const flaggedCount = navItems.filter((i) => i.flagged).length;
+  const navLocked = take.recording || phase === 'submitting';
+  const go = (i: number) => {
+    if (take.recording) { toast.message('Stop the recording before you move to another question.'); return; }
+    const next = Math.max(0, Math.min(total, i));
+    setIndex(next);
+    setNavOpen(false);
+    if (next < total) setFocusedId(questions[next].id);
+  };
+  const hintFor = (x: PublicAssessmentQuestion) => {
+    switch (x.type) {
+      case 'mcq': return 'Choose one answer.';
+      case 'true_false': return 'Choose True or False.';
+      case 'multi_select': return 'Select all that apply.';
+      case 'short_text': return 'Write a short answer.';
+      case 'long_text': return 'Write your answer in full sentences.';
+      case 'code': return 'Write your code or pseudocode below.';
+      case 'file_upload': return 'Upload a file.';
+      case 'external_link': return 'Paste a link that starts with https://.';
+      case 'audio': return `Record your answer out loud, up to ${mmss(Number(x.config?.maxRecordingSeconds) || 120)}.`;
+      case 'video': return `Record a video answer, up to ${mmss(Number(x.config?.maxRecordingSeconds) || 120)}.`;
+      default: return '';
+    }
+  };
+  const renderAnswer = (q: PublicAssessmentQuestion) => {
+    const a = answers[q.id];
+    return (
+      <>
+            {(q.type === 'mcq' || q.type === 'multi_select' || q.type === 'true_false') && (
+              <div role={q.type === 'multi_select' ? 'group' : 'radiogroup'} className={q.type === 'true_false' ? 'grid grid-cols-2 gap-3 max-w-md' : 'space-y-2.5'}>
+                {(q.type === 'true_false' && !q.options?.length ? [{ id: 'true', label: 'True' }, { id: 'false', label: 'False' }] : q.options).map((opt, oi) => {
+                  const checked = (a?.optionIds || []).includes(opt.id);
+                  const multi = q.type === 'multi_select';
+                  return (
+                    <label key={opt.id} className={`flex items-start gap-3 rounded-xl border-2 px-4 py-3.5 cursor-pointer text-[15px] transition focus-within:ring-2 focus-within:ring-brand-400 ${checked ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/15' : 'border-slate-200 bg-card hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+                      <input type={multi ? 'checkbox' : 'radio'} name={q.id} checked={checked} onChange={() => toggleOption(q, opt.id)} className="sr-only" />
+                      <span className={`grid h-7 w-7 shrink-0 place-items-center text-xs font-semibold ${multi ? 'rounded-md' : 'rounded-full'} ${checked ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>
+                        {checked && multi ? <Check className="h-4 w-4" /> : String.fromCharCode(65 + oi)}
+                      </span>
+                      <span className="min-w-0 pt-0.5 text-slate-800 whitespace-pre-wrap">{opt.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+            {q.type === 'short_text' && <textarea rows={3} value={a?.text || ''} placeholder="Write your answer…" onChange={(e) => setAnswer(q.id, { text: e.target.value })} className={`${input} text-base`} />}
+            {q.type === 'long_text' && <textarea rows={9} value={a?.text || ''} placeholder="Write your answer…" onChange={(e) => setAnswer(q.id, { text: e.target.value })} className={`${input} text-base`} />}
+            {q.type === 'external_link' && <input type="url" placeholder="https://…" value={a?.link || ''} onChange={(e) => setAnswer(q.id, { link: e.target.value })} className={`${input} h-12 text-base`} />}
+            {q.type === 'file_upload' && (
+              <div>
+                <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5">
+                  {uploadingId === q.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}{a?.fileName ? 'Replace file' : 'Upload file'}
+                  <input type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleUpload(q.id, f); }} />
+                </label>
+                {a?.fileName && <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-slate-600"><FileUp className="w-4 h-4 text-brand-600" /> {a.fileName}</p>}
+              </div>
+            )}
+            {q.type === 'code' && (
+              <div className="rounded-xl border border-slate-200 overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2 bg-slate-900 text-slate-300 text-xs">
+                  <span className="inline-flex items-center gap-1.5"><Code2 className="w-3.5 h-3.5" />{String(q.config?.codeLanguage || 'code')}</span>
+                  <span className="text-slate-500">{proctored ? 'Paste disabled · ' : ''}reviewed by the team</span>
+                </div>
+                <CodeEditor
+                  value={a?.text ?? String(q.config?.starterCode || '')}
+                  language={String(q.config?.codeLanguage || 'javascript')}
+                  onChange={(v) => setAnswer(q.id, { text: v })}
+                  allowPaste={!proctored}
+                  onPasteBlocked={() => { proctor.log('paste_blocked', { field: 'code' }); toast.message('Pasting is disabled in this assessment.'); }}
+                  minHeight="260px"
+                />
+              </div>
+            )}
+            {isRecorded(q) && (() => {
+              const take0 = takeOf(q.id);
+              const supported = q.type === 'audio' ? audioRecordingSupported() : videoRecordingSupported();
+              const forced = typedAllowed(q)
+                ? cannotRecordReason(q, { recordingSupported: supported, camera: sessionCamera, mic: micOk })
+                : null;
+              const reason = typedFor[q.id] || forced;
+              // A recording they already made always shows; otherwise a
+              // question that can't be recorded here is typed.
+              if (reason && typedAllowed(q) && !a?.videoUrl && !take0) {
+                return (
+                  <div>
+                    <p className="mb-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+                      <Keyboard className="w-3.5 h-3.5 shrink-0 mt-px" />
+                      {TYPING_BECAUSE[reason] ? `${TYPING_BECAUSE[reason]} ` : ''}Type what you would have said. The reviewers will see it was typed.
+                    </p>
+                    <textarea rows={6} value={a?.text || ''} placeholder="Write your answer…"
+                      onChange={(e) => setAnswer(q.id, { text: e.target.value, typedInstead: true, typedReason: reason })}
+                      className={input} />
+                    {!forced && (
+                      <button type="button" onClick={() => setTypedFor((cur) => { const n = { ...cur }; delete n[q.id]; return n; })}
+                        className="mt-1.5 inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700">
+                        {q.type === 'audio' ? <Mic className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}Record instead
+                      </button>
+                    )}
+                  </div>
+                );
+              }
+              return (
+                <div>
+                  <VideoAnswer
+                    tone="light"
+                    audioOnly={q.type === 'audio'}
+                    supported={supported}
+                    recording={take.recording && take.questionId === q.id}
+                    elapsed={take.elapsed}
+                    maxSeconds={Number(q.config?.maxRecordingSeconds) || 120}
+                    liveStream={take.stream}
+                    cameraStream={camStream}
+                    takeBlob={take0}
+                    savedUrl={a?.videoUrl || null}
+                    upload={uploads.status[q.id]}
+                    transcript={a?.transcript || ''}
+                    disabled={take.recording || (q.type === 'video' && sessionCamera && !proctor.cameraLive)}
+                    onStart={() => { setFocusedId(q.id); void take.start(q.id, Number(q.config?.maxRecordingSeconds) || 120, { audioOnly: q.type === 'audio' }); }}
+                    onStop={() => void take.stop()}
+                    onRetry={() => { const b = takeOf(q.id); if (b) void uploads.upload(token, q.id, 'video', b); }}
+                  />
+                  {typedAllowed(q) && !a?.videoUrl && !take0 && !(take.recording && take.questionId === q.id) && (
+                    <button type="button" onClick={() => setTypedFor((cur) => ({ ...cur, [q.id]: 'chose_to_type' }))}
+                      className="mt-1.5 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-brand-700">
+                      <Keyboard className="w-3.5 h-3.5" />Can&apos;t record? Type your answer instead
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+      </>
+    );
+  };
+  const submitButton = (wide = false) => (
+    <button onClick={() => void submit()} disabled={phase === 'submitting' || take.recording}
+      className={`${wide ? 'w-full h-12 text-base' : 'h-11 px-5'} inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 font-semibold text-white hover:bg-brand-700 disabled:opacity-50`}>
+      {phase === 'submitting' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+      {phase === 'submitting' ? (uploads.unsent ? `Sending ${uploads.unsent} recording${uploads.unsent === 1 ? '' : 's'}…` : 'Submitting…') : submitted ? 'Save changes' : 'Submit assessment'}
+    </button>
+  );
+  const saveText = saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'All answers saved' : '';
+
   return (
-    <div ref={rootRef} className="mt-6 rounded-2xl border border-slate-200 bg-card scroll-mt-4">
-      {/* Sticky bar: the clock, proctoring, progress, autosave. */}
-      <div className="sticky top-0 z-10 rounded-t-2xl border-b border-slate-200 bg-card/95 backdrop-blur px-6 py-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="font-semibold text-slate-900 min-w-0 truncate">{assessment.title}</h2>
-          <span className="text-xs text-slate-500 tabular-nums">{answeredCount}/{questions.length} answered</span>
-          <span className="text-xs text-slate-400">{saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved' : ''}</span>
-          <div className="ml-auto flex items-center gap-2">
+    <>
+      {/* Behind the exam: what the status page shows while it runs. */}
+      <div ref={rootRef} className="mt-6 rounded-2xl border border-slate-200 bg-card p-6 text-sm text-slate-600 scroll-mt-4">
+        <p className="font-semibold text-slate-900">{assessment.title}</p>
+        <p className="mt-1">Your assessment is open.</p>
+      </div>
+
+      <ExamShell>
+        {/* ── Top bar: where they are, and the clock ── */}
+        <header className="border-b border-slate-200 bg-card">
+          <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 sm:py-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-brand-600">{reviewing ? 'Review' : sectionOf(q!) || 'Assessment'}</p>
+              <p className="truncate font-semibold text-slate-900">
+                <span className="hidden sm:inline">{assessment.title}</span>
+                <span className="sm:hidden">{reviewing ? 'Review your answers' : `Question ${index + 1} of ${total}`}</span>
+              </p>
+            </div>
+            <div className="hidden text-center sm:block">
+              <p className="text-sm font-semibold text-slate-900 tabular-nums">{reviewing ? 'Review' : `Question ${index + 1} of ${total}`}</p>
+              <p className="text-xs text-slate-500 tabular-nums">{total - unansweredCount} answered</p>
+            </div>
             {proctored && (
-              <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-lg ${proctor.focusLosses ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
-                <Eye className="w-3.5 h-3.5" />Proctored{proctor.focusLosses ? ` · ${proctor.focusLosses}` : ''}
+              <span title="Camera and screen are being recorded" className={`hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium md:inline-flex ${lockdown.awayCount || proctor.focusLosses ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200' : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>
+                <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />Proctored{lockdown.awayCount ? ` · left ${lockdown.awayCount}×` : ''}
               </span>
             )}
-            {remaining !== null && (
-              <span className={`inline-flex items-center gap-1 text-sm px-2.5 py-1 rounded-lg tabular-nums font-medium ${lowTime ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-600'}`}>
-                <Clock className="w-3.5 h-3.5" />{mmss(remaining)}
-              </span>
+            {remaining !== null ? <ExamTimer remaining={remaining} total={assessment.timeLimitMins} /> : (
+              <span className="text-xs text-slate-500">{saveText}</span>
             )}
           </div>
-        </div>
-        {!online && <div className="mt-2"><ConnectionBanner online={online} /></div>}
-        {!online && remaining !== null && remaining <= 0 && (
-          <p className="mt-2 text-xs text-amber-700">Time&apos;s up. Everything you saved is already with us; we&apos;ll finish submitting as soon as you&apos;re back online.</p>
-        )}
-      </div>
+          <div className="h-1 bg-slate-100 dark:bg-white/10">
+            <div className="h-full bg-brand-500 transition-[width] duration-300" style={{ width: `${Math.round(((total - unansweredCount) / Math.max(1, total)) * 100)}%` }} />
+          </div>
+          {timeNote && (
+            <p role="alert" className={`px-4 py-2 text-center text-sm font-medium ${remaining !== null && remaining <= 60 ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100'}`}>{timeNote}</p>
+          )}
+          {!online && <div className="mx-auto max-w-6xl px-4 py-2"><ConnectionBanner online={online} /></div>}
+          {!online && remaining !== null && remaining <= 0 && (
+            <p className="mx-auto max-w-6xl px-4 pb-2 text-xs text-amber-700">Time&apos;s up. Everything you saved is already with us; we&apos;ll finish submitting as soon as you&apos;re back online.</p>
+          )}
+        </header>
 
-      <div className="p-6">
-        {assessment.instructions && <p className="mb-6 text-sm text-slate-500 whitespace-pre-wrap rounded-lg bg-slate-50 dark:bg-white/5 p-3">{assessment.instructions}</p>}
-        <div className="space-y-7">
-          {questions.map((q, idx) => {
-            const a = answers[q.id];
-            const isMissing = missing.has(q.id);
-            // A section heading where a new section starts.
-            const section = typeof q.config?.section === 'string' ? q.config.section : '';
-            const prevSection = idx > 0 && typeof questions[idx - 1].config?.section === 'string' ? questions[idx - 1].config?.section : '';
-            const sectionStarts = !!section && section !== prevSection;
-            return (
-              <Fragment key={q.id}>
-              {sectionStarts && (
-                <div className={`border-b border-slate-200 pb-2 ${idx > 0 ? 'pt-4' : ''}`}>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Section</p>
-                  <h3 className="text-base font-semibold text-slate-900">{section}</h3>
+        {/* ── The question (or the review), with the navigator beside it ── */}
+        <div className="min-h-0 flex-1">
+          <div className="mx-auto flex h-full max-w-6xl gap-6 px-4">
+            <aside className="hidden w-64 shrink-0 overflow-y-auto py-6 lg:block">
+              <div className="rounded-2xl border border-slate-200 bg-card p-4">
+                <p className="mb-3 text-sm font-semibold text-slate-900">Questions</p>
+                <QuestionNav items={navItems} current={index} onGo={go} disabled={navLocked} />
+                <button type="button" onClick={() => go(total)} disabled={navLocked}
+                  className={`mt-4 w-full rounded-lg px-3 py-2 text-sm font-medium ${reviewing ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'border border-slate-200 text-slate-700 hover:border-brand-300 hover:text-brand-700'}`}>
+                  Review and submit
+                </button>
+              </div>
+            </aside>
+
+            <main className="min-w-0 flex-1 overflow-y-auto py-6 sm:py-8">
+              {q && (
+                <div key={q.id} className="mx-auto max-w-3xl" onPointerDown={() => setFocusedId(q.id)}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-medium text-slate-500">
+                      <span className="hidden sm:inline">Question <span className="text-slate-900">{index + 1}</span> of {total}</span>
+                      {!q.required && <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] dark:bg-white/10">Optional</span>}
+                    </p>
+                    <FlagButton flagged={!!flagged[q.id]} onToggle={() => setFlagged((f) => ({ ...f, [q.id]: !f[q.id] }))} />
+                  </div>
+                  <div className={`mt-3 rounded-2xl border bg-card p-5 shadow-sm sm:p-7 ${missing.has(q.id) ? 'border-rose-300 ring-2 ring-rose-200 dark:ring-rose-500/30' : 'border-slate-200'}`}>
+                    <div className={`space-y-3 ${proctored ? 'select-none' : ''}`}>
+                      {promptParts(q.prompt).map((part, pi) => (part.kind === 'code' ? (
+                        <pre key={pi} className="overflow-x-auto rounded-xl bg-slate-900 px-4 py-3 font-mono text-[15px] leading-relaxed text-slate-100">{part.text}</pre>
+                      ) : (
+                        <p key={pi} className="whitespace-pre-wrap text-lg font-medium leading-relaxed text-slate-900 sm:text-xl">{part.text}</p>
+                      )))}
+                    </div>
+                    {hintFor(q) && <p className="mt-2 text-sm text-slate-500">{hintFor(q)}</p>}
+                    <div className="mt-6">{renderAnswer(q)}</div>
+                  </div>
+                  {missing.has(q.id) && <div className="mt-3"><WarnLine>This question needs an answer before you can submit.</WarnLine></div>}
                 </div>
               )}
-              <div id={`aq-${q.id}`} onFocusCapture={() => setFocusedId(q.id)} onPointerDown={() => setFocusedId(q.id)}
-                className={`rounded-xl ${isMissing ? 'ring-2 ring-rose-400 p-3 -m-3' : ''}`}>
-                <p className="font-medium text-slate-800"><span className="text-slate-400 mr-1">{idx + 1}.</span>{q.prompt}{q.required && <span className="text-rose-500"> *</span>}</p>
-                {q.type === 'multi_select' && <p className="text-xs text-slate-500 mt-0.5">Select all that apply.</p>}
-                <div className="mt-2">
-                  {(q.type === 'mcq' || q.type === 'multi_select' || q.type === 'true_false') && (
-                    <div className={q.type === 'true_false' ? 'grid grid-cols-2 gap-2 max-w-sm' : 'space-y-2'}>
-                      {(q.type === 'true_false' && !q.options?.length ? [{ id: 'true', label: 'True' }, { id: 'false', label: 'False' }] : q.options).map((opt) => {
-                        const checked = (a?.optionIds || []).includes(opt.id);
-                        return (
-                          <label key={opt.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 cursor-pointer text-sm ${checked ? 'border-brand-400 bg-brand-50 dark:bg-brand-500/15' : 'border-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
-                            <input type={q.type === 'multi_select' ? 'checkbox' : 'radio'} name={q.id} checked={checked} onChange={() => toggleOption(q, opt.id)} className="accent-brand-600" />{opt.label}
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {q.type === 'short_text' && <input value={a?.text || ''} onChange={(e) => setAnswer(q.id, { text: e.target.value })} className={input} />}
-                  {q.type === 'long_text' && <textarea rows={5} value={a?.text || ''} onChange={(e) => setAnswer(q.id, { text: e.target.value })} className={input} />}
-                  {q.type === 'external_link' && <input type="url" placeholder="https://…" value={a?.link || ''} onChange={(e) => setAnswer(q.id, { link: e.target.value })} className={input} />}
-                  {q.type === 'file_upload' && (
-                    <div>
-                      <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5">
-                        {uploadingId === q.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}{a?.fileName ? 'Replace file' : 'Upload file'}
-                        <input type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleUpload(q.id, f); }} />
-                      </label>
-                      {a?.fileName && <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-slate-600"><FileUp className="w-4 h-4 text-brand-600" /> {a.fileName}</p>}
-                    </div>
-                  )}
-                  {q.type === 'code' && (
-                    <div className="rounded-xl border border-slate-200 overflow-hidden">
-                      <div className="flex items-center justify-between px-4 py-2 bg-slate-900 text-slate-300 text-xs">
-                        <span className="inline-flex items-center gap-1.5"><Code2 className="w-3.5 h-3.5" />{String(q.config?.codeLanguage || 'code')}</span>
-                        <span className="text-slate-500">{proctored ? 'Paste disabled · ' : ''}reviewed by the team</span>
+
+              {reviewing && (
+                <div className="mx-auto max-w-3xl">
+                  <h2 className="text-2xl font-semibold text-slate-900">Review your answers</h2>
+                  <p className="mt-1 text-slate-600">Check everything before you submit. Select a question to go back to it.</p>
+                  <div className="mt-5 grid grid-cols-3 gap-3">
+                    {[
+                      { label: 'Answered', value: total - unansweredCount, cls: 'text-brand-700 dark:text-brand-200' },
+                      { label: 'Not answered', value: unansweredCount, cls: unansweredCount ? 'text-rose-600' : 'text-slate-900' },
+                      { label: 'Flagged', value: flaggedCount, cls: flaggedCount ? 'text-amber-600' : 'text-slate-900' },
+                    ].map((t) => (
+                      <div key={t.label} className="rounded-xl border border-slate-200 bg-card p-3.5">
+                        <p className="text-xs text-slate-500">{t.label}</p>
+                        <p className={`mt-0.5 text-2xl font-semibold tabular-nums ${t.cls}`}>{t.value}</p>
                       </div>
-                      <CodeEditor
-                        value={a?.text ?? String(q.config?.starterCode || '')}
-                        language={String(q.config?.codeLanguage || 'javascript')}
-                        onChange={(v) => setAnswer(q.id, { text: v })}
-                        allowPaste={!proctored}
-                        onPasteBlocked={() => { proctor.log('paste_blocked', { field: 'code' }); toast.message('Pasting is disabled in this assessment.'); }}
-                        minHeight="260px"
-                      />
-                    </div>
-                  )}
-                  {isRecorded(q) && (() => {
-                    const take0 = takeOf(q.id);
-                    const supported = q.type === 'audio' ? audioRecordingSupported() : videoRecordingSupported();
-                    const forced = typedAllowed(q)
-                      ? cannotRecordReason(q, { recordingSupported: supported, camera: sessionCamera, mic: micOk })
-                      : null;
-                    const reason = typedFor[q.id] || forced;
-                    // A recording they already made always shows; otherwise a
-                    // question that can't be recorded here is typed.
-                    if (reason && typedAllowed(q) && !a?.videoUrl && !take0) {
+                    ))}
+                  </div>
+                  <ol className="mt-5 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-card">
+                    {questions.map((x, i) => {
+                      const it = navItems[i];
                       return (
-                        <div>
-                          <p className="mb-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
-                            <Keyboard className="w-3.5 h-3.5 shrink-0 mt-px" />
-                            {TYPING_BECAUSE[reason] ? `${TYPING_BECAUSE[reason]} ` : ''}Type what you would have said. The reviewers will see it was typed.
-                          </p>
-                          <textarea rows={6} value={a?.text || ''} placeholder="Write your answer…"
-                            onChange={(e) => setAnswer(q.id, { text: e.target.value, typedInstead: true, typedReason: reason })}
-                            className={input} />
-                          {!forced && (
-                            <button type="button" onClick={() => setTypedFor((cur) => { const n = { ...cur }; delete n[q.id]; return n; })}
-                              className="mt-1.5 inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700">
-                              {q.type === 'audio' ? <Mic className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}Record instead
-                            </button>
-                          )}
-                        </div>
-                      );
-                    }
-                    return (
-                      <div>
-                        <VideoAnswer
-                          tone="light"
-                          audioOnly={q.type === 'audio'}
-                          supported={supported}
-                          recording={take.recording && take.questionId === q.id}
-                          elapsed={take.elapsed}
-                          maxSeconds={Number(q.config?.maxRecordingSeconds) || 120}
-                          liveStream={take.stream}
-                          cameraStream={camStream}
-                          takeBlob={take0}
-                          savedUrl={a?.videoUrl || null}
-                          upload={uploads.status[q.id]}
-                          transcript={a?.transcript || ''}
-                          disabled={take.recording || (q.type === 'video' && sessionCamera && !proctor.cameraLive)}
-                          onStart={() => { setFocusedId(q.id); void take.start(q.id, Number(q.config?.maxRecordingSeconds) || 120, { audioOnly: q.type === 'audio' }); }}
-                          onStop={() => void take.stop()}
-                          onRetry={() => { const b = takeOf(q.id); if (b) void uploads.upload(token, q.id, 'video', b); }}
-                        />
-                        {typedAllowed(q) && !a?.videoUrl && !take0 && !(take.recording && take.questionId === q.id) && (
-                          <button type="button" onClick={() => setTypedFor((cur) => ({ ...cur, [q.id]: 'chose_to_type' }))}
-                            className="mt-1.5 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-brand-700">
-                            <Keyboard className="w-3.5 h-3.5" />Can&apos;t record? Type your answer instead
+                        <li key={x.id}>
+                          <button type="button" onClick={() => go(i)} disabled={navLocked} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-white/5">
+                            <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-xs font-semibold tabular-nums ${it.missing ? 'bg-rose-50 text-rose-700' : it.answered ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>{i + 1}</span>
+                            <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{x.prompt}</span>
+                            {it.flagged && <Flag className="h-4 w-4 shrink-0 fill-amber-400 text-amber-500" />}
+                            <span className={`shrink-0 text-xs font-medium ${it.answered ? 'text-emerald-700' : x.required ? 'text-rose-600' : 'text-slate-400'}`}>
+                              {it.answered ? 'Answered' : x.required ? 'Not answered' : 'Skipped'}
+                            </span>
                           </button>
-                        )}
-                      </div>
-                    );
-                  })()}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <div className="mt-6 rounded-2xl border border-slate-200 bg-card p-5">
+                    {submitButton(true)}
+                    <p className="mt-2 text-center text-xs text-slate-500">
+                      {take.recording ? 'Stop recording before you submit.'
+                        : oneSitting ? 'Once you submit, your answers are final and you cannot change them.'
+                          : assessmentDeadline ? <>You can update your answers until <span className="font-medium">{fmt(assessmentDeadline)}</span>. We review your latest version.</> : 'We review your latest version.'}
+                    </p>
+                  </div>
                 </div>
+              )}
+            </main>
+          </div>
+        </div>
+
+        {/* ── Bottom bar: back, the navigator on small screens, next ── */}
+        <footer className="border-t border-slate-200 bg-card">
+          <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
+            <button type="button" onClick={() => go(index - 1)} disabled={index === 0 || navLocked}
+              className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:hover:bg-white/5">
+              <ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">Previous</span>
+            </button>
+            <button type="button" onClick={() => setNavOpen((o) => !o)}
+              className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-700 lg:hidden">
+              <ListChecks className="h-4 w-4" />{total - unansweredCount}/{total}
+            </button>
+            <p className="hidden flex-1 text-center text-xs text-slate-500 sm:block">{saveText}</p>
+            <span className="flex-1 sm:hidden" />
+            {reviewing ? submitButton() : (
+              <button type="button" onClick={() => go(index + 1)} disabled={navLocked}
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+                {index === total - 1 ? 'Review answers' : 'Next'}<ArrowRight className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </footer>
+
+        {navOpen && (
+          <div className="fixed inset-0 z-[41] flex items-end bg-slate-950/40 lg:hidden" onClick={() => setNavOpen(false)}>
+            <div className="max-h-[75vh] w-full overflow-y-auto rounded-t-2xl bg-card p-5" onClick={(e) => e.stopPropagation()}>
+              <div className="mb-3 flex items-center justify-between">
+                <p className="font-semibold text-slate-900">Questions</p>
+                <button type="button" onClick={() => go(total)} className="text-sm font-medium text-brand-700">Review and submit</button>
               </div>
-              </Fragment>
-            );
-          })}
-        </div>
+              <QuestionNav items={navItems} current={index} onGo={go} disabled={navLocked} />
+            </div>
+          </div>
+        )}
 
-        <div className="mt-8">
-          <button onClick={() => void submit()} disabled={phase === 'submitting' || take.recording}
-            className="w-full h-11 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2">
-            {phase === 'submitting' && <Loader2 className="w-4 h-4 animate-spin" />}
-            {phase === 'submitting' ? (uploads.unsent ? `Sending ${uploads.unsent} recording${uploads.unsent === 1 ? '' : 's'}…` : 'Submitting…') : submitted ? 'Save changes' : 'Submit assessment'}
-          </button>
-          <p className="mt-2 text-center text-xs text-slate-400">
-            {take.recording ? 'Stop recording before you submit.'
-              : oneSitting ? 'Once you submit, your answers are final.'
-                : assessmentDeadline ? <>You can update your answers until <span className="font-medium">{fmt(assessmentDeadline)}</span>. We review your latest version.</> : 'Your answers save as you go. We review your latest version.'}
-          </p>
-        </div>
-      </div>
+        {/* Corner camera preview: the snapshots are taken from it. */}
+        {sessionCamera && (
+          <div className="fixed bottom-20 right-4 z-[42] sm:right-6 lg:left-[max(1.5rem,calc((100vw-72rem)/2+1rem))] lg:right-auto">
+            <video ref={videoRef} muted playsInline className="h-20 w-28 rounded-xl border border-slate-200 bg-slate-900 object-cover shadow-lg -scale-x-100 sm:h-24 sm:w-36" />
+            <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/50 px-1.5 py-0.5 text-[10px] text-white">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />{proctored ? 'PROCTORED' : 'CAMERA'}
+            </span>
+          </div>
+        )}
 
-      {/* Corner camera preview — the snapshots are taken from it. */}
-      {sessionCamera && (
-        <div className="fixed bottom-6 right-6 z-20">
-          <video ref={videoRef} muted playsInline className="w-36 h-24 rounded-xl object-cover bg-slate-900 border border-slate-200 shadow-lg -scale-x-100" />
-          <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-black/50 text-white">
-            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />{proctored ? 'PROCTORED' : 'CAMERA'}
-          </span>
-        </div>
-      )}
-
-      {sessionCamera && !proctor.cameraLive && <CameraOffOverlay noun="assessment" onRetry={recoverCamera} />}
-      {proctored && !screen.live && proctor.cameraLive && (
-        <ScreenOffOverlay noun="assessment" screen={screen} onShared={() => { proctor.log('screen_share_restored'); void proctor.requestFullscreen(); }} />
-      )}
-      {proctor.fullscreenBlocked && proctor.cameraLive && !(proctored && !screen.live) && (
-        <FullscreenRequiredOverlay noun="assessment" onEnter={proctor.requestFullscreen} onCannot={proctor.continueWithoutFullscreen} />
-      )}
-      {proctored && answering && extendedScreen === true && <SecondScreenOverlay noun="assessment" />}
-      {uploadProblem !== null && (
-        <UploadProblemDialog count={uploadProblem} onRetry={() => void submit({ force: false, auto: false })} onSubmitAnyway={() => void submit({ force: true })} />
-      )}
-    </div>
+        {sessionCamera && !proctor.cameraLive && <CameraOffOverlay noun="assessment" onRetry={recoverCamera} />}
+        {proctored && !screen.live && proctor.cameraLive && (
+          <ScreenOffOverlay noun="assessment" screen={screen} onShared={() => { proctor.log('screen_share_restored'); void proctor.requestFullscreen(); }} />
+        )}
+        {proctor.fullscreenBlocked && proctor.cameraLive && !(proctored && !screen.live) && (
+          <FullscreenRequiredOverlay noun="assessment" onEnter={proctor.requestFullscreen} onCannot={proctor.continueWithoutFullscreen} />
+        )}
+        {proctored && answering && extendedScreen === true && <SecondScreenOverlay noun="assessment" />}
+        {lockdown.awayOpen && !proctor.fullscreenBlocked && <AwayOverlay count={lockdown.awayCount} onAcknowledge={lockdown.acknowledge} />}
+        {uploadProblem !== null && (
+          <UploadProblemDialog count={uploadProblem} onRetry={() => void submit({ force: false, auto: false })} onSubmitAnyway={() => void submit({ force: true })} />
+        )}
+      </ExamShell>
+    </>
   );
 }

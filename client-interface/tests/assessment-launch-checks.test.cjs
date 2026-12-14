@@ -104,3 +104,42 @@ test('sections are counted in order', () => {
   const q = (section) => ({ config: section ? { section } : {} });
   assert.deepEqual(launch.sectionsOf([q('A'), q('A'), q('B'), q(''), q('B')]), [{ name: 'A', count: 2 }, { name: 'B', count: 2 }]);
 });
+
+// ── Taking it: one question at a time, the clock in sight, a hard lockdown ──
+
+const prompt = load(path.join(root, 'lib/assessments/prompt.ts'));
+
+test('pseudocode inside a question shows as code, sentences and lists stay prose', () => {
+  const kinds = (s) => prompt.promptParts(s).map((p) => p.kind);
+  assert.deepEqual(kinds('Read this pseudocode:\n\nprice1 = 20\nprice2 = 30\ntotal = price1 + price1\nprint(total)\n\nThe expected result is 50.'), ['text', 'code', 'text']);
+  assert.deepEqual(kinds('What is the final value?\n\ntotal = 0\nfor n in [2, 5, 4, 7]:\n    if n > 3:\n        total = total + n\n    else:\n        total = total - 1'), ['text', 'code']);
+  assert.deepEqual(kinds('Four steps:\n\nVisited the website: 1,000\nCreated an account: 600\n\nWhich step?'), ['text', 'text', 'text']);
+  assert.deepEqual(kinds('Explain:\n\n1. What you are trying to achieve.\n2. What problem you are facing.'), ['text', 'text']);
+});
+
+test('one question is shown at a time, with a review page before submitting', () => {
+  const source = read(RUNNER);
+  assert.match(source, /const q = reviewing \? null : questions\[index\]/);
+  assert.doesNotMatch(source, /questions\.map\(\(q, idx\) => \{/, 'the runner went back to listing every question at once');
+  assert.match(source, /setIndex\(questions\.length\)/, 'a submit with gaps no longer goes to the review page');
+});
+
+test('the clock is always on screen and warns under the clock, not in a toast', () => {
+  const source = read(RUNNER);
+  assert.match(source, /<ExamTimer remaining=\{remaining\}/);
+  assert.match(source, /setTimeNote\('1 minute left/);
+  assert.doesNotMatch(source, /toast\.warning\('1 minute/);
+});
+
+test('a proctored attempt locks down: paste, shortcuts and leaving', () => {
+  const source = read(RUNNER);
+  assert.match(source, /useExamLockdown\(\{ active: proctored && answering/);
+  assert.match(source, /lockdown\.awayOpen && !proctor\.fullscreenBlocked && <AwayOverlay/);
+  assert.match(source, /take\.recording\) \{ toast\.message\('Stop the recording before you move/);
+  const lock = read('lib/proctoring/useExamLockdown.ts');
+  for (const event of ["'paste'", "'cut'", "'drop'", "'selectstart'", "'keydown'", "'visibilitychange'", "'blur'", "'beforeunload'"]) {
+    assert.ok(lock.includes(event), `the lockdown no longer listens for ${event}`);
+  }
+  assert.match(lock, /refuse\('paste_blocked'\)/);
+  assert.match(lock, /key === 'f12'/);
+});
