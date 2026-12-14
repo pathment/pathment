@@ -153,17 +153,21 @@ export function VideoAnswer({
         </p>
 
         {!recording && upload && (
-          upload.state === 'uploading' ? (
-            <div className="w-full max-w-xs">
-              <div className={`flex items-center justify-between text-xs ${t.progress}`}>
-                <span className="inline-flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />Sending your {noun}…</span>
-                <span className="tabular-nums">{Math.round(upload.progress * 100)}%</span>
+          upload.state === 'uploading' ? (() => {
+            // 0..100, never past it; at 100 the file is up and the server is filing it.
+            const pct = Math.min(100, Math.max(0, Math.round(upload.progress * 100)));
+            return (
+              <div className="w-full max-w-xs">
+                <div className={`flex items-center justify-between text-xs ${t.progress}`}>
+                  <span className="inline-flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />{pct >= 100 ? `Saving your ${noun}…` : `Sending your ${noun}…`}</span>
+                  <span className="tabular-nums">{pct}%</span>
+                </div>
+                <div className={`mt-1 h-1.5 overflow-hidden rounded-full ${t.track}`}>
+                  <div className="h-full bg-brand-500 transition-[width]" style={{ width: `${pct}%` }} />
+                </div>
               </div>
-              <div className={`mt-1 h-1.5 overflow-hidden rounded-full ${t.track}`}>
-                <div className="h-full bg-brand-500 transition-[width]" style={{ width: `${Math.round(upload.progress * 100)}%` }} />
-              </div>
-            </div>
-          ) : upload.state === 'saved' ? (
+            );
+          })() : upload.state === 'saved' ? (
             <p className={`inline-flex items-center gap-1.5 text-xs ${t.saved}`}><CheckCircle2 className="h-3.5 w-3.5" />Saved</p>
           ) : (
             <p className={`inline-flex items-center gap-2 text-xs ${t.failed}`}>

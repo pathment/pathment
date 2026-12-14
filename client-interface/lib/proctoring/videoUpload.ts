@@ -55,12 +55,15 @@ export function uploadRanges(size: number, chunk = CHUNK_BYTES): { start: number
   return out;
 }
 
+/** A progress fraction kept within 0..1, whatever the browser reported. */
+export const clampFraction = (f: number) => (Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : 0);
+
 /** How long to wait before retry number `attempt` (0-based) of one piece. */
 export const pieceRetryDelay = (attempt: number) => Math.min(30_000, 2000 * 2 ** attempt);
 
 /** One POST of the whole file, or of one piece of it, to a signed upload URL. */
 function postOnce(url: string, fields: Record<string, string>, body: Blob, filename: string, headers: Record<string, string>,
-  onProgress?: (loaded: number) => void): Promise<void> {
+  onProgress?: (fraction: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const fd = new FormData();
     Object.entries(fields).forEach(([k, v]) => fd.append(k, v));
@@ -70,7 +73,10 @@ function postOnce(url: string, fields: Record<string, string>, body: Blob, filen
     Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
     // Per piece, not per file: a slow line gets its time on each piece.
     xhr.timeout = 5 * 60 * 1000;
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded); };
+    // A fraction of THIS request. `loaded` counts the whole form (the signed
+    // fields and the boundaries too), so it runs past the file's own size;
+    // dividing it by the file size is what showed "101%".
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) onProgress?.(clampFraction(e.loaded / e.total)); };
     xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(Object.assign(new Error(`upload failed (${xhr.status})`), { status: xhr.status })));
     xhr.onerror = () => reject(new Error('network error'));
     xhr.ontimeout = () => reject(new Error('upload timed out'));
@@ -89,7 +95,7 @@ function postOnce(url: string, fields: Record<string, string>, body: Blob, filen
 async function postDirect(url: string, fields: Record<string, string>, blob: Blob, filename: string, onProgress?: (f: number) => void): Promise<void> {
   const ranges = uploadRanges(blob.size);
   if (ranges.length <= 1) {
-    await postOnce(url, fields, blob, filename, {}, (loaded) => onProgress?.(loaded / Math.max(1, blob.size)));
+    await postOnce(url, fields, blob, filename, {}, (f) => onProgress?.(f));
     return;
   }
   const uploadId = `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -99,7 +105,7 @@ async function postDirect(url: string, fields: Record<string, string>, blob: Blo
         await postOnce(url, fields, blob.slice(start, end, blob.type), filename, {
           'X-Unique-Upload-Id': uploadId,
           'Content-Range': `bytes ${start}-${end - 1}/${blob.size}`,
-        }, (loaded) => onProgress?.((start + loaded) / blob.size));
+        }, (f) => onProgress?.(clampFraction((start + f * (end - start)) / blob.size)));
         break;
       } catch (e) {
         const status = (e as { status?: number }).status;

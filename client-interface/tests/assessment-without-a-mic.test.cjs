@@ -107,3 +107,14 @@ test('unsent recordings are kept on the device', () => {
   assert.match(read(RUNNER), /useAnswerUploads\(uploadTargets, \{ storageKey:/);
   assert.match(read('lib/proctoring/useAnswerUploads.ts'), /keepTake\(/);
 });
+
+test('upload progress never goes past 100%', () => {
+  assert.equal(upload.clampFraction(1.0123), 1, 'the form around the file made it read 101%');
+  assert.equal(upload.clampFraction(-0.2), 0);
+  assert.equal(upload.clampFraction(Number.NaN), 0);
+  assert.equal(upload.clampFraction(0.42), 0.42);
+  const source = read('lib/proctoring/videoUpload.ts');
+  assert.match(source, /e\.loaded \/ e\.total/, 'progress is a fraction of the request, not of the file size');
+  assert.doesNotMatch(source, /loaded \/ Math\.max\(1, blob\.size\)/);
+  assert.match(read('components/proctoring/VideoAnswer.tsx'), /Math\.min\(100, Math\.max\(0, Math\.round\(upload\.progress \* 100\)\)\)/);
+});

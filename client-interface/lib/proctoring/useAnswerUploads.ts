@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { uploadVideoAnswer, type VideoUploadEndpoints } from '@/lib/proctoring/videoUpload';
+import { clampFraction, uploadVideoAnswer, type VideoUploadEndpoints } from '@/lib/proctoring/videoUpload';
 import { forgetTake, keepTake, takesFor } from '@/lib/proctoring/recordingStore';
 
 export type RecordingKind = 'voice' | 'video';
@@ -60,7 +60,16 @@ export function useAnswerUploads(
   const lastSession = useRef<string | null>(null);
 
   const patch = (questionId: string, next: Partial<UploadStatus> & { kind: RecordingKind }) =>
-    setStatus((cur) => ({ ...cur, [questionId]: { ...(cur[questionId] ?? { progress: 0, state: 'uploading' }), ...next } }));
+    // Never over 100%, and never backwards while the same send is running.
+    setStatus((cur) => {
+      const prev = cur[questionId] ?? { progress: 0, state: 'uploading' as const };
+      const merged = { ...prev, ...next };
+      if (next.progress !== undefined) {
+        const p = clampFraction(next.progress);
+        merged.progress = next.state === 'uploading' && prev.state === 'uploading' && p > 0 ? Math.max(prev.progress, p) : p;
+      }
+      return { ...cur, [questionId]: merged };
+    });
 
   const sendOnce = useCallback(async (sessionId: string, questionId: string, kind: RecordingKind, blob: Blob) => {
     const { video, voice } = targetsRef.current;
