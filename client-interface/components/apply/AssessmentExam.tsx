@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, Clock, Flag, LogOut } from 'lucide-react';
 import { useScrollLock } from '@/lib/hooks/useScrollLock';
+import { BlockOverlay, OverlayButton } from '@/components/proctoring/ProctorUI';
 
 /**
  * The exam view of an intake assessment: one question at a time, the clock
@@ -119,21 +120,16 @@ export function ExamShell({ children }: { children: ReactNode }) {
 /** They left the page and came back: the questions stay covered until they say they understand. */
 export function AwayOverlay({ count, onAcknowledge }: { count: number; onAcknowledge: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 p-6 backdrop-blur-sm" role="alertdialog" aria-modal="true" aria-label="You left the assessment">
-      <div className="w-full max-w-md rounded-2xl border border-amber-500/40 bg-slate-900 p-8 text-center">
-        <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full bg-amber-500/15"><LogOut className="h-8 w-8 text-amber-400" /></div>
-        <h2 className="text-xl font-semibold text-slate-100">You left the assessment</h2>
-        <p className="mt-2 text-sm text-slate-400">
-          Switching to another tab, window or app is not allowed. This was recorded for the reviewers
-          {count > 1 ? <>, and it has happened <span className="font-semibold text-amber-300">{count} times</span></> : ''}.
-          The clock kept running while you were away.
-        </p>
-        <p className="mt-3 text-sm text-slate-400">Stay on this page until you submit.</p>
-        <button type="button" onClick={onAcknowledge} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-700">
-          <Check className="h-4 w-4" />I understand, continue
-        </button>
-      </div>
-    </div>
+    <BlockOverlay
+      tone="amber"
+      icon={<LogOut className="h-8 w-8" />}
+      title="You left the assessment"
+      action={<OverlayButton onClick={onAcknowledge} icon={<Check className="h-5 w-5" />}>I understand, continue</OverlayButton>}
+      footnote={<p className="mt-4 text-xs leading-relaxed text-slate-500">Stay on this page until you submit.</p>}
+    >
+      Switching to another tab, window or app is not allowed during this assessment.
+      {count > 1 && <> This has happened <span className="font-semibold text-amber-700 dark:text-amber-300">{count} times</span>.</>}
+    </BlockOverlay>
   );
 }
 

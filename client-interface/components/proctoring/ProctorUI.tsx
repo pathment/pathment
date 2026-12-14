@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Laptop, Loader2, Maximize2, Monitor, MonitorOff, MonitorX, RotateCcw, VideoOff, WifiOff } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Laptop, Loader2, Maximize2, Monitor, MonitorOff, MonitorX, RotateCcw, ShieldCheck, VideoOff, WifiOff } from 'lucide-react';
 import type { ScreenShare, ScreenShareProblem } from '@/lib/proctoring/useScreenShare';
 
 /**
@@ -11,7 +11,8 @@ import type { ScreenShare, ScreenShareProblem } from '@/lib/proctoring/useScreen
  * offline; a device that can't take part; and a video that didn't send.
  *
  * `tone` follows the page: the interview studio is dark, quizzes are light.
- * The blocking overlays are always dark — they cover the page on purpose.
+ * The blocking overlays are a light card on a blurred, darkened page, so the
+ * questions behind them can't be read.
  */
 
 export type Tone = 'dark' | 'light';
@@ -97,40 +98,68 @@ export function DeviceProblemNotice({ problem, noun, tone = 'dark' }: { problem:
   );
 }
 
-/** A full-screen stop: nothing continues until the problem is fixed. */
-function BlockOverlay({ icon, title, children, action, footnote, tone = 'red' }: {
+/**
+ * A full-screen stop: nothing continues until the problem is fixed.
+ *
+ * A clear card on a heavily blurred backdrop, so the questions behind it
+ * can't be read. A coloured strip says how serious it is, one big button
+ * fixes it, and the strip at the bottom says the clock keeps running and
+ * that the stop is recorded.
+ */
+export function BlockOverlay({ icon, title, children, action, footnote, tone = 'red', clockRunning = true }: {
   icon: ReactNode; title: string; children: ReactNode; action?: ReactNode; footnote?: ReactNode; tone?: 'red' | 'amber';
+  /** Say the clock keeps running (off for a dialog the candidate opened themselves). */
+  clockRunning?: boolean;
 }) {
+  const t = tone === 'red'
+    ? { strip: 'bg-red-500', badge: 'bg-red-50 text-red-600 ring-red-100 dark:bg-red-500/15 dark:text-red-300 dark:ring-red-500/30' }
+    : { strip: 'bg-amber-400', badge: 'bg-amber-50 text-amber-600 ring-amber-100 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30' };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 backdrop-blur-sm p-6" role="alertdialog" aria-modal="true" aria-label={title}>
-      <div className={`max-w-md w-full text-center rounded-2xl border bg-slate-900 p-8 ${tone === 'red' ? 'border-red-500/40' : 'border-amber-500/40'}`}>
-        <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${tone === 'red' ? 'bg-red-500/15' : 'bg-amber-500/15'}`}>{icon}</div>
-        <h2 className="text-xl font-semibold text-slate-100">{title}</h2>
-        <div className="text-slate-400 mt-2 text-sm">{children}</div>
-        {action && <div className="mt-6">{action}</div>}
-        {footnote}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xl" role="alertdialog" aria-modal="true" aria-label={title}>
+      <div className="w-full max-w-md overflow-hidden rounded-3xl bg-card shadow-2xl ring-1 ring-black/5">
+        <div className={`h-1.5 ${t.strip}`} />
+        <div className="px-7 pb-7 pt-8 text-center sm:px-9">
+          <div className={`mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl ring-8 ${t.badge}`}>{icon}</div>
+          <h2 className="text-2xl font-semibold text-slate-900">{title}</h2>
+          <div className="mt-3 text-[15px] leading-relaxed text-slate-600">{children}</div>
+          {action && <div className="mt-7">{action}</div>}
+          {footnote}
+        </div>
+        {clockRunning && (
+          <div className="flex items-center justify-center gap-4 border-t border-slate-100 bg-slate-50 px-6 py-3 text-xs text-slate-500 dark:bg-white/5">
+            <span className="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-300"><Clock className="h-3.5 w-3.5" />The clock is still running</span>
+            <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5" />Recorded for the reviewers</span>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-const STILL_RUNNING = <span className="text-amber-300 font-medium">the clock is still running</span>;
+/** The one big button an overlay offers. */
+export function OverlayButton({ onClick, disabled, busy, icon, children }: {
+  onClick: () => void; disabled?: boolean; busy?: boolean; icon: ReactNode; children: ReactNode;
+}) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled || busy}
+      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-base font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50">
+      {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : icon}{children}
+    </button>
+  );
+}
+
+const hint = 'mt-4 text-xs leading-relaxed text-slate-500';
 
 /** The required camera went off: stop here until it's back. */
 export function CameraOffOverlay({ noun, onRetry }: { noun: Noun; onRetry: () => void }) {
   return (
     <BlockOverlay
-      icon={<VideoOff className="w-9 h-9 text-red-400" />}
+      icon={<VideoOff className="h-8 w-8" />}
       title="Your camera is off"
-      action={(
-        <button onClick={onRetry} className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-medium">
-          <RotateCcw className="w-4 h-4" /> Retry camera
-        </button>
-      )}
-      footnote={<p className="text-xs text-slate-500 mt-3">Nothing happening? Re-enable camera access for this site from your browser&apos;s address bar, then retry.</p>}
+      action={<OverlayButton onClick={onRetry} icon={<RotateCcw className="h-5 w-5" />}>Turn the camera back on</OverlayButton>}
+      footnote={<p className={hint}>Nothing happens? Click the camera icon in the address bar, allow the camera for this site, then press the button again.</p>}
     >
-      This {noun} requires your camera to stay on, and it looks like it was turned off or disconnected.
-      Turn it back on to continue — {STILL_RUNNING} and this pause is recorded for the reviewers.
+      This {noun} needs your camera on the whole time. It was turned off or disconnected, so your questions are hidden until it&apos;s back.
     </BlockOverlay>
   );
 }
@@ -139,17 +168,16 @@ export function CameraOffOverlay({ noun, onRetry }: { noun: Noun; onRetry: () =>
 export function ScreenOffOverlay({ noun, screen, onShared }: { noun: Noun; screen: ScreenShare; onShared: () => void }) {
   return (
     <BlockOverlay
-      icon={<MonitorOff className="w-9 h-9 text-red-400" />}
-      title="Your screen isn’t being shared"
+      icon={<MonitorOff className="h-8 w-8" />}
+      title="Share your screen again"
       action={(
-        <button onClick={async () => { if (await screen.start()) onShared(); }} disabled={screen.busy}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-medium disabled:opacity-50">
-          {screen.busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Monitor className="w-4 h-4" />} Share entire screen
-        </button>
+        <OverlayButton onClick={async () => { if (await screen.start()) onShared(); }} busy={screen.busy} icon={<Monitor className="h-5 w-5" />}>
+          Share entire screen
+        </OverlayButton>
       )}
-      footnote={screen.problem ? <ScreenProblem problem={screen.problem} /> : null}
+      footnote={screen.problem ? <ScreenProblem problem={screen.problem} tone="light" /> : <p className={hint}>In the window that opens, choose &ldquo;Entire screen&rdquo;, then press Share.</p>}
     >
-      This {noun} requires your entire screen to be shared the whole time. Share it again to continue — {STILL_RUNNING} and this pause is recorded for the reviewers.
+      This {noun} needs your entire screen shared the whole time. Sharing stopped, so your questions are hidden until you share it again.
     </BlockOverlay>
   );
 }
@@ -158,12 +186,11 @@ export function ScreenOffOverlay({ noun, screen, onShared }: { noun: Noun; scree
 export function SecondScreenOverlay({ noun }: { noun: Noun }) {
   return (
     <BlockOverlay
-      icon={<MonitorX className="w-9 h-9 text-red-400" />}
+      icon={<MonitorX className="h-8 w-8" />}
       title="Disconnect your second screen"
-      footnote={<p className="text-xs text-slate-500 mt-4">This goes away by itself once only one screen is connected.</p>}
+      footnote={<p className={hint}>This goes away by itself once only one screen is connected.</p>}
     >
-      This {noun} must be taken on one screen. Unplug the extra monitor or TV, or set your displays to
-      &ldquo;Duplicate&rdquo; (mirror) instead of &ldquo;Extend&rdquo;. Until then {STILL_RUNNING}, and this is recorded for the reviewers.
+      This {noun} must be taken on one screen. Unplug the extra monitor or TV, or set your displays to &ldquo;Duplicate&rdquo; instead of &ldquo;Extend&rdquo;.
     </BlockOverlay>
   );
 }
@@ -186,25 +213,27 @@ export function FullscreenRequiredOverlay({ noun, onEnter, onCannot }: {
   return (
     <BlockOverlay
       tone="amber"
-      icon={<Maximize2 className="w-9 h-9 text-amber-400" />}
-      title="Go back to fullscreen"
+      icon={<Maximize2 className="h-8 w-8" />}
+      title="Return to fullscreen"
       action={(
-        <button
+        <OverlayButton
           onClick={async () => { setBusy(true); const ok = await onEnter(); setBusy(false); if (!ok) setFailed((n) => n + 1); }}
-          disabled={busy}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-medium disabled:opacity-50">
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Maximize2 className="w-4 h-4" />} Return to fullscreen
-        </button>
+          busy={busy}
+          icon={<Maximize2 className="h-5 w-5" />}>
+          Go back to fullscreen
+        </OverlayButton>
       )}
       footnote={failed > 0 ? (
-        <p className="text-xs text-slate-400 mt-4">
+        <p className={hint}>
           Your browser didn&apos;t go fullscreen.{' '}
-          <button onClick={onCannot} className="underline text-slate-200 hover:text-white">Continue without it</button>
-          {' '}— the reviewers will see that you couldn&apos;t.
+          <button type="button" onClick={onCannot} className="font-medium text-slate-700 underline hover:text-slate-900">Continue without it</button>
+          . The reviewers will see that you couldn&apos;t.
         </p>
-      ) : null}
+      ) : (
+        <p className={hint}>Pressed Esc by mistake? That&apos;s fine, press the button. The screen sharing bar can stay where it is.</p>
+      )}
     >
-      This {noun} has to stay fullscreen. Leaving it is recorded for the reviewers, and the questions are hidden until you&apos;re back — {STILL_RUNNING}.
+      This {noun} runs in fullscreen. You left it, so your questions are hidden until you go back.
     </BlockOverlay>
   );
 }
@@ -228,20 +257,18 @@ export function UploadProblemDialog({ count, onRetry, onSubmitAnyway }: { count:
   return (
     <BlockOverlay
       tone="amber"
-      icon={<AlertTriangle className="w-9 h-9 text-amber-400" />}
-      title={count === 1 ? 'A video answer didn’t send' : `${count} video answers didn’t send`}
+      icon={<AlertTriangle className="h-8 w-8" />}
+      title={count === 1 ? 'A recording didn’t send' : `${count} recordings didn’t send`}
       action={(
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
-          <button onClick={onRetry} className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-medium">
-            <RotateCcw className="w-4 h-4" />Try again
-          </button>
-          <button onClick={onSubmitAnyway} className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-600 text-slate-200 text-sm hover:bg-slate-800">
+        <div className="space-y-2">
+          <OverlayButton onClick={onRetry} icon={<RotateCcw className="h-5 w-5" />}>Try again</OverlayButton>
+          <button type="button" onClick={onSubmitAnyway} className="w-full rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:hover:bg-white/5">
             Submit anyway
           </button>
         </div>
       )}
     >
-      Check your connection and try again. If you submit without {count === 1 ? 'it' : 'them'}, this page keeps trying for a few minutes — keep it open.
+      Check your connection and try again. If you submit without {count === 1 ? 'it' : 'them'}, this page keeps trying for a few minutes, so keep it open.
     </BlockOverlay>
   );
 }
