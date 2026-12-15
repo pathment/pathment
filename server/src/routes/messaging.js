@@ -44,7 +44,7 @@ router.post('/drafts/:draftId/reject', messagingController.rejectDraft);
 
 // RAG Documents
 router.get('/mentor/documents', messagingController.getMentorDocuments);
-router.post('/mentor/documents', upload.single('file'), messagingController.uploadMentorDocument);
+router.post('/mentor/documents', uploadMedia.withUploadErrors(upload.single('file')), messagingController.uploadMentorDocument);
 router.delete('/mentor/documents/:documentId', messagingController.deleteMentorDocument);
 
 module.exports = router;

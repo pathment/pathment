@@ -1,3 +1,4 @@
+const { AsyncResource } = require('async_hooks');
 const multer = require('multer');
 const path = require('path');
 const { ValidationError } = require('../utils/errors/errorTypes');
@@ -112,8 +113,13 @@ const uploadLarge = multer({
 /**
  * Wrap a multer handler so size/count limits and filter rejections surface as
  * clean 400 messages instead of a generic 500 "Something went wrong on our end".
+ *
+ * `next` is bound to the request's async context. Multer calls it from the
+ * connection's stream events, where the AsyncLocalStorage context is not the
+ * request's, so without this everything after an upload ran with no workspace.
  */
-const withUploadErrors = (handler) => (req, res, next) => {
+const withUploadErrors = (handler) => (req, res, unboundNext) => {
+  const next = AsyncResource.bind(unboundNext);
   handler(req, res, (err) => {
     if (!err) return next();
     if (err instanceof multer.MulterError) {
@@ -167,6 +173,23 @@ const uploadMedia = multer({
 
 /** `upload.singleSafeMedia('attachment')` — a picture or a clip, 10MB. */
 upload.singleSafeMedia = (field) => withUploadErrors(uploadMedia.single(field));
+
+/**
+ * One PNG or JPG with its own size cap and wording. Stops reading at the cap.
+ * The type here is only what the browser claims; the service reads the bytes.
+ */
+upload.singleSafeImage = (field, { maxBytes, typeMessage, sizeMessage }) => {
+  const handler = multer({
+    storage: storage,
+    // The parser also trips at exactly the limit, and exactly maxBytes is allowed.
+    limits: { fileSize: maxBytes + 1 },
+    fileFilter: (req, file, cb) => (['image/png', 'image/jpeg'].includes(file.mimetype)
+      ? cb(null, true)
+      : cb(new ValidationError(typeMessage))),
+  }).single(field);
+  return withUploadErrors((req, res, next) => handler(req, res, (err) =>
+    next(err && err.code === 'LIMIT_FILE_SIZE' ? new ValidationError(sizeMessage) : err)));
+};
 
 /** Exposed so the accepted-type lists can be asserted directly in tests. */
 upload.fileFilter = fileFilter;
