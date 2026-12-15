@@ -7,6 +7,13 @@ const WORKSPACE_MODELS = {
   DiscussionFeedback: 'discussion_feedback',
   HandoverPoolEntry: 'handover_pool_entries',
   ClanMove: 'clan_moves',
+  AbsenceCreditSetting: 'absence_credit_settings',
+  AbsenceCharge: 'absence_charges',
+  AbsenceSettlement: 'absence_settlements',
+  AbsenceEvent: 'absence_events',
+  AbsenceLeaveRequest: 'absence_leave_requests',
+  AbsenceCreditLimit: 'absence_credit_limits',
+  AbsenceCreditRequest: 'absence_credit_requests',
   Skill: 'skills',
   OpenSourceOrg: 'open_source_orgs',
   // ProductUpdate deliberately absent: "What's New" entries describe the

@@ -770,6 +770,10 @@ erDiagram
     USER ||--o| MENTEE_SCHEDULE : "follows (mentee)"
 ```
 
+Absence credits and fines live in the same folder (`AbsenceCredits.js`, migration 173): seven
+`absence_*` tables, every amount in whole minor units. The tables and the rules are described in
+[features/absence-credits.md](features/absence-credits.md).
+
 ---
 
 ## 11. Analytics (`models/analytics/`)
@@ -963,6 +967,7 @@ with `up`/`down`, run with `--rollback` to reverse). The latest is **053**. Nota
 | 051 | Scheduling timezones (`starts_at`/`timezone` on slots & meetings; `timezone` on templates/mentee schedules) |
 | 052 | Email-queue resilience (retry/backoff, DLQ, idempotency, `provider_message_id`) + `suppressed_emails` |
 | 053 | Roadmap chaining (`roadmap_links` graph + `enrollments.auto_advance_roadmaps`) |
+| 173 | Absence credits: clan settings, charges, settlements, leave requests, events, limits, access requests |
 
 > **First deploy note:** `npm run db:sync` builds the full schema from the models in one
 > shot (the models already encode every migration's end state), so a brand-new database does

@@ -38,6 +38,13 @@ async function cleanDb() {
   await sequelize.query('SET session_replication_role = replica');  // disable FK checks temporarily
   const tableOrder = [
     'clan_moves',
+    'absence_events',
+    'absence_settlements',
+    'absence_charges',
+    'absence_leave_requests',
+    'absence_credit_settings',
+    'absence_credit_limits',
+    'absence_credit_requests',
     'clan_join_requests',
     'task_feedback',
     'task_submission_files',

@@ -35,6 +35,7 @@ import { Avatar } from '@/components/shared/Avatar';
 import { useConfirm } from '@/lib/context/ConfirmContext';
 import { AttendanceSection } from '@/components/mentor/attendance/AttendanceSection';
 import { ReviewMeetingPanel } from '@/components/mentor/ReviewMeetingPanel';
+import { LeaveRequestsPanel, MentorAbsenceButton } from '@/components/absence/MentorAbsenceCredits';
 import { ReviewScheduleDrawer } from '@/components/mentor/ReviewScheduleDrawer';
 import { getViewerTimeZone } from '@/lib/utils/datetime';
 import { MobileReviewActionBar } from '@/components/mentor/MobileReviewActionBar';
@@ -1270,6 +1271,7 @@ export function ClanReview({
         <div className="flex items-center justify-end gap-1.5 sm:gap-2 flex-wrap">
           {!onRound && <button onClick={() => setScheduleOpen(true)} disabled={historical} title={historical ? HISTORICAL_TITLE : 'Recurring reviews'} className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-200 text-slate-700 text-xs sm:text-sm hover:bg-slate-50 inline-flex items-center gap-1 disabled:opacity-50"><CalendarClock className="w-3.5 h-3.5 sm:w-4 sm:h-4" /><span className="hidden sm:inline">Schedule</span></button>}
           {!onRound && <button onClick={openHistory} className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-200 text-slate-700 text-xs sm:text-sm hover:bg-slate-50 inline-flex items-center gap-1" title="Past reviews"><History className="w-3.5 h-3.5 sm:w-4 sm:h-4" /><span className="hidden sm:inline">History</span></button>}
+          {!onRound && <MentorAbsenceButton clanId={effectiveClanId} readOnly={historical} onExcused={loadSession} />}
           <button onClick={() => setAssigning(true)} disabled={historical} title={historical ? 'Completed programs are read-only' : 'Assign a task (t)'} className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-200 text-slate-700 text-xs sm:text-sm hover:bg-slate-50 inline-flex items-center gap-1 disabled:opacity-50"><Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />Assign task</button>
           <button onClick={() => setShowHelp(true)} className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:bg-slate-100 hidden sm:inline-flex" title="Shortcuts"><Keyboard className="w-4 h-4" /></button>
           {/* The live-review button lands here, from the meeting panel. */}
@@ -1323,6 +1325,8 @@ export function ClanReview({
           <span className="text-xs text-slate-400">· switch clans in the sidebar</span>
         </div>
       )}
+
+      {!onRound && <LeaveRequestsPanel clanId={effectiveClanId} readOnly={historical} onDecided={loadSession} />}
 
       {/* Live video (Jitsi): start the room, auto-attendance, contribution points.
           Idle it is a button in the header; live it is the call, here. */}

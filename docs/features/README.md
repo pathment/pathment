@@ -46,6 +46,7 @@ Every feature file follows the same template so things are easy to find and reme
 | [Enrollment & Progress](./enrollment-and-progress.md) | The enrollment lifecycle, the single source of truth for progress, mentor-confirmed completion, program reviews. |
 | [Blockers & Delays](./blockers-and-delays.md) | Friction inputs that make progress fair (accepted delays credit the mentee). |
 | [Scheduling & 1:1s](./scheduling.md) | Mentor availability, booking 1:1 meetings, meeting notes, schedule templates. |
+| [Absence credits](./absence-credits.md) | Paid extra: free absences per quarter, fines after that, collecting and correcting them, leave requests. |
 
 ### Communication & engagement
 | Feature | What it covers |

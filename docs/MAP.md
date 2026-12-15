@@ -25,7 +25,7 @@ server/             Express API, Sequelize models, workers, socket, public API v
   src/publicApi/    external API v1 (API-key auth, own error envelope)
   src/integrations/ API keys, pull connectors, field mapping, sync
   src/webhooks/     outgoing signed webhooks
-  scripts/migrations/  numbered, idempotent schema migrations (highest: 170)
+  scripts/migrations/  numbered, idempotent schema migrations (highest: 173)
   tests/            Jest, 172 test files
 client-interface/   Next.js App Router
   app/              routes, role-first: (auth) (public) admin mentor mentee platform …
@@ -58,6 +58,7 @@ here — see **Known documentation drift**.
 | Enrollment & progress (single source of truth) | `server/src/services/taskService.js` → `updateEnrollmentTaskStats` | [features/enrollment-and-progress.md](features/enrollment-and-progress.md) |
 | Blockers & delays | `server/src/routes/friction.js` | [features/blockers-and-delays.md](features/blockers-and-delays.md) |
 | Live clan review (Jitsi) | `server/src/services/reviewMeetingService.js`, `client-interface/lib/context/CallContext.tsx` | [COHORT-REVIEW-VIDEO.md](COHORT-REVIEW-VIDEO.md), [VIDEO-CAPACITY.md](VIDEO-CAPACITY.md) |
+| Absence credits & fines (paid extra) | `server/src/services/absence{CreditLedger,CreditAccess,CreditSettings,CreditView,Leave}Service.js`, `client-interface/components/absence/` · tests: `server/tests/absence/` | [features/absence-credits.md](features/absence-credits.md) |
 | Messaging & group chat | `server/src/services/messagingService.js`, `server/src/socket/index.js` | [features/messaging.md](features/messaging.md) |
 | Notifications & email queue | `server/src/services/{emailService,notificationOrchestrator,notificationScheduler}.js`, `server/src/workers/emailWorker.js` | [features/notifications-and-email.md](features/notifications-and-email.md), [decisions/0001](decisions/0001-postgres-is-the-job-queue.md) |
 | Community feed | `server/src/routes/community.js` | [features/community.md](features/community.md) |

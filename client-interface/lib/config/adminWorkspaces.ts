@@ -4,6 +4,8 @@ export interface AdminWorkspaceTab {
   permission?: string;
   /** Shown when the user holds ANY of these (e.g. every pool.* permission). */
   anyOf?: string[];
+  /** A paid extra the workspace must have for this tab to be shown. */
+  feature?: string;
 }
 
 /** Any one of these opens Selection pools — operators and reviewers alike. */
@@ -187,6 +189,13 @@ export const adminWorkspaces: { label: string; tabs: AdminWorkspaceTab[] }[] = [
         href: "/admin/follow-ups",
         label: "Follow-ups",
         permission: "analytics.view",
+      },
+      {
+        // A paid extra: the tab is only there for a workspace that has it.
+        href: "/admin/absence-credits",
+        label: "Absence credits",
+        permission: "analytics.view",
+        feature: "absenceCredits",
       },
     ],
   },

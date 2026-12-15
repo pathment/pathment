@@ -63,6 +63,10 @@ EXTENSION_HANDLED: 'extension_handled',
   // calendar .ics is enqueued separately by the scheduling services)
   REVIEW_SCHEDULED: 'review_scheduled',
   REVIEW_REMINDER: 'review_reminder',
+  ABSENCE_CREDITS_UPDATE: 'absence_credits_update',
+  ABSENCE_LEAVE_REQUESTED: 'absence_leave_requested',
+  ABSENCE_LEAVE_DECIDED: 'absence_leave_decided',
+  ABSENCE_CREDITS_ACCESS: 'absence_credits_access',
   ADMIN_MEETING_INVITE: 'admin_meeting_invite',
   ADMIN_MEETING_REMINDER: 'admin_meeting_reminder',
   // Group discussion meetings: scheduled (in-app; the email + .ics is sent by
@@ -577,6 +581,33 @@ const NOTIFICATION_MATRIX = {
     preferenceKey: 'review_reminder',
     channels: { inApp: true, email: false, chat: false }
   },
+  // Absence credits: a credit used, a fine added, a payment recorded, a
+  // correction. It is about the mentee's money, so it is emailed every time.
+  [NOTIFICATION_EVENTS.ABSENCE_CREDITS_UPDATE]: {
+    type: 'system',
+    audience: 'mentee',
+    preferenceKey: 'absence_credits_update',
+    channels: { inApp: true, email: true, chat: false }
+  },
+  [NOTIFICATION_EVENTS.ABSENCE_LEAVE_REQUESTED]: {
+    type: 'system',
+    audience: 'mentor',
+    preferenceKey: 'absence_leave_requested',
+    channels: { inApp: true, email: true, chat: false }
+  },
+  [NOTIFICATION_EVENTS.ABSENCE_LEAVE_DECIDED]: {
+    type: 'system',
+    audience: 'mentee',
+    preferenceKey: 'absence_leave_decided',
+    channels: { inApp: true, email: true, chat: false }
+  },
+  // Asking for the paid extra, and hearing that it is ready.
+  [NOTIFICATION_EVENTS.ABSENCE_CREDITS_ACCESS]: {
+    type: 'system',
+    audience: 'any',
+    preferenceKey: 'absence_credits_access',
+    channels: { inApp: true, email: true, chat: false }
+  },
   // Admin-hosted meeting invite / reminder — in-app only here; the calendar
   // invite email (+ .ics) is enqueued directly by adminMeetingService.
   [NOTIFICATION_EVENTS.ADMIN_MEETING_INVITE]: {
@@ -663,6 +694,10 @@ const EMAIL_PREFERENCE_CATEGORIES = [
   { group: 'Program', key: 'new_mentee_in_clan', label: 'A new mentee joins my clan' },
   { group: 'Program', key: 'promotion_nominated', label: 'A mentee is nominated for promotion (admins)' },
   { group: 'Program', key: 'standing_clan_request_created', label: 'A mentor requests a standing clan (admins)' },
+  { group: 'Absence credits', key: 'absence_credits_update', label: 'An absence credit, fine or payment of mine changes' },
+  { group: 'Absence credits', key: 'absence_leave_decided', label: 'My leave request is answered' },
+  { group: 'Absence credits', key: 'absence_leave_requested', label: 'A mentee asks for leave' },
+  { group: 'Absence credits', key: 'absence_credits_access', label: 'Absence credits are requested or ready' },
   { group: 'Milestones', key: 'completion_ready_for_signoff', label: 'Completion is ready for sign-off' },
   { group: 'Milestones', key: 'program_completed', label: 'A program is completed' },
   { group: 'Milestones', key: 'certificate_awarded', label: 'A certificate is awarded to me' },

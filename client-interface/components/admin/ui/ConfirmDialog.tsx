@@ -34,7 +34,8 @@ export function ConfirmDialog({
       : 'bg-brand-600 hover:bg-brand-700 focus:ring-brand-500';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    // Above every drawer: a question asked from inside one has to be on top of it.
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/40 backdrop-blur-sm"

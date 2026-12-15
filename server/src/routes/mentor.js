@@ -16,6 +16,10 @@ const { authenticate, authorize } = require('../middlewares/auth');
 const { requirePermission, requirePermissionAnyScope, requirePermissionMinScope } = require('../middlewares/authz');
 const { PERMISSIONS } = require('../config/permissions');
 
+const absence = require('../controllers/absenceCreditController');
+const absenceSchema = require('../validations/absenceCreditValidation');
+const { validateBody, validateParams, validateQuery } = require('../middlewares/validate');
+
 const mentorOnly = [authenticate, authorize(['mentor', 'admin'])];
 
 /**
@@ -85,6 +89,18 @@ router.post('/mentee/:id/notes', mentorOnly, cohortController.logMeetingNote);
 router.post('/mentee/:id/attendance', mentorOnly, cohortController.setAttendance);
 router.get('/mentee/:id/attendance/history', mentorOnly, cohortController.getMenteeAttendanceHistory);
 router.get('/review/attendance', authenticate, authorize(['mentor', 'admin']), cohortController.getReviewAttendance);
+
+// Absence credits and fines for one clan (docs/features/absence-credits.md). The
+// clan comes from `clanId`, and the controller checks the caller mentors it.
+router.get('/absence-credits', mentorOnly, validateQuery(absenceSchema.clan), absence.mentorView);
+router.post('/absence-credits/request', mentorOnly, absence.requestAccess);
+router.post('/absence-credits/enable', mentorOnly, validateBody(absenceSchema.clan), absence.enable);
+router.post('/absence-credits/disable', mentorOnly, validateBody(absenceSchema.clan), absence.disable);
+router.put('/absence-credits/settings', mentorOnly, validateBody(absenceSchema.settings), absence.updateSettings);
+router.get('/absence-credits/people/:menteeId', mentorOnly, validateParams(absenceSchema.menteeParams), validateQuery(absenceSchema.clan), absence.mentorPerson);
+router.post('/absence-credits/people/:menteeId/settle', mentorOnly, validateParams(absenceSchema.menteeParams), validateBody(absenceSchema.settle), absence.mentorSettle);
+router.post('/absence-credits/people/:menteeId/waive', mentorOnly, validateParams(absenceSchema.menteeParams), validateBody(absenceSchema.waive), absence.mentorWaive);
+router.post('/absence-credits/leave/:id/decide', mentorOnly, validateParams(absenceSchema.idParams), validateBody(absenceSchema.decideLeave), absence.decideLeave);
 
 // Dated, saved, editable cohort-review sessions (full history). `today` and the
 // bare collection are declared before `:id` so they aren't captured as an id.

@@ -26,6 +26,8 @@ export const menteeWorkspaces = [
       // roadblocks, not buried in Settings where nobody would look for it.
       { href: "/mentee/clan", label: "My clan" },
       { href: "/mentee/blockers", label: "Roadblocks" },
+      // Only for a mentee whose clan uses it (MenteeWorkspaceTabs).
+      { href: "/mentee/absence-credits", label: "Absence credits" },
     ],
   },
   {

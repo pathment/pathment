@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Search, CornerDownLeft, ShieldCheck } from 'lucide-react';
 import { UserRole } from '@/lib/types';
 import { getFlatNavItems, FlatNavItem } from '@/lib/config/navigation';
+import { useAbsenceCreditsEnabled } from '@/lib/hooks/useAbsenceCredits';
 import { usePermissions } from '@/lib/hooks/usePermissions';
 import { useNavPreferences } from '@/lib/hooks/shared';
 import { workspacePath } from '@/lib/services/workspace-scope';
@@ -19,6 +20,7 @@ export function CommandPalette({ role }: { role: UserRole }) {
   const router = useRouter();
   const { can, canAny, canAccessAdmin, loading: permsLoading } = usePermissions();
   const { recordUsage } = useNavPreferences(role);
+  const absenceCredits = useAbsenceCreditsEnabled();
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -29,6 +31,7 @@ export function CommandPalette({ role }: { role: UserRole }) {
   // Every destination this user is allowed to reach (same filter as the sidebar).
   const pages = useMemo<FlatNavItem[]>(() => {
     const items = getFlatNavItems(role).filter((item) => {
+      if (item.path.endsWith('/absence-credits') && !absenceCredits) return false;
       if (permsLoading) return true;
       if (item.requiresAdminArea && !canAccessAdmin) return false;
       if (item.permission && !can(item.permission)) return false;
@@ -40,7 +43,7 @@ export function CommandPalette({ role }: { role: UserRole }) {
       items.push({ path: '/admin', label: 'Admin area', icon: ShieldCheck });
     }
     return items;
-  }, [role, permsLoading, canAccessAdmin, can, canAny]);
+  }, [role, permsLoading, canAccessAdmin, can, canAny, absenceCredits]);
 
   // Filter + rank by the query (matches label and group/section name).
   const results = useMemo(() => {

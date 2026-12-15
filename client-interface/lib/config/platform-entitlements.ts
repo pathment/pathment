@@ -18,6 +18,8 @@ export const SHIPPED_FEATURES = new Set([
   'aiEvaluation',
   'advancedAnalytics',
   'programCompletionStanding',
+  // A paid extra in no plan: turned on for one workspace with a feature override.
+  'absenceCredits',
   // Enforced for workspace logo/brand-color editing, though not advertised publicly.
   'customBranding',
 ]);
@@ -42,6 +44,7 @@ export const ENTITLEMENT_LABELS: Record<string, string> = {
   advancedAnalytics: 'Advanced analytics',
   programCompletionStanding: 'Completion standing',
   customBranding: 'Custom branding',
+  absenceCredits: 'Absence credits',
 };
 
 export const entitlementLabel = (key: string): string => ENTITLEMENT_LABELS[key] || key;

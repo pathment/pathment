@@ -5,7 +5,9 @@ const promotionController = require('../controllers/promotionController');
 const reviewLockController = require('../controllers/reviewLockController');
 const reviewRecordsController = require('../controllers/reviewRecordsController');
 const adminMeetingController = require('../controllers/adminMeetingController');
-const { validateBody, validateQuery } = require('../middlewares/validate');
+const { validateBody, validateQuery, validateParams } = require('../middlewares/validate');
+const absence = require('../controllers/absenceCreditController');
+const absenceSchema = require('../validations/absenceCreditValidation');
 const { adminSchemas } = require('../validations/adminValidation');
 const { authenticate, authorize } = require('../middlewares/auth');
 const { requirePermission, requirePermissionMinScope } = require('../middlewares/authz');
@@ -205,6 +207,21 @@ router.get(
   requirePermissionMinScope(PERMISSIONS.ANALYTICS_VIEW),
   reviewRecordsController.detail
 );
+
+// ── Absence credits and fines ────────────────────────────────────────────────
+// Reading is analytics; moving money needs mentee.manage; the limits are the
+// workspace's own (system.settings, checked in the service).
+const absenceRead = [authenticate, requirePermissionMinScope(PERMISSIONS.ANALYTICS_VIEW)];
+const absenceManage = [authenticate, requirePermissionMinScope(PERMISSIONS.MENTEE_MANAGE, 'program')];
+const absencePerson = '/absence-credits/clans/:clanId/people/:menteeId';
+router.get('/absence-credits', absenceRead, validateQuery(absenceSchema.period), absence.adminView);
+router.get('/absence-credits/activity', absenceRead, validateQuery(absenceSchema.activity), absence.adminActivity);
+router.get('/absence-credits/limits', absenceRead, absence.adminLimits);
+router.put('/absence-credits/limits', authenticate, validateBody(absenceSchema.limits), absence.saveLimits);
+router.get(absencePerson, absenceRead, validateParams(absenceSchema.clanPersonParams), absence.adminPerson);
+router.post(`${absencePerson}/settle`, absenceManage, validateParams(absenceSchema.clanPersonParams), validateBody(absenceSchema.settle), absence.adminSettle);
+router.post(`${absencePerson}/waive`, absenceManage, validateParams(absenceSchema.clanPersonParams), validateBody(absenceSchema.waive), absence.adminWaive);
+router.post(`${absencePerson}/settlements/:settlementId/undo`, absenceManage, validateParams(absenceSchema.undoParams), absence.adminUndo);
 
 // ── Admin-hosted live meetings ───────────────────────────────────────────────
 // Schedule/host org broadcasts with audience control (mentors / clan / both).

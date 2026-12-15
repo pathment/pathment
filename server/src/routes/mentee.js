@@ -6,6 +6,9 @@ const taskProgressController = require('../controllers/taskProgressController');
 const mentorshipPauseController = require('../controllers/mentorshipPauseController');
 const reviewMeetingController = require('../controllers/reviewMeetingController');
 const { authenticate, authorize } = require('../middlewares/auth');
+const absence = require('../controllers/absenceCreditController');
+const absenceSchema = require('../validations/absenceCreditValidation');
+const { validateBody, validateParams } = require('../middlewares/validate');
 
 /**
  * Mentee-area routes - scoped to the logged-in mentee (distinct from the
@@ -34,5 +37,10 @@ router.get('/pause-state', authenticate, mentorshipPauseController.selfPauseStat
 router.get('/review/active', authenticate, reviewMeetingController.active);
 router.post('/review/:id/join', authenticate, reviewMeetingController.join);
 router.post('/review/:id/leave', authenticate, reviewMeetingController.leave);
+
+// Absence credits: my own balance per clan, and asking to miss a review.
+router.get('/absence-credits', authenticate, absence.menteeView);
+router.post('/absence-credits/leave', authenticate, validateBody(absenceSchema.leave), absence.requestLeave);
+router.delete('/absence-credits/leave/:id', authenticate, validateParams(absenceSchema.idParams), absence.cancelLeave);
 
 module.exports = router;

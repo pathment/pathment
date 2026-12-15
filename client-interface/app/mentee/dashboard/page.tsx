@@ -25,6 +25,7 @@ import {
 import { ProgressBar, StatusBadge } from "@/components/admin/ui";
 import { MentorFeedbackDrawer } from "@/components/mentee/MentorFeedbackDrawer";
 import { ActivityCard } from "@/components/shared/ActivityCard";
+import { MyAbsenceCard } from "@/components/absence/MyAbsenceCard";
 import { RecurringRitualsCard } from "@/components/mentee/RecurringRitualsCard";
 import { PlanStripCard } from "@/components/mentor/PlanStripCard";
 import { AnnouncementsCard } from "@/components/shared/AnnouncementsCard";
@@ -422,6 +423,8 @@ function MenteeDashboardInner() {
       <section aria-label="Your plan for today" className="mt-6">
         <PlanStripCard menteeId="me" clanId={menteeActiveClanId || null} compact own />
       </section>
+
+      <MyAbsenceCard clanId={menteeActiveClanId || null} />
 
       {/* Recurring rituals (from your schedule) */}
       <RecurringRitualsCard />

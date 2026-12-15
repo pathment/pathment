@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Loader2, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+import { AbsenceExtraCard } from '@/components/absence/AbsenceExtraCard';
 import { useOrganization } from '@/lib/context/OrganizationContext';
 import { organizationsApi, type Plan } from '@/lib/services/organizations-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
@@ -11,7 +12,7 @@ import { useConfirm } from '@/lib/context/ConfirmContext';
 const LABELS: Record<string, string> = {
   certificates: 'Certificates', aiEvaluation: 'AI evaluation', customBranding: 'Custom branding',
   customDomain: 'Custom domain', advancedAnalytics: 'Advanced analytics', sso: 'Single sign-on',
-  programCompletionStanding: 'Standing clan requests',
+  programCompletionStanding: 'Standing clan requests', absenceCredits: 'Absence credits',
 };
 
 /** Plans are billed on participants (mentees); mentors and admins never count. */
@@ -202,6 +203,7 @@ export function PlansSettingsTab() {
           </article>
         ); })}
       </div>
+      <AbsenceExtraCard canManage={canManage} />
     </div>
   );
 }

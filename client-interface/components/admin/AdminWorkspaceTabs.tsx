@@ -3,10 +3,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import { adminWorkspaces, matchesAdminTab } from "@/lib/config/adminWorkspaces";
+import { useAbsenceCreditsEnabled } from "@/lib/hooks/useAbsenceCredits";
 import { logicalPathname, workspacePath } from "@/lib/services/workspace-scope";
 export function AdminWorkspaceTabs() {
   const pathname = logicalPathname(usePathname());
   const { can, canAny, loading } = usePermissions();
+  const absenceCredits = useAbsenceCreditsEnabled();
   const group = adminWorkspaces.find((group) =>
     group.tabs.some((tab) => matchesAdminTab(pathname, tab.href)),
   );
@@ -14,7 +16,8 @@ export function AdminWorkspaceTabs() {
   // Same rule as the sidebar: a tab may name one permission, or several of
   // which any one will do.
   const tabs = group.tabs.filter(
-    (tab) => (!tab.permission || can(tab.permission)) && (!tab.anyOf || canAny(tab.anyOf)),
+    (tab) => (!tab.permission || can(tab.permission)) && (!tab.anyOf || canAny(tab.anyOf))
+      && (tab.feature !== "absenceCredits" || absenceCredits || matchesAdminTab(pathname, tab.href)),
   );
   return (
     <div className="mb-7">

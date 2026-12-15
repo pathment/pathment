@@ -1,0 +1,308 @@
+'use client';
+
+import { useState } from 'react';
+import { ArrowLeft, ChevronRight, HandCoins, Loader2, Search } from 'lucide-react';
+import { toast } from 'sonner';
+import { Drawer } from '@/components/shared/Drawer';
+import { Person } from '@/components/shared/Person';
+import { SelectMenu } from '@/components/shared/SelectMenu';
+import { TabBar } from '@/components/admin/ui';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useConfirm } from '@/lib/context/ConfirmContext';
+import { useMentorAbsenceCredits } from '@/lib/hooks/useAbsenceCredits';
+import { qk, useInvalidate } from '@/lib/query';
+import { absenceCreditsApi } from '@/lib/services/absence-credits-api';
+import type { AbsencePerson, MentorAbsenceView } from '@/lib/types/absence-credits';
+import { addTotals, amountText, formatDay, formatBalance, formatMoney, parseAmount } from '@/lib/utils/absence-credits';
+import { extractApiErrorMessage } from '@/lib/utils/api-error';
+import { AbsencePersonPanel } from './AbsencePersonPanel';
+import { fieldClass, Pill, primaryButton, quietButton } from './AbsenceParts';
+
+const headerButton = 'px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-200 text-slate-700 text-xs sm:text-sm hover:bg-slate-50 inline-flex items-center gap-1 disabled:opacity-50';
+
+/**
+ * The absence credits button on Clan Review, and everything behind it.
+ *
+ * One button walks the whole way: ask for the paid extra, wait for the admin,
+ * wait for Pathment, turn it on for this clan, then open the drawer. It always
+ * says which of those it is, so nobody has to guess why it does nothing yet.
+ */
+export function MentorAbsenceButton({ clanId, readOnly, onExcused }: { clanId: string | null; readOnly: boolean; onExcused: () => void }) {
+  const { data } = useMentorAbsenceCredits(clanId);
+  const invalidate = useInvalidate();
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  // A selection round has no weekly reviews to miss, so it never offers this.
+  if (!clanId || !data || data.clan.kind === 'pool') return null;
+
+  const { access, settings, defaults } = data;
+  const act = async (work: () => Promise<unknown>, done: string, then?: () => void) => {
+    setBusy(true);
+    try { await work(); await invalidate(qk.absence.all); toast.success(done); then?.(); }
+    catch (e) { toast.error(extractApiErrorMessage(e, 'That did not work. Please try again.')); }
+    finally { setBusy(false); }
+  };
+  const openDrawer = () => { void invalidate(qk.absence.all); setOpen(true); };
+
+  let label = 'Absence credits';
+  let tip = '';
+  let onClick: (() => void) | null = openDrawer;
+  if (!settings && access.status === 'active') {
+    label = 'Enable credits';
+    tip = defaults
+      ? `Turns this on for ${data.clan.name}: ${defaults.freeCredits} free absences each quarter, then ${formatMoney(defaults.fineMinor, defaults.currency)} for each missed review. It counts from today only, and your mentees are told. You can change the amounts afterwards.`
+      : '';
+    onClick = () => act(() => absenceCreditsApi.mentor.enable(clanId), `Absence credits are on for ${data.clan.name}`, () => setOpen(true));
+  } else if (!settings && access.status === 'requested') {
+    label = 'Waiting for admin';
+    tip = `${access.requestedBy || 'A mentor'} asked for absence credits. Your workspace admin has to confirm it first.`;
+    onClick = null;
+  } else if (!settings && access.status === 'confirmed') {
+    label = 'Waiting for Pathment';
+    tip = 'Your admin confirmed. Pathment will turn it on, and you will be told when you can use it.';
+    onClick = null;
+  } else if (!settings) {
+    label = 'Request absence credits';
+    tip = `Give mentees a few free absences each quarter, then add a fine for each review they miss. This is a paid extra, so your admin is asked first.${access.declined ? ' Your admin declined the last request.' : ''}`;
+    onClick = () => act(absenceCreditsApi.mentor.request, 'Your admin has been asked');
+  }
+  const waitingLeave = data.leave.length;
+  const blocked = !onClick || busy || (readOnly && !settings);
+
+  const button = (
+    <button
+      type="button"
+      // aria-disabled, not disabled: a disabled button gets no hover, and the
+      // tooltip is the only place that says what is being waited for.
+      aria-disabled={blocked || undefined}
+      onClick={() => { if (!blocked) onClick?.(); else if (tip && !busy) toast.message(tip); }}
+      className={`${headerButton} ${blocked ? 'opacity-60' : ''}`}
+    >
+      {busy ? <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" /> : <HandCoins className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+      <span>{label}</span>
+      {waitingLeave > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold text-white" aria-label={`${waitingLeave} leave requests`}>{waitingLeave}</span>}
+    </button>
+  );
+
+  return (
+    <>
+      {tip ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{button}</TooltipTrigger>
+          <TooltipContent sideOffset={6} className="max-w-72 text-left leading-relaxed">{tip}</TooltipContent>
+        </Tooltip>
+      ) : button}
+      {settings && <AbsenceDrawer open={open} onClose={() => setOpen(false)} view={data} readOnly={readOnly} onExcused={onExcused} />}
+    </>
+  );
+}
+
+function AbsenceDrawer({ open, onClose, view, readOnly, onExcused }: {
+  open: boolean; onClose: () => void; view: MentorAbsenceView; readOnly: boolean; onExcused: () => void;
+}) {
+  const [tab, setTab] = useState('people');
+  const [menteeId, setMenteeId] = useState<string | null>(null);
+  const person = view.people.find((p) => p.menteeId === menteeId) || null;
+  const close = () => { setMenteeId(null); setTab('people'); onClose(); };
+
+  return (
+    <Drawer
+      open={open}
+      onClose={close}
+      width="lg"
+      zClass="z-[70]" // over the phone header, which would hide the title and the close button
+      title={person ? person.name : 'Absence credits'}
+      subtitle={person ? `${view.clan.name}${person.inClan ? '' : ' · left the clan'}` : view.clan.name}
+      headerMeta={person
+        ? <button type="button" onClick={() => setMenteeId(null)} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline"><ArrowLeft className="h-4 w-4" />Everyone</button>
+        : <TabBar tabs={[{ id: 'people', label: 'People' }, { id: 'settings', label: 'Settings' }]} activeTab={tab} onChange={setTab} variant="pill" />}
+    >
+      {person ? (
+        <AbsencePersonPanel scope="mentor" clanId={view.clan.id} menteeId={person.menteeId} onExcused={onExcused} />
+      ) : tab === 'people' ? (
+        <PeopleTab view={view} onOpen={setMenteeId} />
+      ) : (
+        <SettingsTab key={`${view.clan.id}:${view.settings?.enabled}`} view={view} readOnly={readOnly} />
+      )}
+    </Drawer>
+  );
+}
+
+const FILTERS = [
+  { value: '', label: 'Everyone' },
+  { value: 'owes', label: 'Owes money' },
+  { value: 'out', label: 'Out of credits' },
+];
+
+function PeopleTab({ view, onOpen }: { view: MentorAbsenceView; onOpen: (id: string) => void }) {
+  const [filter, setFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const settings = view.settings!;
+  const owes = (p: AbsencePerson) => Object.keys(p.owed).length > 0;
+  const rows = view.people
+    .filter((p) => (filter === 'owes' ? owes(p) : filter === 'out' ? p.inClan && p.creditsLeft === 0 : true))
+    .filter((p) => p.name.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) => b.unpaidFines - a.unpaidFines || b.absences - a.absences || a.name.localeCompare(b.name));
+
+  return (
+    <div className="space-y-4">
+      {!settings.enabled || view.access.status !== 'active' ? (
+        <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          Counting is off for this clan. Amounts that are already open can still be settled here.
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {settings.freeCredits === 0 ? 'No free absences' : `${settings.freeCredits} free ${settings.freeCredits === 1 ? 'absence' : 'absences'} a quarter`}, then {formatMoney(settings.fineMinor, settings.currency)} each. An absence counts {view.correctionHours} hours after the review is finished, so a wrong mark can be fixed first.
+        </p>
+      )}
+      <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-muted/50 px-4 py-3">
+        <span className="text-sm text-muted-foreground">Owed in this clan</span>
+        <span className="font-semibold text-foreground tabular-nums">{formatBalance(addTotals(view.people.map((p) => p.owed)), 'to give back')}</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <label className="relative min-w-40 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search a name" aria-label="Search a name" className={`${fieldClass} pl-9`} />
+        </label>
+        <SelectMenu className="w-44" value={filter} onChange={setFilter} options={FILTERS} ariaLabel="Show" />
+      </div>
+      {!rows.length ? <p className="py-8 text-center text-sm text-muted-foreground">{view.people.length ? 'Nobody matches.' : 'There are no mentees in this clan yet.'}</p> : (
+        <ul className="divide-y divide-border rounded-2xl border border-border">
+          {rows.map((p) => (
+            <li key={p.menteeId}>
+              <button type="button" onClick={() => onOpen(p.menteeId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                <Person
+                  className="flex-1" person={{ name: p.name }}
+                  secondary={p.inClan ? `${p.creditsLeft} ${p.creditsLeft === 1 ? 'credit' : 'credits'} left · ${p.absences} ${p.absences === 1 ? 'absence' : 'absences'}` : 'Left the clan'}
+                />
+                {owes(p) ? <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">{formatBalance(p.owed, 'to give back')}</span>
+                  : p.inClan && p.creditsLeft === 0 && settings.freeCredits > 0 ? <Pill tone="warn">No credits left</Pill> : null}
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function SettingsTab({ view, readOnly }: { view: MentorAbsenceView; readOnly: boolean }) {
+  const confirm = useConfirm();
+  const invalidate = useInvalidate();
+  const settings = view.settings!;
+  const [currency, setCurrency] = useState(settings.currency);
+  const [fine, setFine] = useState(amountText(settings.fineMinor));
+  const [credits, setCredits] = useState(String(settings.freeCredits));
+  const [busy, setBusy] = useState<string | null>(null);
+  const on = settings.enabled && view.access.status === 'active';
+
+  const chosen = view.currencies.find((c) => c.code === currency)!;
+  const fineMinor = parseAmount(fine);
+  const problem = !fineMinor ? 'Enter an amount above zero, like 500 or 4.50'
+    : fineMinor > chosen.limitMinor ? `Your admin allows up to ${formatMoney(chosen.limitMinor, currency)}` : null;
+  const changed = currency !== settings.currency || fineMinor !== settings.fineMinor || Number(credits) !== settings.freeCredits;
+
+  const run = async (key: string, work: () => Promise<unknown>, done: string) => {
+    setBusy(key);
+    try { await work(); toast.success(done); }
+    catch (e) { toast.error(extractApiErrorMessage(e, 'Nothing was saved. Please try again.')); }
+    finally { await invalidate(qk.absence.all); setBusy(null); }
+  };
+  const turnOff = async () => {
+    if (!await confirm({
+      title: `Turn this off for ${view.clan.name}?`,
+      description: 'Reviews held while it is off are never counted, even if you turn it on again later. Amounts already open stay open until you settle them.',
+      confirmLabel: 'Turn off', variant: 'danger',
+    })) return;
+    await run('toggle', () => absenceCreditsApi.mentor.disable(view.clan.id), 'Turned off');
+  };
+
+  if (!on) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">Counting is off for {view.clan.name}. Turning it on counts from that day, never the reviews in between.</p>
+        {view.access.status === 'active'
+          ? <button type="button" disabled={readOnly || busy !== null} onClick={() => run('toggle', () => absenceCreditsApi.mentor.enable(view.clan.id), 'Turned on')} className={primaryButton}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Turn on</button>
+          : <p className="text-sm text-muted-foreground">This workspace no longer has absence credits. Ask your admin.</p>}
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="space-y-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (problem || !changed || busy) return;
+        void run('save', () => absenceCreditsApi.mentor.saveSettings(view.clan.id, { fineMinor: fineMinor!, currency, freeCredits: Number(credits) }), 'Saved. Your mentees are told.');
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block text-sm font-medium text-foreground">
+          Fine per absence
+          <input value={fine} onChange={(e) => setFine(e.target.value)} inputMode="decimal" aria-invalid={!!problem} aria-describedby="absence-fine-help" className={`${fieldClass} mt-1.5 font-normal`} />
+        </label>
+        <div>
+          <p className="mb-1.5 text-sm font-medium text-foreground">Currency</p>
+          <SelectMenu
+            value={currency} disabled={view.currencyLocked} ariaLabel="Currency"
+            onChange={(code) => { setCurrency(code); setFine(amountText(view.currencies.find((c) => c.code === code)!.defaultFineMinor)); }}
+            options={view.currencies.map((c) => ({ value: c.code, label: `${c.code} · ${c.name}` }))}
+          />
+        </div>
+      </div>
+      <p id="absence-fine-help" role={problem ? 'alert' : undefined} className={`-mt-2 text-xs ${problem ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
+        {problem || `Your admin allows up to ${formatMoney(chosen.limitMinor, currency)}. A new fine applies to absences from now on.`}
+        {view.currencyLocked && ' The currency can change once nobody has an open amount.'}
+      </p>
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-foreground">Free absences each quarter</p>
+        <SelectMenu value={credits} onChange={setCredits} ariaLabel="Free absences each quarter"
+          options={Array.from({ length: view.maxFreeCredits + 1 }, (_, n) => ({ value: String(n), label: n === 0 ? 'None' : String(n) }))} />
+        <p className="mt-1.5 text-xs text-muted-foreground">Unused ones do not carry over. Excused absences never use one.</p>
+      </div>
+      <p className="text-sm text-muted-foreground">Counting since {formatDay(settings.startedOn)}.</p>
+      <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-4">
+        <button type="button" onClick={turnOff} disabled={busy !== null} className={quietButton}>Turn off</button>
+        <button type="submit" disabled={!!problem || !changed || readOnly || busy !== null} className={primaryButton}>{busy === 'save' && <Loader2 className="h-4 w-4 animate-spin" />}Save</button>
+      </div>
+    </form>
+  );
+}
+
+/** Leave requests waiting for an answer, on Clan Review itself. Nothing at all when there are none. */
+export function LeaveRequestsPanel({ clanId, readOnly, onDecided }: { clanId: string | null; readOnly: boolean; onDecided: () => void }) {
+  const { data } = useMentorAbsenceCredits(clanId);
+  const invalidate = useInvalidate();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!clanId || !data?.leave.length) return null;
+
+  const decide = async (id: string, approved: boolean) => {
+    setBusy(id);
+    try { await absenceCreditsApi.mentor.decideLeave(clanId, id, approved); toast.success(approved ? 'Leave approved' : 'Leave declined'); onDecided(); }
+    catch (e) { toast.error(extractApiErrorMessage(e, 'Your answer was not saved. Please try again.')); }
+    finally { await invalidate(qk.absence.all); setBusy(null); }
+  };
+
+  return (
+    <section aria-label="Leave requests" className="rounded-2xl border border-border bg-card">
+      <h2 className="border-b border-border px-5 py-3 text-sm font-semibold text-foreground">Leave requests ({data.leave.length})</h2>
+      <ul className="divide-y divide-border">
+        {data.leave.map((l) => (
+          <li key={l.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+            <div className="min-w-48 flex-1">
+              <p className="text-sm text-foreground"><span className="font-medium">{l.menteeName}</span> · {formatDay(l.sessionDate)}</p>
+              <p className="break-words text-sm text-muted-foreground">{l.reason}</p>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => decide(l.id, false)} disabled={readOnly || busy !== null} className={quietButton}>Decline</button>
+              <button type="button" onClick={() => decide(l.id, true)} disabled={readOnly || busy !== null} className={primaryButton}>{busy === l.id && <Loader2 className="h-4 w-4 animate-spin" />}Approve</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-border px-5 py-2.5 text-xs text-muted-foreground">Approved leave marks them Excused on that review. It uses no credit and adds no fine.</p>
+    </section>
+  );
+}

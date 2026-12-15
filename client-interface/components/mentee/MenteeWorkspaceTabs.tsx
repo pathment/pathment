@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { menteeWorkspaces } from "@/lib/config/menteeWorkspaces";
 import { useMenteeScope } from "@/lib/hooks/mentee";
+import { useMyAbsenceCredits } from "@/lib/hooks/useAbsenceCredits";
 import { logicalPathname, workspacePath } from "@/lib/services/workspace-scope";
 
 /**
@@ -15,6 +16,8 @@ import { logicalPathname, workspacePath } from "@/lib/services/workspace-scope";
  */
 const POOL_TABS = new Set(["/mentee/tasks"]);
 
+const ABSENCE_TAB = "/mentee/absence-credits";
+
 const matchesMentorPath = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
@@ -24,9 +27,14 @@ export function MenteeWorkspaceTabs() {
   const found = menteeWorkspaces.find((group) =>
     group.tabs.some((tab) => matchesMentorPath(pathname, tab.href)),
   );
-  const workspace = found && inPool
-    ? { ...found, tabs: found.tabs.filter((tab) => POOL_TABS.has(tab.href)) }
-    : found;
+  // A paid extra few clans use, so the tab appears only for a mentee who has it.
+  const offersAbsence = !!found?.tabs.some((tab) => tab.href === ABSENCE_TAB);
+  const { data: absence } = useMyAbsenceCredits(offersAbsence && !inPool);
+  const workspace = found && {
+    ...found,
+    tabs: found.tabs.filter((tab) => (!inPool || POOL_TABS.has(tab.href))
+      && (tab.href !== ABSENCE_TAB || !!absence?.length || matchesMentorPath(pathname, tab.href))),
+  };
   // One tab is not a choice, so the strip would only be taking up room.
   if (!workspace || workspace.tabs.length < 2) return null;
   return (

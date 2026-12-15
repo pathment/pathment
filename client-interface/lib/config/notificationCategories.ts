@@ -44,6 +44,11 @@ export const EMAIL_PREFERENCE_CATEGORIES: EmailCategory[] = [
   { group: 'Program', key: 'standing_clan_request_created', label: 'A mentor requests a standing clan', roles: ['admin'] },
   { group: 'Program', key: 'mentee_reengage', label: "Reminders to come back when you're paused", roles: ['mentee'] },
   { group: 'Program', key: 'feedback_status_updated', label: 'Updates on your feedback or bug reports', roles: ['mentee', 'mentor', 'admin'] },
+  // Absence credits
+  { group: 'Absence credits', key: 'absence_credits_update', label: 'An absence credit, fine or payment of yours changes', roles: ['mentee'] },
+  { group: 'Absence credits', key: 'absence_leave_decided', label: 'Your leave request is answered', roles: ['mentee'] },
+  { group: 'Absence credits', key: 'absence_leave_requested', label: 'A mentee asks for leave', roles: ['mentor'] },
+  { group: 'Absence credits', key: 'absence_credits_access', label: 'Absence credits are requested or ready', roles: ['mentor', 'admin'] },
   // Milestones
   { group: 'Milestones', key: 'completion_ready_for_signoff', label: 'A mentee is ready for completion sign-off', roles: ['mentor', 'admin'] },
   { group: 'Milestones', key: 'program_completed', label: 'A program is completed', roles: ['mentee', 'mentor', 'admin'] },

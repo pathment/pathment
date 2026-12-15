@@ -67,6 +67,14 @@ class ClanDeletionService {
         text: `${mentees} mentee(s) are still in this clan. They keep their account, enrollment and work, but will have no clan until they are placed again. Moving them first keeps their place (Handover pool → Move clans).`,
       });
     }
+    const unpaid = await models.AbsenceCharge.count({ where: { clanId: clan.id, status: 'open' } });
+    if (unpaid) {
+      blockers.push({
+        key: 'absence_charges',
+        count: unpaid,
+        text: `${unpaid} absence fine(s) or refund(s) are still open in this clan. The record is kept, but they can no longer be collected or given back. Settle or waive them first.`,
+      });
+    }
     const history = approvals + reviewSessions + nominations + badges;
     if (history) {
       blockers.push({

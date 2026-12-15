@@ -57,6 +57,8 @@ router.patch('/plans/:id', authenticate, requirePlatform('owner'), validateParam
 // ── Overrides (custom per-workspace arrangements) ────────────────────────────
 router.get('/organizations/:id/subscription', authenticate, requirePlatform('read'), validateParams(s.idParam), billing.subscription);
 router.put('/organizations/:id/overrides', authenticate, requirePlatform('billing'), validateParams(s.idParam), validateBody(s.overrides), billing.setOverrides);
+// Workspaces waiting for the absence credits extra; turned on with a feature override.
+router.get('/absence-credits/requests', authenticate, requirePlatform('read'), require('../controllers/absenceCreditController').waitingWorkspaces);
 router.get('/overrides', authenticate, requirePlatform('read'), billing.overridesReport);
 
 // ── Billing: request queue, invoice activation, operator assignment ──────────

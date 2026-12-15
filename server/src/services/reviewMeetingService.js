@@ -80,9 +80,12 @@ class ReviewMeetingService {
    * joins THIS call re-marks present via auto-attendance.
    */
   async _wipePerCallAttendance(sessionId) {
+    // An absence already charged (absence credits) is a money record, not a
+    // carry-over: wiping it would drop the fine, or turn a paid one into a refund.
+    const charged = await models.AbsenceCharge.findAll({ where: { sessionId, kind: 'absence', active: true }, attributes: ['menteeId'] });
     await models.CohortReviewEntry.update(
       { attendance: null, autoPresent: false, joinedAt: null, leftAt: null, secondsPresent: 0, talkSeconds: 0 },
-      { where: { sessionId, attendance: { [Op.ne]: 'excused' } } }
+      { where: { sessionId, attendance: { [Op.ne]: 'excused' }, menteeId: { [Op.notIn]: charged.map((c) => c.menteeId) } } }
     );
     // Excused people weren't in the call either — zero their presence/talk too.
     await models.CohortReviewEntry.update(
@@ -369,11 +372,17 @@ class ReviewMeetingService {
     // (a review, not a general meeting). When on, JOINING is live proof of
     // presence, so mark present even over a prior 'absent' — but respect an
     // explicit 'excused'. When off, we just record the join (no attendance).
-    if (session.attendanceTracking && entry.attendance !== 'excused') {
+    //
+    // Only while there is something to join. Attendance decides fines, so a
+    // request sent after the review ended must not turn an absence into presence,
+    // and without a live call the mentor's 'absent' stands.
+    const over = session.status === 'finished' || !!session.meetingEndedAt;
+    const live = !over && !!session.meetingStartedAt;
+    if (session.attendanceTracking && !over && entry.attendance !== 'excused' && (live || entry.attendance !== 'absent')) {
       patch.attendance = 'present';
       patch.autoPresent = true;
     }
-    if (!entry.joinedAt) patch.joinedAt = new Date();
+    if (!entry.joinedAt && !over) patch.joinedAt = new Date();
     if (Object.keys(patch).length) await entry.update(patch);
 
     // Re-engage a paused mentee who shows up — reuse the existing behaviour.

@@ -253,6 +253,18 @@ export const qk = {
     cities: (country: string, state: string, q: string) => ['geo', 'cities', country, state, q] as const,
   },
 
+  /** Absence credits and fines: the same records seen by a mentor, a mentee and an admin. */
+  absence: {
+    all: ['absence'] as const,
+    mentor: (clanId: string) => ['absence', 'mentor', clanId] as const,
+    person: (scope: 'mentor' | 'admin', clanId: string, menteeId: string) => ['absence', 'person', scope, clanId, menteeId] as const,
+    mine: (userId: string) => ['absence', 'mine', userId] as const,
+    admin: (from: string, to: string) => ['absence', 'admin', from, to] as const,
+    activity: ['absence', 'activity'] as const,
+    limits: ['absence', 'limits'] as const,
+    access: ['absence', 'access'] as const,
+  },
+
   // Platform console (operator surface) - all cross-workspace.
   platform: {
     all: ['platform'] as const,
@@ -267,6 +279,7 @@ export const qk = {
     organizationAudit: (id: string, page: number) => ['platform', 'organization', id, 'audit', page] as const,
     plans: ['platform', 'plans'] as const,
     billingRequests: ['platform', 'billing-requests'] as const,
+    absenceRequests: ['platform', 'absence-requests'] as const,
     overridesReport: ['platform', 'overrides-report'] as const,
     leads: (params: Record<string, unknown>) => ['platform', 'leads', params] as const,
     feedback: (params: Record<string, unknown>) => ['platform', 'feedback', params] as const,

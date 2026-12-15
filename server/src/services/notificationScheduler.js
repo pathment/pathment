@@ -94,6 +94,13 @@ class NotificationScheduler {
     } catch (error) {
       console.error('[scheduler] closing stale reviews failed:', error.message);
     }
+    // After closing, so a review closed for the mentor starts its 24 hours now.
+    try {
+      const { posted, reversed } = await require('./absenceCreditLedgerService').tick();
+      if (posted || reversed) console.log(`[scheduler] absence credits: ${posted} posted, ${reversed} reversed`);
+    } catch (error) {
+      console.error('[scheduler] absence credits failed:', error.message);
+    }
   }
 
   /** Admin-hosted meetings: send 24h/1h reminders + auto-end stale meetings. */

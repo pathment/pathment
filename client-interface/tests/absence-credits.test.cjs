@@ -1,0 +1,48 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+
+function load(file) {
+  const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const mod = { exports: {} };
+  new Function('require', 'module', 'exports', source)(require, mod, mod.exports);
+  return mod.exports;
+}
+const m = load('lib/utils/absence-credits.ts');
+const { peopleCsv } = load('lib/utils/absence-credits-csv.ts');
+
+test('typed amounts become exact minor units, or nothing', () => {
+  const cases = { 500: 50000, '19.99': 1999, '4.5': 450, '1,000': 100000, ' 5 ': 500, '0.07': 7, '': null, '-5': null, '5.001': null, abc: null, '1e3': null };
+  for (const [text, minor] of Object.entries(cases)) assert.equal(m.parseAmount(text), minor, text);
+});
+
+test('an amount survives being shown in an input and read back', () => {
+  for (const minor of [1, 7, 99, 100, 450, 1999, 50000, 10000000]) assert.equal(m.parseAmount(m.amountText(minor)), minor);
+});
+
+test('currencies are listed side by side, never added together', () => {
+  const total = m.addTotals([{ PKR: 50000 }, { PKR: 50000, USD: 500 }, {}]);
+  assert.deepEqual(total, { PKR: 100000, USD: 500 });
+  assert.equal(m.formatTotals(total), 'PKR 1,000 + USD 5');
+  assert.equal(m.formatTotals({}), 'Nothing');
+  assert.equal(m.formatBalance({ PKR: -50000 }, 'to get back'), 'PKR 500 to get back');
+  assert.equal(m.formatMoney(-450, 'USD'), '-USD 4.50');
+});
+
+test('periods include both ends and the quarter starts on its first day', () => {
+  const now = new Date(2026, 11, 16);
+  assert.deepEqual(m.periodRange('quarter', { from: '', to: '' }, now), { from: '2026-10-01', to: '' });
+  assert.deepEqual(m.periodRange('4weeks', { from: '', to: '' }, now), { from: '2026-11-18', to: '' });
+  assert.equal(m.inRange('2026-11-18', { from: '2026-11-18', to: '2026-11-18' }), true);
+  assert.equal(m.inRange('2026-11-19', { from: '2026-11-18', to: '2026-11-18' }), false);
+});
+
+test('the CSV keeps one currency per row and cannot carry a formula', () => {
+  const row = { name: '=HYPERLINK("x")', programName: 'A, B', clanName: 'North', inClan: true, absences: 3, creditsLeft: 0, owed: { PKR: 50000 }, collected: { USD: 500 }, waived: {} };
+  const lines = peopleCsv([row]).split('\r\n');
+  assert.equal(lines.length, 3);
+  assert.equal(lines[1], `"'=HYPERLINK(""x"")","A, B",North,Yes,3,0,PKR,500.00,0.00,0.00`);
+  assert.equal(lines[2].split(',').slice(-4).join(), 'USD,0.00,5.00,0.00');
+});

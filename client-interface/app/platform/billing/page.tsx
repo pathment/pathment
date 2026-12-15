@@ -7,6 +7,7 @@ import { BadgeCheck, ReceiptText } from 'lucide-react';
 import { toast } from 'sonner';
 import { qk, useApiQuery, STALE } from '@/lib/query';
 import { platformApi, type PendingPlanRequest } from '@/lib/services/platform-api';
+import { AbsenceRequests } from '@/components/platform/AbsenceRequests';
 import { PageHeader, useGate } from '@/components/platform/PlatformShell';
 import { btn, money, RelativeTime, StatusPill, TableSkeleton } from '@/components/platform/primitives';
 import { ErrorState } from '@/components/shared/ErrorState';
@@ -121,6 +122,7 @@ export default function BillingRequestsPage() {
         title="Plan requests"
         description="Workspace admins request a plan from their settings; confirmed invoices are activated here."
       />
+      <AbsenceRequests />
       {loading ? (
         <div className="overflow-hidden rounded-3xl border border-border bg-card"><TableSkeleton rows={4} /></div>
       ) : error ? (

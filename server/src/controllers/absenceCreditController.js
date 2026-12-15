@@ -1,0 +1,84 @@
+const { catchAsync } = require('../middlewares/errorHandler');
+const { successResponse } = require('../utils/responses');
+const view = require('../services/absenceCreditViewService');
+const ledger = require('../services/absenceCreditLedgerService');
+const settings = require('../services/absenceCreditSettingsService');
+const access = require('../services/absenceCreditAccessService');
+const leave = require('../services/absenceLeaveService');
+const authzService = require('../services/authzService');
+const { PERMISSIONS } = require('../config/permissions');
+
+const ok = (res, message, data, status = 200) => res.status(status).json(successResponse(message, data));
+
+// ── mentor ──────────────────────────────────────────────────────────────────
+/** Runs the action on the clan the mentor asked for, after checking they mentor it. */
+const inClan = (action) => catchAsync(async (req, res) => {
+  const clanId = await view.mentorClanId(req.user, req.body.clanId || req.query.clanId);
+  await action(req, res, clanId);
+});
+
+const mentorView = catchAsync(async (req, res) => ok(res, 'Absence credits', await view.forMentor(req.user, req.query.clanId)));
+const requestAccess = catchAsync(async (req, res) => ok(res, 'Request sent', { access: await access.request(req.user) }));
+const enable = inClan(async (req, res, clanId) => {
+  await settings.enable(clanId, req.user);
+  ok(res, 'Absence credits turned on', await view.forMentor(req.user, clanId));
+});
+const disable = inClan(async (req, res, clanId) => {
+  await settings.disable(clanId, req.user);
+  ok(res, 'Absence credits turned off', await view.forMentor(req.user, clanId));
+});
+const updateSettings = inClan(async (req, res, clanId) => {
+  await settings.update(clanId, req.body, req.user);
+  ok(res, 'Settings saved', await view.forMentor(req.user, clanId));
+});
+const mentorPerson = inClan(async (req, res, clanId) => ok(res, 'Absence record', await view.person(clanId, req.params.menteeId)));
+const mentorSettle = inClan(async (req, res, clanId) => {
+  await ledger.settle({ ...req.body, clanId, menteeId: req.params.menteeId }, req.user);
+  ok(res, 'Recorded', await view.person(clanId, req.params.menteeId));
+});
+const mentorWaive = inClan(async (req, res, clanId) => {
+  await ledger.waive({ ...req.body, clanId, menteeId: req.params.menteeId }, req.user);
+  ok(res, 'Waived', await view.person(clanId, req.params.menteeId));
+});
+const decideLeave = inClan(async (req, res, clanId) => {
+  ok(res, 'Leave answered', { leave: await leave.decide(req.user, { clanId, id: req.params.id, approved: req.body.approved }) });
+});
+
+// ── mentee ──────────────────────────────────────────────────────────────────
+const menteeView = catchAsync(async (req, res) => ok(res, 'Absence credits', await view.forMentee(req.user)));
+const requestLeave = catchAsync(async (req, res) => ok(res, 'Leave requested', { leave: await leave.request(req.user, req.body) }, 201));
+const cancelLeave = catchAsync(async (req, res) => ok(res, 'Request withdrawn', await leave.cancel(req.user, req.params.id)));
+
+// ── admin ───────────────────────────────────────────────────────────────────
+// Where they hold THAT permission, not where they are some kind of admin: an
+// analyst for the whole workspace who runs one programme collects only there.
+const scopeOf = (req, permission = PERMISSIONS.ANALYTICS_VIEW) => authzService.programsWhereCan(req.user, permission);
+
+const adminView = catchAsync(async (req, res) => ok(res, 'Absence credits', await view.forAdmin(await scopeOf(req), req.query)));
+const adminActivity = catchAsync(async (req, res) => ok(res, 'Activity', await view.activity(await scopeOf(req), req.query)));
+const adminLimits = catchAsync(async (req, res) => ok(res, 'Limits', { limits: await view.limits() }));
+const saveLimits = catchAsync(async (req, res) => {
+  await settings.setLimits(req.body.limits, req.user);
+  ok(res, 'Limits saved', { limits: await view.limits() });
+});
+/** The clan must be in a programme this admin runs, for reading and for changing. */
+const adminClan = (action, permission) => catchAsync(async (req, res) => {
+  await view.assertAdminClan(req.params.clanId, await scopeOf(req, permission));
+  await action(req);
+  ok(res, 'Absence record', await view.person(req.params.clanId, req.params.menteeId));
+});
+const adminPerson = adminClan(async () => {});
+const adminSettle = adminClan((req) => ledger.settle({ ...req.body, ...req.params }, req.user), PERMISSIONS.MENTEE_MANAGE);
+const adminWaive = adminClan((req) => ledger.waive({ ...req.body, ...req.params }, req.user), PERMISSIONS.MENTEE_MANAGE);
+const adminUndo = adminClan((req) => ledger.undoSettlement(req.params, req.user), PERMISSIONS.MENTEE_MANAGE);
+
+const accessStatus = catchAsync(async (req, res) => ok(res, 'Absence credits access', { access: await access.status() }));
+const decideAccess = catchAsync(async (req, res) => ok(res, 'Saved', { access: await access.decide(req.user, req.body.confirmed) }));
+const waitingWorkspaces = catchAsync(async (req, res) => ok(res, 'Waiting workspaces', { requests: await access.waiting() }));
+
+module.exports = {
+  mentorView, requestAccess, enable, disable, updateSettings, mentorPerson, mentorSettle, mentorWaive, decideLeave,
+  menteeView, requestLeave, cancelLeave,
+  adminView, adminActivity, adminLimits, saveLimits, adminPerson, adminSettle, adminWaive, adminUndo,
+  accessStatus, decideAccess, waitingWorkspaces,
+};

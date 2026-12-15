@@ -9,6 +9,8 @@ const mentorshipPauseService = require('./mentorshipPauseService');
 const lockService = require('./cohortReviewLockService');
 const clanLifecycleService = require('./clanLifecycleService');
 const { isProgrammeClan } = require('../config/clanKinds');
+const absenceLedger = require('./absenceCreditLedgerService');
+const absenceLeaveService = require('./absenceLeaveService');
 
 /**
  * Only daily reviews are made and shown here. Older discussion and presentation
@@ -100,6 +102,7 @@ class CohortReviewService {
     if (phantomIds.length) {
       await models.CohortReviewEntry.destroy({ where: { id: { [Op.in]: phantomIds } } });
     }
+    await absenceLeaveService.applyTo(session);
   }
 
   /**
@@ -246,8 +249,16 @@ class CohortReviewService {
     await clanLifecycleService.assertClanWritable(session.clanId);
     if (updates.title !== undefined) session.title = String(updates.title || '').trim().slice(0, 150) || null;
     if (updates.note !== undefined) session.note = updates.note || null;
-    if (updates.sessionDate !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(String(updates.sessionDate))) session.sessionDate = updates.sessionDate;
-    await session.save();
+    const date = updates.sessionDate !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(String(updates.sessionDate)) ? String(updates.sessionDate) : null;
+    if (date && date !== String(session.sessionDate)) {
+      // Absence charges are dated too, so they move in the same transaction.
+      await absenceLedger.moveReview(session, date, (transaction) => {
+        session.sessionDate = date;
+        return session.save({ transaction });
+      });
+    } else {
+      await session.save();
+    }
     return this._withEntries(session);
   }
 
@@ -262,6 +273,12 @@ class CohortReviewService {
       if (patch.attendance !== null && !['present', 'absent', 'excused'].includes(patch.attendance)) {
         throw new ValidationError('invalid attendance status');
       }
+      // In a clan with fines, a co-mentor who is also a mentee there cannot
+      // excuse themselves out of one.
+      if (mentorId === menteeId && await models.AbsenceCreditSetting.count({ where: { clanId: session.clanId } })) {
+        absenceLedger.assertNotOwn({ id: mentorId }, menteeId);
+      }
+      if (patch.attendance !== entry.attendance) await absenceLedger.assertCanChangeCharged(session, mentorId, menteeId);
       entry.attendance = patch.attendance;
     }
     if (patch.status !== undefined) {
@@ -270,6 +287,10 @@ class CohortReviewService {
     }
     if (patch.note !== undefined) entry.note = patch.note || null;
     await entry.save();
+    if (patch.attendance !== undefined) {
+      const marker = await models.User.findByPk(mentorId, { attributes: ['id', 'firstName', 'lastName'] });
+      await absenceLedger.markChanged(session, menteeId, marker);
+    }
 
     // Re-engagement: marking a paused mentee present means they came back.
     if (patch.attendance === 'present') {
@@ -390,8 +411,12 @@ class CohortReviewService {
     const session = await this._canAccess(mentorId, sessionId);
     await lockService.assertCanDelete(mentorId, session.clanId);
     await clanLifecycleService.assertClanWritable(session.clanId);
-    await models.CohortReviewEntry.destroy({ where: { sessionId: session.id } });
-    await session.destroy();
+    await absenceLedger.assertCanChangeCharged(session, mentorId);
+    const remover = await models.User.findByPk(mentorId, { attributes: ['id', 'firstName', 'lastName'] });
+    await absenceLedger.removeReview(session, remover, async (transaction) => {
+      await models.CohortReviewEntry.destroy({ where: { sessionId: session.id }, transaction });
+      await session.destroy({ transaction });
+    });
     createAuditLog({
       userId: mentorId,
       action: 'REVIEW_SESSION_DELETED',
