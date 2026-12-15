@@ -1766,7 +1766,7 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
             attached to — one road in, which is what stopped unreviewed people
             appearing in rounds with work.
           */}
-          <IntakeScoreToolbar cohortId={id} cohortName={cohort?.name || 'cohort'} selectedIds={[...selected]} visibleIds={filteredIds} onDone={() => { setSelected(new Set()); refetch(); }} />
+          <IntakeScoreToolbar cohortId={id} cohortName={cohort?.name || 'cohort'} levels={Array.isArray(cohort?.levels) ? cohort.levels : []} selectedIds={[...selected]} visibleIds={filteredIds} onDone={() => { setSelected(new Set()); refetch(); }} />
           <button
             onClick={() => refetch()}
             disabled={loading}

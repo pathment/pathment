@@ -550,3 +550,4 @@ class ApplicationService {
 }
 
 module.exports = new ApplicationService();
+module.exports.levelFromCell = levelFromCell;

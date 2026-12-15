@@ -1,12 +1,13 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Download, Upload, Sparkles, Loader2, X, AlertTriangle, Check, Send, MailCheck, Layers, Users2, XCircle } from 'lucide-react';
+import { Download, Upload, Sparkles, Loader2, X, AlertTriangle, Check, Send, MailCheck, Layers, Users2, XCircle, BadgeCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { applicationApi } from '@/lib/services/intake-api';
 import { AssignToClansDrawer } from '@/components/admin/AssignToClansDrawer';
 import { AiScoringPreflight } from '@/components/admin/AiScoringPreflight';
+import { BulkApproveLevels } from '@/components/admin/BulkApproveLevels';
 
 interface InviteResult { invited: { id: string; email?: string; existingAccount?: boolean }[]; skipped: { id: string; email?: string; reason: string }[]; }
 
@@ -29,9 +30,11 @@ interface ImportPreview {
  * confirm). Kept out of the big page so it stays low-risk and testable.
  */
 export function IntakeScoreToolbar({
-  cohortId, cohortName, selectedIds, visibleIds, onDone,
+  cohortId, cohortName, selectedIds, visibleIds, onDone, levels = [],
 }: {
   cohortId: string;
+  /** The intake's levels, for "Approve levels". */
+  levels?: { key: string; label: string }[];
   cohortName: string;
   selectedIds: string[];
   /** The rows currently matching the filters — what "Export CSV" writes out. */
@@ -54,6 +57,7 @@ export function IntakeScoreToolbar({
   const [levelProgress, setLevelProgress] = useState<{ done: number; total: number } | null>(null);
   // Bulk reject: confirm gate (with a shared reason) → batched → result summary.
   const [confirmReject, setConfirmReject] = useState(false);
+  const [approvingLevels, setApprovingLevels] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectProgress, setRejectProgress] = useState<{ done: number; total: number } | null>(null);
   const [rejectResult, setRejectResult] = useState<{ rejected: { id: string }[]; skipped: { id: string; reason: string }[] } | null>(null);
@@ -229,6 +233,14 @@ export function IntakeScoreToolbar({
             {levelProgress ? `Checking ${levelProgress.done}/${levelProgress.total}…` : `Check levels (${selectedIds.length})`}
           </button>
         )}
+        {selectedIds.length > 0 && levels.length > 0 && (
+          <button
+            onClick={() => setApprovingLevels(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-100"
+          >
+            <BadgeCheck className="w-4 h-4" /> Approve levels ({selectedIds.length})
+          </button>
+        )}
         <button onClick={doExport} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:border-brand-300 hover:text-brand-700 disabled:opacity-60">
           {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
           Export CSV{selectedIds.length ? ` (${selectedIds.length})` : visibleIds && visibleIds.length ? ` (${visibleIds.length})` : ''}
@@ -318,6 +330,16 @@ export function IntakeScoreToolbar({
       )}
 
       {/* Bulk reject — confirm with a shared reason, then email each applicant. */}
+      {approvingLevels && (
+        <BulkApproveLevels
+          cohortId={cohortId}
+          selectedIds={selectedIds}
+          levels={levels}
+          onClose={() => setApprovingLevels(false)}
+          onDone={() => { setApprovingLevels(false); onDone(); }}
+        />
+      )}
+
       {confirmReject && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setConfirmReject(false)}>
           <div className="w-full max-w-md rounded-2xl bg-card shadow-2xl p-6" onClick={(e) => e.stopPropagation()}>

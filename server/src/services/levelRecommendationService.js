@@ -529,6 +529,83 @@ class LevelRecommendationService {
   }
 }
 
+/**
+ * Settle many applicants' levels at once — what the single "confirm level"
+ * button does, for a selection.
+ *
+ * `use` says which level each one gets:
+ *   - 'recommended': the review's suggestion;
+ *   - 'self': the level they picked on the form (stored, or read from the
+ *     raw "Your level" answer of rows imported before the import read it);
+ *   - 'level': the one `level` given, for everybody.
+ * Somebody without the chosen level is skipped and says why. `dry` reports
+ * what would happen and changes nothing, so the screen can show the counts
+ * before anyone presses Approve.
+ */
+LevelRecommendationService.prototype.bulkConfirmLevels = async function bulkConfirmLevels(
+  cohortId, applicationIds, { use = 'recommended', level = null, dry = false } = {}, actorId = null,
+) {
+  const { Op } = require('sequelize');
+  const { levelFromCell } = require('./applicationService');
+  if (!['recommended', 'self', 'level'].includes(use)) throw new ValidationError('Choose which level to approve');
+  const ids = [...new Set((applicationIds || []).filter(Boolean))];
+  if (!ids.length) throw new ValidationError('Select at least one applicant');
+  if (ids.length > 1000) throw new ValidationError('Approve at most 1000 at a time');
+
+  const cohort = await models.Cohort.findByPk(cohortId, { attributes: ['id', 'levels'] });
+  if (!cohort) throw new NotFoundError('Intake not found');
+  const levels = Array.isArray(cohort.levels) ? cohort.levels : [];
+  if (use === 'level' && !levels.some((l) => l.key === level)) throw new ValidationError('Choose one of this intake\'s levels');
+
+  const apps = await models.Application.findAll({
+    where: { id: { [Op.in]: ids }, cohortId },
+    attributes: ['id', 'level', 'levelConfirmedAt', 'recommendedLevel', 'selfSelectedLevel', 'levelEvidence', 'responses'],
+  });
+  const ownAnswer = (a) => a.selfSelectedLevel
+    || a.levelEvidence?.selfSelected
+    || levelFromCell(Object.entries(a.responses || {}).find(([k]) => /^(your\s*)?level$/i.test(String(k).trim()))?.[1], levels)
+    || null;
+
+  const plan = [];
+  const skipped = ids.filter((id) => !apps.some((a) => a.id === id)).map((id) => ({ id, reason: 'Not in this intake' }));
+  for (const a of apps) {
+    const next = use === 'recommended' ? a.recommendedLevel : use === 'self' ? ownAnswer(a) : level;
+    if (!next) {
+      skipped.push({ id: a.id, reason: use === 'recommended' ? 'No suggested level yet: run Check levels first' : 'No level on their form' });
+      continue;
+    }
+    plan.push({ id: a.id, level: next, changes: next !== (a.level || null), alreadyConfirmed: Boolean(a.levelConfirmedAt) && next === a.level });
+  }
+
+  const byLevel = {};
+  for (const p of plan) byLevel[p.level] = (byLevel[p.level] || 0) + 1;
+  const summary = {
+    toApprove: plan.length,
+    changing: plan.filter((p) => p.changes).length,
+    alreadyConfirmed: plan.filter((p) => p.alreadyConfirmed).length,
+    byLevel,
+    skipped,
+  };
+  if (dry) return { ...summary, dry: true };
+
+  const automation = require('./poolAutomationService');
+  const failed = [];
+  for (const p of plan) {
+    try {
+      // Keep the applicant's own pick on record when it was only in the raw answer.
+      if (use === 'self') {
+        const a = apps.find((x) => x.id === p.id);
+        if (!a.selfSelectedLevel) await a.update({ selfSelectedLevel: p.level });
+      }
+      await this.confirmLevel(p.id, p.level, actorId);
+      await automation.afterLevelSettled(p.id).catch(() => {});
+    } catch (error) {
+      failed.push({ id: p.id, reason: error.message });
+    }
+  }
+  return { ...summary, approved: plan.length - failed.length, failed };
+};
+
 module.exports = new LevelRecommendationService();
 module.exports.defaultCriteriaForTopLevel = defaultCriteriaForTopLevel;
 module.exports.defaultCriteriaForMiddleLevel = defaultCriteriaForMiddleLevel;

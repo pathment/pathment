@@ -318,6 +318,18 @@ const bulkAcceptApplications = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('Invites sent', result));
 });
 
+/** POST /cohorts/:id/applications/bulk-confirm-level  { applicationIds, use, level?, dry? } */
+const bulkConfirmLevels = catchAsync(async (req, res) => {
+  const { applicationIds, use, level, dry } = req.body || {};
+  const result = await levelRecommendationService.bulkConfirmLevels(
+    req.params.id,
+    Array.isArray(applicationIds) ? applicationIds : [],
+    { use, level: level || null, dry: dry === true },
+    req.user.id,
+  );
+  res.status(200).json(successResponse(dry ? 'What approving would do' : 'Levels approved', result));
+});
+
 const bulkRejectApplications = catchAsync(async (req, res) => {
   const result = await applicationService.bulkReject(
     req.params.id,
@@ -422,6 +434,7 @@ module.exports = {
   acceptApplication,
   bulkAcceptApplications,
   bulkRejectApplications,
+  bulkConfirmLevels,
   rejectApplication,
   previewClanAssignment,
   commitClanAssignment,

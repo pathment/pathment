@@ -1,5 +1,17 @@
 import { apiClient } from './api-client';
 
+/** What approving a selection's levels does (or would do, on a dry run). */
+export interface BulkLevelResult {
+  toApprove: number;
+  changing: number;
+  alreadyConfirmed: number;
+  byLevel: Record<string, number>;
+  skipped: { id: string; reason: string }[];
+  dry?: boolean;
+  approved?: number;
+  failed?: { id: string; reason: string }[];
+}
+
 /** One row of a cohort's assessment pool (level-aware, randomly assigned). */
 export interface CohortAssessmentItem {
   id: string;
@@ -150,6 +162,9 @@ export const applicationApi = {
    * A human settles the level. Omit `level` to confirm the one they hold.
    * This is what placement and level-based work wait for.
    */
+  /** Approve many applicants' levels at once; `dry` only reports the counts. */
+  bulkConfirmLevels: (cohortId: string, applicationIds: string[], opts: { use: 'recommended' | 'self' | 'level'; level?: string; dry?: boolean }) =>
+    apiClient.post(`/intake/cohorts/${cohortId}/applications/bulk-confirm-level`, { applicationIds, ...opts }, { timeout: 120000 }) as Promise<{ data?: BulkLevelResult }>,
   confirmLevel: (id: string, level?: string) =>
     apiClient.post(`/intake/applications/${id}/confirm-level`, level === undefined ? {} : { level }),
 
