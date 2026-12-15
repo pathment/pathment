@@ -6,6 +6,7 @@ import { CheckCircle2, Clock, Loader2, Lock, LogIn, UserPlus, Users } from 'luci
 
 import { usePublicClanJoinPage } from '@/lib/hooks/mentee';
 import { formatDateTime } from '@/lib/utils/datetime';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 /** Local date + time without a timezone suffix (viewer is already in this zone). */
 function formatWhen(value?: string | null) {
@@ -74,12 +75,15 @@ export default function ClanJoinPage() {
   return (
     <div className="max-w-md mx-auto px-4 py-12">
       <div className="rounded-2xl border border-slate-200 bg-card p-8 shadow-sm space-y-6">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Join a clan</p>
-          <h1 className="text-2xl font-semibold text-slate-900 mt-1">{info.clan.name}</h1>
-          {info.program?.name ? (
-            <p className="text-sm text-slate-500 mt-1">{info.program.name}</p>
-          ) : null}
+        <div className="flex items-center gap-4">
+          {info.program?.name ? <ProgramPicture name={info.program.name} src={info.program.pictureUrl} size="md" /> : null}
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Join a clan</p>
+            <h1 className="text-2xl font-semibold text-slate-900 mt-1">{info.clan.name}</h1>
+            {info.program?.name ? (
+              <p className="text-sm text-slate-500 mt-1">{info.program.name}</p>
+            ) : null}
+          </div>
         </div>
 
         {status === 'approved' ? (

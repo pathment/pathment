@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ImagePlus, Loader2, RefreshCw, X, ZoomIn } from 'lucide-react';
 import { toast } from 'sonner';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
@@ -51,6 +52,12 @@ export interface ImageCropUploaderProps {
   successMessage?: string;
   saveLabel?: string;
   requiredSaveLabel?: string;
+  /** Refuse an image whose shorter side is below this many pixels. */
+  minSide?: number;
+  /** Wording for a refused or failed image, when the caller has its own. */
+  messages?: { type?: string; size?: string; small?: string; failed?: string };
+  /** Show the crop at these pixel sizes too, as it will appear in the app. */
+  previewSizes?: number[];
 }
 
 function viewSize(shape: ImageCropShape, aspectRatio: number) {
@@ -80,9 +87,13 @@ export function ImageCropUploader({
   successMessage = 'Image updated',
   saveLabel = 'Save photo',
   requiredSaveLabel = 'Save & continue',
+  minSide = 0,
+  messages = {},
+  previewSizes = [],
 }: ImageCropUploaderProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const [imageSrc, setImageSrc] = useState<string | null>(null);
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
@@ -123,6 +134,35 @@ export function ImageCropUploader({
     };
   }, [imageSrc]);
 
+  // Take the keyboard from whatever opened this, and give it back on close.
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    panelRef.current?.focus();
+    return () => before?.focus?.();
+  }, [open]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault(); // A drawer underneath stays open.
+      if (!required && !uploading) onClose?.();
+    }
+    if (e.key !== 'Tab' || !panelRef.current) return;
+    const stops = Array.from(
+      panelRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]):not([type="file"])')
+    );
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || at === panelRef.current)) {
+      e.preventDefault();
+      last?.focus();
+    } else if (!e.shiftKey && at === last) {
+      e.preventDefault();
+      first?.focus();
+    }
+  };
+
   const baseScale = nat ? Math.max(viewW / nat.w, viewH / nat.h) : 1;
   const scale = baseScale * zoom;
   const dispW = nat ? nat.w * scale : 0;
@@ -139,11 +179,11 @@ export function ImageCropUploader({
   const onPickFile = (file?: File | null) => {
     if (!file) return;
     if (!['image/png', 'image/jpeg'].includes(file.type)) {
-      toast.error('Please choose a PNG or JPG image');
+      toast.error(messages.type ?? 'Please choose a PNG or JPG image');
       return;
     }
     if (file.size > maxBytes) {
-      toast.error(`That image is over ${Math.round(maxBytes / (1024 * 1024))} MB — please pick a smaller one`);
+      toast.error(messages.size ?? `That image is over ${Math.round(maxBytes / (1024 * 1024))} MB — please pick a smaller one`);
       return;
     }
     const url = URL.createObjectURL(file);
@@ -151,7 +191,16 @@ export function ImageCropUploader({
       if (prev) URL.revokeObjectURL(prev);
       return url;
     });
+    setNat(null);
     setZoom(1);
+  };
+
+  const clearImage = () => {
+    setImageSrc((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setNat(null);
   };
 
   const onImgLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
@@ -159,6 +208,11 @@ export function ImageCropUploader({
     imgRef.current = el;
     const w = el.naturalWidth;
     const h = el.naturalHeight;
+    if (Math.min(w, h) < minSide) {
+      toast.error(messages.small ?? `That image is too small. Choose one at least ${minSide} × ${minSide} px.`);
+      clearImage();
+      return;
+    }
     setNat({ w, h });
     const s = Math.max(viewW / w, viewH / h);
     setOffset({ x: (viewW - w * s) / 2, y: (viewH - h * s) / 2 });
@@ -199,6 +253,9 @@ export function ImageCropUploader({
     const sW = viewW / scale;
     const sH = viewH / scale;
     ctx.imageSmoothingQuality = 'high';
+    // JPEG has no transparency; without this a transparent logo lands on black.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, outW, outH);
     ctx.drawImage(imgRef.current, sx, sy, sW, sH, 0, 0, outW, outH);
     const blob: Blob | null = await new Promise((res) =>
       canvas.toBlob(res, 'image/jpeg', 0.92)
@@ -216,20 +273,21 @@ export function ImageCropUploader({
       onUploaded?.(typeof url === 'string' ? url : '');
       onClose?.();
     } catch (error) {
-      toast.error(extractApiErrorMessage(error, 'Could not upload the image'));
+      toast.error(extractApiErrorMessage(error, messages.failed ?? 'Could not upload the image'));
     } finally {
       setUploading(false);
     }
   };
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const hint =
     shape === 'circle'
       ? 'The circle shows what will be saved.'
       : 'The frame shows what will be saved.';
 
-  return (
+  // On the body, so a drawer or card it is opened from cannot box it in.
+  return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <div
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
@@ -237,7 +295,15 @@ export function ImageCropUploader({
           if (!required && !uploading) onClose?.();
         }}
       />
-      <div className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-card p-6 shadow-xl">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        className="relative max-h-full w-full max-w-md overflow-y-auto rounded-2xl outline-none border border-slate-200 bg-card p-6 shadow-xl"
+      >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="font-semibold text-slate-900">{title}</h3>
@@ -249,6 +315,7 @@ export function ImageCropUploader({
             <button
               type="button"
               onClick={() => !uploading && onClose?.()}
+              aria-label="Close"
               className="shrink-0 text-slate-400 hover:text-slate-600"
             >
               <X className="h-5 w-5" />
@@ -272,7 +339,7 @@ export function ImageCropUploader({
           <div className="space-y-4">
             <div className="flex justify-center">
               <div
-                className={`relative cursor-grab touch-none select-none overflow-hidden bg-slate-100 active:cursor-grabbing ${frameClass}`}
+                className={`relative cursor-grab touch-none select-none overflow-hidden bg-white active:cursor-grabbing ${frameClass}`}
                 style={{ width: viewW, height: viewH }}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
@@ -286,6 +353,10 @@ export function ImageCropUploader({
                   src={imageSrc}
                   alt="Crop preview"
                   onLoad={onImgLoad}
+                  onError={() => {
+                    toast.error(messages.type ?? 'That file could not be opened as an image');
+                    clearImage();
+                  }}
                   draggable={false}
                   className="pointer-events-none absolute max-w-none"
                   style={{
@@ -301,12 +372,39 @@ export function ImageCropUploader({
               </div>
             </div>
 
+            {previewSizes.length > 0 && nat && (
+              <div className="flex items-end justify-center gap-4" aria-hidden>
+                {previewSizes.map((px) => (
+                  <div
+                    key={px}
+                    className="relative shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-slate-900/10"
+                    style={{ width: px, height: px * (viewH / viewW) }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={imageSrc}
+                      alt=""
+                      draggable={false}
+                      className="pointer-events-none absolute max-w-none"
+                      style={{
+                        left: (offset.x * px) / viewW,
+                        top: (offset.y * px) / viewW,
+                        width: (dispW * px) / viewW,
+                        height: (dispH * px) / viewW,
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="flex items-center gap-3">
               <ZoomIn className="h-4 w-4 shrink-0 text-slate-400" />
               <input
                 type="range"
                 min={1}
                 max={MAX_ZOOM}
+                aria-label="Zoom"
                 step={0.01}
                 value={zoom}
                 onChange={(e) => setZoom(Number(e.target.value))}
@@ -349,7 +447,7 @@ export function ImageCropUploader({
           <button
             type="button"
             onClick={save}
-            disabled={!imageSrc || uploading}
+            disabled={!nat || uploading}
             className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
           >
             {uploading ? (
@@ -361,6 +459,7 @@ export function ImageCropUploader({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

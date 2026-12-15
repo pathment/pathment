@@ -4,6 +4,8 @@ const programController = require('../controllers/programController');
 const { authenticate, authorize, optionalAuth } = require('../middlewares/auth');
 const { validate, validateBody, validateParams } = require('../middlewares/validate');
 const programValidation = require('../validations/programValidation');
+const upload = require('../middlewares/upload');
+const { MAX_BYTES, MESSAGES } = require('../services/programPictureService');
 
 /**
  * @route   GET /api/programs
@@ -148,6 +150,26 @@ router.put(
   authenticate,
   validate(programValidation.updateProgram),
   programController.updateProgram
+);
+
+/**
+ * @route   POST /api/programs/:id/picture  (multipart, field "file")
+ * @route   DELETE /api/programs/:id/picture
+ * @access  Workspace admin, admin of this program (not its creator, not mentors)
+ */
+router.post(
+  '/:id/picture',
+  authenticate,
+  validateParams(programValidation.idParams),
+  programController.authorizePicture,
+  upload.singleSafeImage('file', { maxBytes: MAX_BYTES, typeMessage: MESSAGES.type, sizeMessage: MESSAGES.size }),
+  programController.setPicture
+);
+router.delete(
+  '/:id/picture',
+  authenticate,
+  validateParams(programValidation.idParams),
+  programController.removePicture
 );
 
 /**

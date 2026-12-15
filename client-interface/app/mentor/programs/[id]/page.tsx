@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useMentorProgramDetail, type ProgramClanDetail, type ProgramPerson } from '@/lib/hooks/mentor';
 import { ClanAvatar } from '@/components/shared/ClanAvatar';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 const STATUS_CLASS: Record<string, string> = {
   published: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -130,7 +131,7 @@ export default function MentorProgramDetail() {
       {/* Hero */}
       <div className="bg-card rounded-2xl border border-slate-200 p-6">
         <div className="flex items-start gap-4">
-          <div className="w-12 h-12 bg-brand-100 rounded-xl flex items-center justify-center shrink-0"><BookOpen className="w-6 h-6 text-brand-600" /></div>
+          <ProgramPicture name={program.name} src={program.pictureUrl} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-slate-900">{program.name}</h1>

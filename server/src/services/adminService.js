@@ -299,7 +299,7 @@ class AdminService {
       include: [
         { model: models.User, as: 'inviter', attributes: ['id', 'firstName', 'lastName', 'email'] },
         { model: models.User, as: 'usedByUser', attributes: ['id', 'firstName', 'lastName', 'email'] },
-        { model: models.Program, as: 'program', attributes: ['id', 'name'] },
+        { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] },
         { model: models.Clan, as: 'clan', attributes: ['id', 'name'] }
       ],
       order: [['createdAt', 'DESC']],
@@ -678,6 +678,7 @@ class AdminService {
     return {
       id: program.id,
       name: program.name,
+      pictureUrl: program.pictureUrl || null,
       status: program.status,
       enrollments: program.enrollments?.length || 0,
       mentors: mentorCount,

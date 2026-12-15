@@ -345,7 +345,7 @@ class CohortService {
             as: 'enrollments',
             required: false,
             include: [
-              { model: models.Program, as: 'program', attributes: ['id', 'name', 'totalDurationWeeks'] }
+              { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'totalDurationWeeks'] }
             ]
           }
         ]
@@ -493,7 +493,7 @@ class CohortService {
             as: 'enrollments',
             required: false,
             ...(scope.programId ? { where: { programId: scope.programId } } : {}),
-            include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'totalDurationWeeks', 'closedAt'] }]
+            include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'totalDurationWeeks', 'closedAt'] }]
           }
         ]
       }),
@@ -987,7 +987,7 @@ class CohortService {
             as: 'enrollments',
             required: false,
             ...(scope.programId ? { where: { programId: scope.programId } } : {}),
-            include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'totalDurationWeeks', 'closedAt'] }]
+            include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'totalDurationWeeks', 'closedAt'] }]
           }
         ]
       }),

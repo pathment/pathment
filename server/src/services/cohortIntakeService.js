@@ -45,7 +45,7 @@ class CohortIntakeService {
 
     const cohorts = await models.Cohort.findAll({
       where,
-      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }],
+      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] }],
       order: [['createdAt', 'DESC']]
     });
 
@@ -78,7 +78,7 @@ class CohortIntakeService {
 
   async getCohort(cohortId) {
     const cohort = await models.Cohort.findByPk(cohortId, {
-      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'status', 'visibility'] }]
+      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'status', 'visibility'] }]
     });
     if (!cohort) throw new NotFoundError('Cohort not found');
     return cohort;
@@ -275,7 +275,7 @@ class CohortIntakeService {
     const cohort = await models.Cohort.findOne({
       where: { publicSlug: slug },
       include: [
-        { model: models.Program, as: 'program', attributes: ['id', 'name', 'description', 'type'] },
+        { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'description', 'type'] },
         { model: models.Assessment, as: 'assessment', attributes: ['id', 'title', 'description', 'instructions', 'timeLimitMins', 'status'] }
       ]
     });

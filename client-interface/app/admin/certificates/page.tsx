@@ -9,6 +9,7 @@ import { ConfirmModal } from '@/components/shared';
 import { SelectMenu } from '@/components/shared/SelectMenu';
 import { programsApi } from '@/lib/services/program-api';
 import { CertificateTemplateCover } from '@/components/certificates/shared/CertificateTemplateCover';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 export default function AdminCertificatesPage() {
   const [templates, setTemplates] = useState<CertificateTemplate[]>([]);
@@ -150,8 +151,9 @@ export default function AdminCertificatesPage() {
                 {/* Card Content */}
                 <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                   <div className="space-y-2">
-                    <span className="inline-block text-[10px] bg-brand-500/10 text-brand-600 dark:text-brand-400 px-2.5 py-0.5 rounded-md font-semibold uppercase tracking-wider">
-                      {template.program?.name || 'No Program'}
+                    <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                      {template.program && <ProgramPicture name={template.program.name} src={template.program.pictureUrl} size="xs" />}
+                      <span className="min-w-0 truncate">{template.program?.name || 'No Program'}</span>
                     </span>
                     
                     <h3 className="text-sm font-bold text-foreground line-clamp-2 leading-snug">

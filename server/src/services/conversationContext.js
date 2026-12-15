@@ -60,6 +60,7 @@ const toClanRef = (membership) => {
     role: membership.role,
     programId: clan.programId || null,
     programName: clan.program?.name || null,
+    programPictureUrl: clan.program?.pictureUrl || null,
   };
 };
 

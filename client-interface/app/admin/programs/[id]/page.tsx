@@ -25,6 +25,7 @@ import { ProgramCompletionPanel } from '@/components/admin/ProgramCompletionPane
 import { completionApi } from '@/lib/services/program-completion-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { toast } from 'sonner';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 type ProgramStatus = 'draft' | 'published' | 'archived' | 'completed';
 
@@ -220,8 +221,9 @@ export default function ProgramDetails() {
         </Link>
         
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-          <div className="flex-1">
-            <div className="flex items-center gap-3 mb-2">
+          <ProgramPicture name={program.name} src={program.pictureUrl} size="lg" />
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-3 mb-2">
               <h1 className="text-slate-900">{program.name}</h1>
               <StatusSelector
                 status={program.status}

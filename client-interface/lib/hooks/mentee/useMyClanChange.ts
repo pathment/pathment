@@ -54,6 +54,7 @@ export interface MyClanPlacement {
   whatsappGroupLink: string | null;
   programId: string;
   programName: string | null;
+  programPictureUrl?: string | null;
   options: ClanOption[];
 }
 

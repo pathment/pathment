@@ -17,7 +17,7 @@ enrollments). `Cohort` (intake season - see [Intake](./intake-and-assessments.md
 `active` grants access). See [DATABASE.md §5](../DATABASE.md).
 
 ## Backend
-- **Programs (`/api/programs`):** list (public sees published+public; admins/creators see all), detail, create/clone (mentor+admin), update/delete (ownership-checked), stats, enrollments.
+- **Programs (`/api/programs`):** list (public sees published+public; admins/creators see all), detail, create/clone (mentor+admin), update (workspace admin, creator, or that program's admin; a program admin cannot change `status` or `visibility`), delete (workspace admin or creator), stats, enrollments.
 - **Clans (`/api/clans`):** list, detail, `me/memberships`, `mentor/programs`, `health` + `insights` (`analytics.view`), create (`clan.create`), update + member add/remove (`clan.manage_members` scoped to the clan). `clanService.addMember(clanId,{userId,role})` is how a co-mentor/core-team member is added - and the authz engine derives that person's clan permissions from the membership.
 - **Clan requests (`/api/clan-requests`):** change-request create (mentee) + resolve (admin); **cross-clan list/create/remove** gated by `clan.manage_members` *scoped to the target clan* - so admins manage org-wide **and a clan's lead mentor self-serves cover for their own clan**. **Consent-first:** `cross-clan/mine` (the addressee's inbox) + `cross-clan/:id/respond` (accept/decline) - a lead's request is `pending` until the person accepts; an admin-created assignment is `active` at once.
 
@@ -25,6 +25,16 @@ enrollments). `Cohort` (intake season - see [Intake](./intake-and-assessments.md
 - **Admin:** `/admin/programs/list` + `/admin/programs/[id]`, `/admin/clans`, `/admin/requests` (change requests, cross-clan), `/admin/insights` (clan health/fairness).
 - **Mentor:** `/mentor/programs` (+ `[id]`) - programs they run; **`/mentor/clan-team`** - manage their clan's co-mentors/core-team **and request cross-clan cover/specialist help** for their clan (lead mentors only).
 - **Mentee:** sees their clan implicitly (via enrollment + community space).
+
+## Program picture
+One optional picture per program (`programs.picture_url`, migration 172), on every plan.
+
+- **Who can change it:** anyone holding `program.manage` at org scope or on that program, checked by `programPictureService.canEdit` through `authzService.canInProgram`. That is workspace admins and the program's own admins. The creator of a program and its mentors cannot. `GET /programs/:id` returns the answer as `canEditPicture`; the client only offers the field when it is true.
+- **API:** `POST /api/programs/:id/picture` (multipart, field `file`) and `DELETE` on the same path. `PUT /programs/:id` ignores `pictureUrl`, and a cloned program starts without one.
+- **Limits:** PNG or JPG read from the file's own bytes, up to 5 MB, at least 256 × 256. The client crops to a 1024 × 1024 square first.
+- **No picture is the default.** `ProgramPicture` (`client-interface/components/shared/`) draws the program's initials then, and also when an image fails to load. Use it wherever a screen names a program; do not write a second fallback.
+- **In payloads:** `program.pictureUrl`, or `programPictureUrl` where the program is flattened to `programName`. A new endpoint that returns a program's name for display should return this too.
+- **Not shown** in emails, certificate files, the public API v1 or the mobile app.
 
 ## Role flows
 - **Admin:** creates programs, opens cohorts, creates clans, assigns lead mentors, places mentees (via accept/enrollment), resolves clan change requests, and sets up cross-clan help (cover/specialist).

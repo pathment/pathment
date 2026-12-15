@@ -26,6 +26,7 @@ import {
   type CertificateRenderData,
 } from "@/components/certificates/shared";
 import { downloadCertificateAsPng } from "@/lib/utils/certificate-renderer";
+import { ProgramPicture } from "@/components/shared/ProgramPicture";
 
 // ==================== HELPERS ====================
 
@@ -234,6 +235,12 @@ export default function MenteeCertificatesPage() {
                     >
                       {cert.template?.name || "Certificate of Completion"}
                     </button>
+                    {cert.template?.program && (
+                      <div className="flex items-center gap-1.5 pt-1 text-xs font-medium text-muted-foreground">
+                        <ProgramPicture name={cert.template.program.name} src={cert.template.program.pictureUrl} size="xs" />
+                        <span className="min-w-0 truncate">{cert.template.program.name}</span>
+                      </div>
+                    )}
                     <div className="space-y-1 pt-1">
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-semibold">
                         <Calendar className="w-3 h-3 text-brand-500" /> Issued:{" "}

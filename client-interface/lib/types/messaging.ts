@@ -51,6 +51,7 @@ export interface ConversationClanRef {
   role: 'mentee' | 'lead_mentor' | 'co_mentor' | 'core_team' | string;
   programId: string | null;
   programName: string | null;
+  programPictureUrl?: string | null;
 }
 
 /**

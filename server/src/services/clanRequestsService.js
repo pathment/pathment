@@ -260,7 +260,7 @@ class ClanRequestsService {
       include: [{
         model: models.Clan, as: 'clan', required: true,
         attributes: ['id', 'name', 'kind', 'programId', 'frozenAt', 'avatarUrl', 'whatsappGroupLink'],
-        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }],
+        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] }],
       }],
     });
 
@@ -311,6 +311,7 @@ class ClanRequestsService {
           whatsappGroupLink: m.clan.whatsappGroupLink || null,
           programId: m.clan.programId,
           programName: m.clan.program?.name || null,
+          programPictureUrl: m.clan.program?.pictureUrl || null,
           /** 'move' = they leave this clan. 'placement' = this record stays. */
           moveKind: kind,
           // Everyone with a clan may ask; the admin decides.
@@ -335,6 +336,7 @@ class ClanRequestsService {
         standing: m.clan.kind === 'standing',
         programId: m.clan.programId,
         programName: m.clan.program?.name || null,
+          programPictureUrl: m.clan.program?.pictureUrl || null,
         moveKind: this._moveKind(m.clan),
         canRequest: true,
         options: [],

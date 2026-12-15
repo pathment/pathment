@@ -170,7 +170,7 @@ class MenteeReportService {
         attributes: ['id', 'firstName', 'lastName', 'email', 'profilePictureUrl'],
       }),
       programId
-        ? models.Program.findByPk(programId, { attributes: ['id', 'name', 'totalDurationWeeks'] })
+        ? models.Program.findByPk(programId, { attributes: ['id', 'name', 'pictureUrl', 'totalDurationWeeks'] })
         : null,
       /**
        * The state of things at the END of the period, not today.
@@ -196,7 +196,7 @@ class MenteeReportService {
     const context = {
       clan: clan ? { id: clan.id, name: clan.name, kind: clan.kind } : null,
       program: program
-        ? { id: program.id, name: program.name, totalWeeks: program.totalDurationWeeks }
+        ? { id: program.id, name: program.name, pictureUrl: program.pictureUrl || null, totalWeeks: program.totalDurationWeeks }
         : null,
     };
     const generatedAt = new Date().toISOString();

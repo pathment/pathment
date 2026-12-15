@@ -35,6 +35,8 @@ import {
   CLAN_PAGE_SIZE as PAGE_SIZE,
   type Queue,
 } from "@/lib/utils/admin-clan-queue";
+import { SelectMenu } from "@/components/shared/SelectMenu";
+import { ProgramPicture } from "@/components/shared/ProgramPicture";
 
 const LIVE_SCOPE = "live";
 const ALL_SCOPE = "all";
@@ -168,6 +170,7 @@ export default function AdminDashboardPage() {
         program.clans.map((clan) => ({
           ...clan,
           programName: program.name,
+          programPictureUrl: program.pictureUrl ?? null,
           programId: program.id,
         })),
       ),
@@ -285,32 +288,31 @@ export default function AdminDashboardPage() {
             </p>
           </div>
         </div>
-        <label className="min-w-64 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <div className="min-w-72 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Program view
-          <select
-            aria-label="Dashboard program scope"
+          <SelectMenu
+            ariaLabel="Dashboard program scope"
             value={effectiveScope}
-            onChange={(event) => {
-              setScope(event.target.value);
+            onChange={(next) => {
+              setScope(next);
               setPage(1);
             }}
-            className="mt-1.5 w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm font-medium normal-case tracking-normal text-foreground outline-none focus:ring-2 focus:ring-brand-500"
-          >
-            {livePrograms.length || !programs.length ? (
-              <option value={LIVE_SCOPE}>
-                {programs.length ? "All live programs" : "No programs yet"}
-              </option>
-            ) : null}
-            <option value={ALL_SCOPE}>All programs · live + history</option>
-            <optgroup label="Programs">
-              {orderedPrograms.map((program) => (
-                <option key={program.id} value={program.id}>
-                  {program.name} · {program.status === "completed" ? "Completed" : program.status === "published" ? "Live" : program.status || "Unassigned"}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
+            options={[
+              ...(livePrograms.length || !programs.length
+                ? [{ value: LIVE_SCOPE, label: programs.length ? "All live programs" : "No programs yet" }]
+                : []),
+              { value: ALL_SCOPE, label: "All programs · live + history" },
+              ...orderedPrograms.map((program) => ({
+                value: program.id,
+                label: program.name,
+                description: program.status === "completed" ? "Completed" : program.status === "published" ? "Live" : program.status || "Unassigned",
+                icon: <ProgramPicture name={program.name} src={program.pictureUrl} size="xs" />,
+                group: "Programs",
+              })),
+            ]}
+            className="mt-1.5 font-medium normal-case tracking-normal"
+          />
+        </div>
       </section>
 
       <header className="admin-overview-hero flex flex-wrap items-center justify-between gap-4">
@@ -478,7 +480,10 @@ export default function AdminDashboardPage() {
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground mt-1">
-                        {clan.leadMentor?.name || "No lead mentor assigned"} ·{" "}
+                        {clan.leadMentor?.name || "No lead mentor assigned"}
+                      </p>
+                      <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <ProgramPicture name={clan.programName} src={clan.programPictureUrl} size="xs" />
                         {clan.programName}
                       </p>
                     </td>

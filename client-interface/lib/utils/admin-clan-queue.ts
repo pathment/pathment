@@ -2,7 +2,7 @@ import type { ClanHealthCard } from "@/lib/hooks/admin/useClanHealth";
 
 export type Queue = "attention" | "reviews" | "blockers" | "all";
 export const CLAN_PAGE_SIZE = 6;
-type ClanRow = ClanHealthCard & { programId: string; programName: string };
+type ClanRow = ClanHealthCard & { programId: string; programName: string; programPictureUrl?: string | null };
 const STATUS_ORDER = { red: 0, amber: 1, green: 2 };
 
 export function filterClanQueue(

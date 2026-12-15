@@ -136,7 +136,7 @@ class ClanService {
       {
         model: models.Program,
         as: 'program',
-        attributes: ['id', 'name', 'status', 'startDate', 'endDate', 'closedAt']
+        attributes: ['id', 'name', 'pictureUrl', 'status', 'startDate', 'endDate', 'closedAt']
       },
       { model: models.User, as: 'leadMentor', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] }
     ];
@@ -244,7 +244,7 @@ class ClanService {
     const { Op } = require('sequelize');
     const clan = await models.Clan.findByPk(clanId, {
       include: [
-        { model: models.Program, as: 'program', attributes: ['id', 'name', 'status'] },
+        { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'status'] },
         { model: models.User, as: 'leadMentor', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] },
         {
           model: models.ClanMembership,
@@ -1114,7 +1114,7 @@ class ClanService {
         // alone ("Core Team 2026") does not say which programme it belongs to,
         // and once somebody is in clans from two programmes that is the first
         // thing they need to tell them apart.
-        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'status'], required: false }],
+        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'status'], required: false }],
       }],
       order: [['joinedAt', 'DESC']]
     });
@@ -1147,7 +1147,7 @@ class ClanService {
       const clans = await models.Clan.findAll({
         where: { id: { [Op.in]: missingClanIds } },
         attributes: ['id', 'name', 'avatarUrl', 'programId', 'status', 'kind', 'frozenAt'],
-        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'status'], required: false }],
+        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'status'], required: false }],
       });
       const clanById = new Map(clans.map((c) => [c.id, c.toJSON()]));
       for (const g of grants) {
@@ -1175,7 +1175,7 @@ class ClanService {
         where: { kind: 'cohort' },
         attributes: ['id', 'name', 'programId', 'status'],
         include: [
-          { model: models.Program, as: 'program', attributes: ['id', 'name', 'status', 'visibility', 'description'] },
+          { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'status', 'visibility', 'description'] },
           { model: models.ClanMembership, as: 'memberships', required: false, where: { status: 'active' }, attributes: ['id', 'role'] }
         ]
       }]
@@ -1191,6 +1191,7 @@ class ClanService {
         programs.set(pid, {
           id: pid,
           name: program?.name || 'Unassigned',
+          pictureUrl: program?.pictureUrl || null,
           status: program?.status || null,
           visibility: program?.visibility || null,
           description: program?.description || null,
@@ -1233,7 +1234,7 @@ class ClanService {
         where: { programId, kind: 'cohort' },
         required: true,
         include: [
-          { model: models.Program, as: 'program', attributes: ['id', 'name', 'status', 'visibility', 'description'] },
+          { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'status', 'visibility', 'description'] },
           {
             model: models.ClanMembership,
             as: 'memberships',
@@ -1274,6 +1275,7 @@ class ClanService {
       program: {
         id: program?.id || programId,
         name: program?.name || 'Unassigned',
+        pictureUrl: program?.pictureUrl || null,
         status: program?.status || null,
         visibility: program?.visibility || null,
         description: program?.description || null

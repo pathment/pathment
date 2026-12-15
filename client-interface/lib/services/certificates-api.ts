@@ -86,6 +86,7 @@ export interface CertificateTemplate {
   program?: {
     id: string;
     name: string;
+    pictureUrl?: string | null;
   };
   creator?: {
     id: string;

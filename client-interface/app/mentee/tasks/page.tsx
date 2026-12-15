@@ -26,6 +26,7 @@ import {
 import { useClan, isHistoricalCohortClan } from "@/lib/context/ClanContext";
 import { useMenteeScope } from "@/lib/hooks/mentee";
 import { PoolWorkList } from "@/components/mentee/pool/PoolQualification";
+import { ProgramPicture } from "@/components/shared/ProgramPicture";
 
 function MenteeTasksContent() {
   const searchParams = useSearchParams();
@@ -135,7 +136,10 @@ function MenteeTasksContent() {
       {/* Header */}
       <div className="mentee-page-heading">
         <h1 className="text-slate-900 mb-2">My tasks</h1>
-        <p className="text-slate-600">
+        <p className="flex items-center gap-2 text-slate-600">
+          {!standing && enrollments.length === 1 && enrollments[0].program && (
+            <ProgramPicture name={enrollments[0].program.name} src={enrollments[0].program.pictureUrl} size="xs" />
+          )}
           {standing
             ? activeClan?.name || "Standing clan"
             : enrollments.length === 1
@@ -158,15 +162,16 @@ function MenteeTasksContent() {
                 <button
                   key={enrollment.id}
                   onClick={() => setSelectedEnrollmentId(enrollment.id)}
-                  className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors border ${
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors border ${
                     isSelected
                       ? "bg-brand-600 text-white border-brand-600"
                       : "bg-card text-slate-600 border-slate-200 hover:border-brand-400 hover:text-brand-600"
                   }`}
                 >
+                  <ProgramPicture name={enrollment.program?.name} src={enrollment.program?.pictureUrl} size="xs" />
                   {enrollment.program?.name || "Program"}
                   {enrollment.status === "completed" && (
-                    <span className="ml-2 text-xs opacity-75">(Completed)</span>
+                    <span className="text-xs opacity-75">(Completed)</span>
                   )}
                 </button>
               );

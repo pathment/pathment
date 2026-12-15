@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { SelectMenu } from '@/components/shared/SelectMenu';
 import { useProgramClans } from '@/lib/hooks/shared/useProgramClans';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 export interface ProgramClanValue {
   /** '' = every programme this admin may see. */
@@ -48,7 +49,11 @@ export function ProgramClanFilter({
   const { clans, programs } = useProgramClans();
 
   const programOptions = useMemo(
-    () => [{ value: '', label: 'All programs' }, ...programs.map((p) => ({ value: p.id, label: p.label }))],
+    () => [{ value: '', label: 'All programs' }, ...programs.map((p) => ({
+      value: p.id,
+      label: p.label,
+      icon: <ProgramPicture name={p.name} src={p.pictureUrl} size="xs" />,
+    }))],
     [programs],
   );
 

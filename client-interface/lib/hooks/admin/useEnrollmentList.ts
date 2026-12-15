@@ -40,6 +40,7 @@ export interface Enrollment {
   program: {
     id: string;
     name: string;
+    pictureUrl?: string | null;
     type: string;
     status: string;
   };

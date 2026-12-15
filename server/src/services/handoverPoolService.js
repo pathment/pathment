@@ -463,7 +463,7 @@ class HandoverPoolService {
         { model: models.User, as: 'pusher', attributes: ['id', 'firstName', 'lastName'] },
         { model: models.Clan, as: 'fromClan', attributes: ['id', 'name', 'kind', 'frozenAt'] },
         { model: models.Clan, as: 'claimedClan', attributes: ['id', 'name'] },
-        { model: models.Program, as: 'program', attributes: ['id', 'name'] },
+        { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] },
       ],
       order: [['created_at', 'ASC']], // oldest first: waiting longest, needs a home most
       limit: Math.min(Number(limit) || 100, 300),
@@ -487,7 +487,7 @@ class HandoverPoolService {
         pushedByName: r.pusher ? `${r.pusher.firstName || ''} ${r.pusher.lastName || ''}`.trim() : null,
         fromClan: r.fromClan ? { id: r.fromClan.id, name: r.fromClan.name, kind: r.fromClan.kind, frozen: !!r.fromClan.frozenAt } : null,
         claimedClan: r.claimedClan ? { id: r.claimedClan.id, name: r.claimedClan.name } : null,
-        program: r.program ? { id: r.program.id, name: r.program.name } : null,
+        program: r.program ? { id: r.program.id, name: r.program.name, pictureUrl: r.program.pictureUrl || null } : null,
         /** What a puller would inherit. The reason to take this one. */
         work: history.get(`${r.menteeId}:${r.programId}`) || {
           tasks: 0, completed: 0, lastActiveAt: null, roadmaps: [], customTasks: [],

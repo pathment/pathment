@@ -32,6 +32,7 @@ export interface ClanHealthCard {
 export interface ProgramHealth {
   id: string;
   name: string;
+  pictureUrl?: string | null;
   status: string | null;
   startDate?: string | null;
   endDate?: string | null;

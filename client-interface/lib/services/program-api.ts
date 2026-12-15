@@ -54,6 +54,18 @@ export const programsApi = {
     return response.data;
   },
 
+  // Add or replace the picture; the caller needs `canEditPicture`
+  uploadPicture: async (id: string, image: Blob): Promise<string> => {
+    const body = new FormData();
+    body.append('file', image, 'program-picture.jpg');
+    const response = await apiClient.post<{ data: { pictureUrl: string } }>(`/programs/${id}/picture`, body);
+    return response.data.pictureUrl;
+  },
+
+  removePicture: async (id: string): Promise<void> => {
+    await apiClient.delete(`/programs/${id}/picture`);
+  },
+
   // Delete program
   delete: async (id: string) => {
     const response = await apiClient.delete(`/programs/${id}`);

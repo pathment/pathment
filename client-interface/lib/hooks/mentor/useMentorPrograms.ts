@@ -14,6 +14,7 @@ export interface MentorClan {
 export interface MentorProgram {
   id: string;
   name: string;
+  pictureUrl?: string | null;
   status: string | null;
   visibility: string | null;
   description: string | null;

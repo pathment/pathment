@@ -30,6 +30,7 @@ import { useEnrollmentList, Enrollment } from '@/lib/hooks/admin/useEnrollmentLi
 import { enrollmentApi } from '@/lib/services/enrollment-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { toast } from 'sonner';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -182,7 +183,8 @@ const columns: DataTableColumn<Enrollment>[] = [
     key: 'program',
     label: 'Program',
     render: (_, row) => (
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-2">
+        {row.program && <ProgramPicture name={row.program.name} src={row.program.pictureUrl} size="xs" />}
         <p className="text-sm text-slate-900 truncate max-w-[180px]">{row.program?.name ?? '-'}</p>
       </div>
     ),

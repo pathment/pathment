@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import programManagementApi from '@/lib/services/program-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { Drawer } from '@/components/shared/Drawer';
+import { ProgramPictureEditor } from '@/components/shared/ProgramPictureEditor';
 import RichTextEditor from '@/components/shared/RichTextEditor';
 
 const field = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500';
@@ -15,6 +16,8 @@ const labelCls = 'block text-sm font-medium text-slate-700 mb-1';
 export interface EditableProgram {
   id: string;
   name?: string;
+  pictureUrl?: string | null;
+  canEditPicture?: boolean;
   description?: string;
   type?: string;
   totalDurationWeeks?: number;
@@ -141,6 +144,10 @@ export function EditProgramDrawer({ program, onClose, onSaved }: EditProgramDraw
       }
     >
       <div className="space-y-4">
+        {program.canEditPicture && (
+          <ProgramPictureEditor programId={program.id} name={name || program.name || ''} pictureUrl={program.pictureUrl} />
+        )}
+
         <div>
           <label htmlFor="ep-name" className={labelCls}>Program name <span className="text-red-500">*</span></label>
           <input id="ep-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Full-Stack Web Development" className={field} />

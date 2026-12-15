@@ -27,6 +27,7 @@ import {
   type MyClanPlacement,
   type MyClanChangeRequest,
 } from '@/lib/hooks/mentee/useMyClanChange';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 /**
  * "My clan" — where the mentee sees the clan they are in, and asks to move.
@@ -211,7 +212,12 @@ export default function MenteeClanPage() {
                       </span>
                     )}
                   </div>
-                  {clan.programName && <p className="text-sm text-slate-500 mt-0.5">{clan.programName}</p>}
+                  {clan.programName && (
+                    <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
+                      <ProgramPicture name={clan.programName} src={clan.programPictureUrl} size="xs" />
+                      {clan.programName}
+                    </p>
+                  )}
                 </div>
                 {!open && clan.canRequest && (
                   <button

@@ -94,7 +94,7 @@ class AuthService {
         attributes: ['id', 'name', 'slug', 'logoUrl'],
         skipOrganizationScope: true
       }),
-      invite.programId ? models.Program.findByPk(invite.programId, { attributes: ['id', 'name'] }) : null,
+      invite.programId ? models.Program.findByPk(invite.programId, { attributes: ['id', 'name', 'pictureUrl'] }) : null,
       invite.clanId ? models.Clan.findByPk(invite.clanId, { attributes: ['id', 'name'] }) : null,
       // If this invite came from an application, prefill the registrant's name
       // so they don't re-type what they already gave at intake.
@@ -115,7 +115,7 @@ class AuthService {
         slug: organization.slug,
         logoUrl: orgLogoThumb(organization.logoUrl || null) || null
       } : null,
-      program: program ? { id: program.id, name: program.name } : null,
+      program: program ? { id: program.id, name: program.name, pictureUrl: program.pictureUrl || null } : null,
       clan: clan ? { id: clan.id, name: clan.name } : null,
       applicant: application ? { firstName: application.firstName || '', lastName: application.lastName || '' } : null,
       // A System Pool invitation: the person lands in the candidate area, not

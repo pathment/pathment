@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, Clock, Loader2, Sparkles } from 'lucide-react';
 
 import { publicApi, type PublicProgram } from '@/lib/services/public-api';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 export default function PublicProgramsPage() {
   const [programs, setPrograms] = useState<PublicProgram[]>([]);
@@ -48,6 +49,7 @@ export default function PublicProgramsPage() {
               href={`/programs/${program.id}`}
               className="group rounded-2xl border border-slate-200 bg-card p-6 hover:border-brand-300 hover:shadow-md transition-[border-color,box-shadow] duration-200 flex flex-col"
             >
+              <ProgramPicture name={program.name} src={program.pictureUrl} size="md" className="mb-4" />
               <div className="flex items-center gap-2">
                 <span className="text-xs font-medium uppercase tracking-wide text-brand-700 bg-brand-50 dark:bg-brand-500/15 rounded-full px-2.5 py-1">
                   {program.type}

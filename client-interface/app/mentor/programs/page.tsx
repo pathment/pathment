@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { BookOpen, Users, Users2, ChevronRight, Loader2, Crown } from 'lucide-react';
 import { useMentorPrograms } from '@/lib/hooks/mentor';
 import { StatusBadge } from '@/components/admin/ui';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 export default function MentorProgramsPage() {
   const { programs, loading } = useMentorPrograms();
@@ -36,9 +37,7 @@ export default function MentorProgramsPage() {
             >
               {/* Header */}
               <div className="flex items-start justify-between mb-3">
-                <div className="w-10 h-10 bg-brand-100 rounded-xl flex items-center justify-center flex-shrink-0">
-                  <BookOpen className="w-5 h-5 text-brand-600" />
-                </div>
+                <ProgramPicture name={program.name} src={program.pictureUrl} size="md" />
                 <StatusBadge status={program.status || 'active'} noIcon />
               </div>
 

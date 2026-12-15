@@ -246,6 +246,7 @@ class ClanHealthService {
         programs.set(programId, {
           id: programId,
           name: program?.name || 'Unassigned',
+          pictureUrl: program?.pictureUrl || null,
           status: program?.status || null,
           startDate: program?.startDate || null,
           endDate: program?.endDate || null,
@@ -274,7 +275,7 @@ class ClanHealthService {
     const known = (Array.isArray(programIds) && models.Program)
       ? await models.Program.findAll({
         where: { id: { [Op.in]: programIds } },
-        attributes: ['id', 'name', 'status', 'startDate', 'endDate', 'closedAt'],
+        attributes: ['id', 'name', 'pictureUrl', 'status', 'startDate', 'endDate', 'closedAt'],
         raw: true,
       })
       : [];
@@ -283,6 +284,7 @@ class ClanHealthService {
       programs.set(program.id, {
         id: program.id,
         name: program.name,
+        pictureUrl: program.pictureUrl || null,
         status: program.status || null,
         startDate: program.startDate || null,
         endDate: program.endDate || null,

@@ -233,7 +233,7 @@ class PoolService {
     const found = await models.CandidatePool.findAll({
       where,
       include: [
-        { model: models.Program, as: 'program', attributes: ['id', 'name'] },
+        { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] },
         { model: models.Cohort, as: 'cohort', attributes: ['id', 'name'] },
       ],
       order: [['createdAt', 'DESC']],
@@ -265,7 +265,7 @@ class PoolService {
   async getPool(poolId) {
     const pool = await models.CandidatePool.findByPk(poolId, {
       include: [
-        { model: models.Program, as: 'program', attributes: ['id', 'name'] },
+        { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] },
         { model: models.Cohort, as: 'cohort', attributes: ['id', 'name'] },
         { model: models.User, as: 'createdBy', attributes: ['id', 'firstName', 'lastName'] },
       ],

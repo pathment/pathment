@@ -1504,7 +1504,7 @@ class CertificateService {
         {
           model: models.Program,
           as: 'program',
-          attributes: ['id', 'name']
+          attributes: ['id', 'name', 'pictureUrl']
         }
       ]
     });
@@ -1522,7 +1522,7 @@ class CertificateService {
         {
           model: models.Program,
           as: 'program',
-          attributes: ['id', 'name']
+          attributes: ['id', 'name', 'pictureUrl']
         }
       ]
     });
@@ -2019,7 +2019,7 @@ class CertificateService {
             {
               model: models.Program,
               as: 'program',
-              attributes: ['id', 'name']
+              attributes: ['id', 'name', 'pictureUrl']
             }
           ]
         },
@@ -2049,7 +2049,7 @@ class CertificateService {
             {
               model: models.Program,
               as: 'program',
-              attributes: ['id', 'name']
+              attributes: ['id', 'name', 'pictureUrl']
             }
           ]
         },

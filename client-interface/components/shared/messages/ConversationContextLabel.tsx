@@ -11,6 +11,7 @@ import {
   type ContextTone,
 } from '@/lib/utils/conversation-context';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 /**
  * Where the other person in a conversation is: their clan and programme, as
@@ -87,7 +88,11 @@ export default function ConversationContextLabel({
         variant === 'header' ? 'text-xs' : 'text-[11px]'
       } ${TONE_TEXT[primary.tone]}`}
     >
-      <Icon className={variant === 'header' ? 'size-3.5 shrink-0' : 'size-3 shrink-0'} aria-hidden />
+      {variant === 'header' && primary.programName ? (
+        <ProgramPicture name={primary.programName} src={primary.programPictureUrl} size="xs" />
+      ) : (
+        <Icon className={variant === 'header' ? 'size-3.5 shrink-0' : 'size-3 shrink-0'} aria-hidden />
+      )}
       <span className="truncate font-medium">{text}</span>
       {variant === 'header' && !isNone && (
         <span className="hidden sm:inline shrink-0 rounded-full border border-border bg-muted/60 px-1.5 py-px text-[10px] font-medium text-muted-foreground">

@@ -1449,7 +1449,7 @@ class MessagingService {
         as: 'clan',
         attributes: ['id', 'name', 'kind', 'status', 'frozenAt', 'programId'],
         required: true,
-        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'], required: false }],
+        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'], required: false }],
       }],
     });
     const memberships = rows.map((row) => row.get({ plain: true }));

@@ -101,7 +101,7 @@ class MatchingService {
       include: [
         { model: models.User, as: 'mentor', attributes: ['id', 'firstName', 'lastName', 'email'] },
         { model: models.User, as: 'mentee', attributes: ['id', 'firstName', 'lastName', 'email'] },
-        { model: models.Enrollment, as: 'enrollment', include: [{ model: models.Program, as: 'program', attributes: ['name'] }] }
+        { model: models.Enrollment, as: 'enrollment', include: [{ model: models.Program, as: 'program', attributes: ['name', 'pictureUrl'] }] }
       ]
     });
 
@@ -297,7 +297,7 @@ class MatchingService {
         {
           model: models.Enrollment,
           as: 'enrollment',
-          include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'type', 'status'] }]
+          include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'type', 'status'] }]
         }
       ]
     });

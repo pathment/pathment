@@ -23,7 +23,7 @@ import { byLifecycle } from '@/lib/utils/lifecycleOrder';
 export const ALL_PROGRAMS = 'all';
 export const ALL_CLANS_IN_SCOPE = 'all';
 
-export interface ScopeProgram { id: string; name: string }
+export interface ScopeProgram { id: string; name: string; pictureUrl?: string | null }
 export interface ScopeClan { id: string; name: string; kind: string; programId: string; programName: string }
 
 interface AdminScope {
@@ -87,11 +87,11 @@ export function AdminScopeProvider({ children }: { children: ReactNode }) {
         clanApi.list().catch(() => null),
       ]) as [{ data?: unknown } | null, { data?: { clans?: unknown[] } } | null];
       const raw = (pRes as { data?: unknown } | null)?.data;
-      const pList = (Array.isArray(raw) ? raw : (raw as { programs?: unknown[] })?.programs ?? []) as Array<{ id: string; name: string; status?: string }>;
+      const pList = (Array.isArray(raw) ? raw : (raw as { programs?: unknown[] })?.programs ?? []) as Array<{ id: string; name: string; status?: string; pictureUrl?: string | null }>;
       const cList = (cRes?.data?.clans ?? []) as Array<{ id: string; name: string; kind?: string; programId: string; program?: { name?: string } }>;
       return {
         // Running programs first in the picker, then completed, then archived.
-        programs: [...pList].sort(byLifecycle((p) => p.status)).map((p) => ({ id: p.id, name: p.name })),
+        programs: [...pList].sort(byLifecycle((p) => p.status)).map((p) => ({ id: p.id, name: p.name, pictureUrl: p.pictureUrl ?? null })),
         clans: cList.map((c) => ({
           id: c.id, name: c.name, kind: c.kind || 'cohort', programId: c.programId, programName: c.program?.name || '',
         })),

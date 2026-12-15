@@ -20,6 +20,7 @@ import { useConfirm } from '@/lib/context/ConfirmContext';
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable';
 import { SelectMenu } from '@/components/shared/SelectMenu';
 import { TablePagination } from '@/components/shared/TablePagination';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 export default function AdminInvitesPage() {
   const {
@@ -596,7 +597,10 @@ export default function AdminInvitesPage() {
                       {(invite.program || invite.clan) && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                           {invite.program && (
-                            <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 text-xs">{invite.program.name}</span>
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                              <ProgramPicture name={invite.program.name} src={invite.program.pictureUrl} size="xs" />
+                              {invite.program.name}
+                            </span>
                           )}
                           {invite.clan && (
                             <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs">{invite.clan.name}</span>

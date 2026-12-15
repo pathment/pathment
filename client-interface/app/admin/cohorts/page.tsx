@@ -13,6 +13,7 @@ import { roundApi } from '@/lib/services/round-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { shareableUrl } from '@/lib/services/workspace-scope';
 import { lifecycleRank } from '@/lib/utils/lifecycleOrder';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 const STATUS_META: Record<CohortStatus, { label: string; cls: string }> = {
   planning:  { label: 'Planning',  cls: 'bg-slate-100 text-slate-600 border-slate-200' },
@@ -180,7 +181,12 @@ function CohortCard({ cohort }: { cohort: Cohort }) {
       href={`/admin/cohorts/${cohort.id}`}
       status={meta}
       title={cohort.name}
-      description={cohort.program?.name || undefined}
+      description={cohort.program?.name ? (
+        <span className="flex items-center gap-2">
+          <ProgramPicture name={cohort.program.name} src={cohort.program.pictureUrl} size="xs" />
+          <span className="min-w-0 truncate">{cohort.program.name}</span>
+        </span>
+      ) : undefined}
       tags={applyUrl ? ['Apply link live'] : []}
       stats={[
         { label: 'Applicants', value: cohort.applicationCount ?? 0 },

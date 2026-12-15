@@ -37,6 +37,7 @@ import {
 import { useClan, isHistoricalCohortClan } from "@/lib/context/ClanContext";
 import { useMenteeScope } from "@/lib/hooks/mentee";
 import { PoolQualification } from "@/components/mentee/pool/PoolQualification";
+import { ProgramPicture } from "@/components/shared/ProgramPicture";
 
 function WhatsAppGroupCard({
   enrollment,
@@ -676,14 +677,15 @@ function MenteeDashboardInner() {
               <h2 className="text-slate-900 mb-4">
                 Active Program{currentProgramEnrollments.length > 1 ? "s" : ""}
               </h2>
-              <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 {currentProgramEnrollments.map((enrollment) => (
                   <div
                     key={enrollment.id}
                     className="bg-card rounded-2xl border border-slate-200 p-6"
                   >
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex-1 min-w-0 mr-3">
+                    <div className="flex items-start justify-between gap-4 mb-4">
+                      <ProgramPicture name={enrollment.program?.name} src={enrollment.program?.pictureUrl} size="md" />
+                      <div className="flex-1 min-w-0">
                         <h3 className="text-slate-900 truncate mb-1">
                           {enrollment.program?.name || "Unknown Program"}
                         </h3>
@@ -753,7 +755,7 @@ function MenteeDashboardInner() {
           {!standing && completedEnrollments.length > 0 && (
             <div>
               <h2 className="text-slate-900 mb-4">Completed Programs 🎓</h2>
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {completedEnrollments.map((e) => {
                   const reviewed = reviewedEnrollmentIds.has(e.id);
                   return (
@@ -761,6 +763,7 @@ function MenteeDashboardInner() {
                       key={e.id}
                       className="bg-card rounded-2xl border border-slate-200 p-5 flex items-start justify-between gap-4"
                     >
+                      <ProgramPicture name={e.program?.name} src={e.program?.pictureUrl} size="md" />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
                           <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />

@@ -36,7 +36,7 @@ export interface Clan {
   countries?: string[];
   maxMentees: number;
   programId: string;
-  program?: { id: string; name: string };
+  program?: { id: string; name: string; pictureUrl?: string | null };
   leadMentor?: { id: string; firstName: string; lastName: string } | null;
   memberships?: ClanMembershipRow[];
   /** Active-member counts from the paginated list endpoint. */

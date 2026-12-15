@@ -21,7 +21,7 @@ export type InviteRecord = {
   createdAt: string;
   inviter?: { firstName: string; lastName: string; email: string };
   usedByUser?: { firstName: string; lastName: string; email: string };
-  program?: { id: string; name: string } | null;
+  program?: { id: string; name: string; pictureUrl?: string | null } | null;
   clan?: { id: string; name: string } | null;
 };
 

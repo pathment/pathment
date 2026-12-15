@@ -194,7 +194,7 @@ const getMenteeById = catchAsync(async (req, res) => {
       model: models.Clan,
       as: 'clan',
       attributes: ['id', 'name', 'programId', 'leadMentorId', 'frozenAt', 'kind'],
-      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }],
+      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] }],
     }],
   }).catch(() => []);
 
@@ -251,7 +251,7 @@ const getMenteeById = catchAsync(async (req, res) => {
       'id', 'programId', 'status', 'overallProgressPercentage',
       'tasksCompleted', 'tasksTotal', 'totalPointsEarned', 'enrolledAt',
     ],
-    include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'type'] }],
+    include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'type'] }],
     order: [['enrolledAt', 'DESC']],
     limit: 20,
   }).catch(() => []);

@@ -41,7 +41,7 @@ class ClanPublicJoinService {
     const clan = await models.Clan.findOne({
       where: { publicJoinSlug: slug },
       include: [
-        { model: models.Program, as: 'program', attributes: ['id', 'name', 'status'] }
+        { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'status'] }
       ]
     });
     if (!clan) return { clan: null, open: false, reasons: ['not_found'], windowStatus: null };
@@ -295,7 +295,7 @@ class ClanPublicJoinService {
         menteeCount,
         seatsRemaining
       },
-      program: clan.program ? { name: clan.program.name } : null,
+      program: clan.program ? { name: clan.program.name, pictureUrl: clan.program.pictureUrl || null } : null,
       joining: {
         requiresApproval: true,
         message,
@@ -318,7 +318,7 @@ class ClanPublicJoinService {
     return {
       role: 'mentee',
       emailLocked: false,
-      program: clan.program ? { id: clan.program.id, name: clan.program.name } : null,
+      program: clan.program ? { id: clan.program.id, name: clan.program.name, pictureUrl: clan.program.pictureUrl || null } : null,
       clan: { id: clan.id, name: clan.name },
       requiresApproval: true,
       joinPath: `/clan/join/${clan.publicJoinSlug}`
@@ -743,7 +743,7 @@ class ClanPublicJoinService {
   async _loadClan(clanId, transaction) {
     const clan = await models.Clan.findByPk(clanId, {
       include: [
-        { model: models.Program, as: 'program', attributes: ['id', 'name', 'status'] }
+        { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'status'] }
       ],
       transaction
     });

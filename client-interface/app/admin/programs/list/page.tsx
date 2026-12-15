@@ -14,6 +14,7 @@ import { PageHeader, StatusBadge, SearchAndFilterBar, ConfirmDialog } from '@/co
 import { useProgramList, ProgramStatus, ProgramSortBy, SortOrder } from '@/lib/hooks/admin/useProgramList';
 import { CreateProgramDrawer } from '@/components/admin/CreateProgramDrawer';
 import { byLifecycle } from '@/lib/utils/lifecycleOrder';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 // ─── Skeleton ────────────────────────────────────────────────────────────────
 
@@ -216,7 +217,8 @@ export default function ProgramListPage() {
               >
                 <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                   {/* Program Info */}
-                  <div className="flex-1">
+                  <ProgramPicture name={program.name} src={program.pictureUrl} size="md" />
+                  <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-3 mb-2">
                       <Link
                         href={`/admin/programs/${program.id}`}

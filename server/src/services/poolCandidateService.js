@@ -49,7 +49,7 @@ class PoolCandidateService {
       where: { userId },
       include: [
         { model: models.CandidatePool, as: 'pool', required: false, attributes: ['id', 'name', 'description', 'status', 'qualificationDueAt', 'closesAt', 'archivedAt', 'avatarUrl', 'programId', 'settings'],
-          include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }] },
+          include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] }] },
         { model: models.Clan, as: 'placedClan', required: false, attributes: ['id', 'name'] },
       ],
       order: [['createdAt', 'DESC']],
@@ -107,7 +107,7 @@ class PoolCandidateService {
     const clans = await models.Clan.findAll({
       where: { id: { [Op.in]: clanIds } },
       attributes: ['id', 'name', 'description', 'status', 'avatarUrl', 'selectionSettings', 'frozenAt'],
-      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'], required: false }],
+      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'], required: false }],
     });
     const tasks = await TaskModel().findAll({
       where: { menteeId: userId, clanId: { [Op.in]: clanIds }, poolMemberId: null, status: { [Op.ne]: 'cancelled' } },

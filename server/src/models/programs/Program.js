@@ -23,6 +23,13 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.TEXT,
       allowNull: false
     },
+    // One picture, shown beside the name. NULL = none; screens draw initials.
+    // Written only by programPictureService.
+    pictureUrl: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+      field: 'picture_url'
+    },
     type: {
       type: DataTypes.STRING(20),
       allowNull: false,

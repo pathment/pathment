@@ -68,6 +68,7 @@ import { Drawer } from '@/components/shared/Drawer';
 import { Avatar } from '@/components/shared/Avatar';
 import { MenteeRecordPanel } from '@/components/mentor/MenteeRecordPanel';
 import { DayPlanner } from '@/components/mentee/DayPlanner';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 // ── Small presentational helpers (current indigo/slate design system) ────────
 const RISK_PILL: Record<
@@ -449,6 +450,7 @@ export default function MenteeDetail() {
 
   const mentee = match.mentee;
   const enrollment = match.enrollment;
+  const programLabel: string = insights?.program || enrollment?.program?.name || 'Program';
   const profile = mentee?.menteeProfile;
   const progress =
     insights?.absoluteProgress ??
@@ -549,8 +551,14 @@ export default function MenteeDetail() {
                 {insights && <RiskPill risk={insights.risk} />}
               </div>
               <div className="mt-1 flex items-center gap-2 text-sm text-slate-500 flex-wrap">
-                <span>
-                  {insights?.program || enrollment?.program?.name || 'Program'}
+                <span className="inline-flex items-center gap-1.5">
+                  <ProgramPicture
+                    name={programLabel}
+                    // Two sources name the program; never pair one's name with the other's picture.
+                    src={enrollment?.program?.name === programLabel ? enrollment.program.pictureUrl : null}
+                    size="xs"
+                  />
+                  {programLabel}
                 </span>
                 <span className="text-slate-300">·</span>
                 <span>{levelName}</span>

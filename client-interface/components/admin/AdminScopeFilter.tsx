@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { SelectMenu } from '@/components/shared/SelectMenu';
 import { useAdminScope, ALL_PROGRAMS, ALL_CLANS_IN_SCOPE } from '@/lib/context/AdminScopeContext';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 /**
  * The programme (and clan) an admin screen is looking at.
@@ -30,7 +31,11 @@ export function AdminScopeFilter({
 
   const programOptions = useMemo(() => [
     { value: ALL_PROGRAMS, label: 'All programmes' },
-    ...programs.map((p) => ({ value: p.id, label: p.name })),
+    ...programs.map((p) => ({
+      value: p.id,
+      label: p.name,
+      icon: <ProgramPicture name={p.name} src={p.pictureUrl} size="xs" />,
+    })),
   ], [programs]);
 
   /** Clans of the chosen programme — all of them when none is chosen. */

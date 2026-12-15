@@ -14,6 +14,9 @@ export type ProgramDetailTab = 'overview' | 'enrollments';
 export interface ProgramDetailProgram {
   id: string;
   name: string;
+  pictureUrl?: string | null;
+  /** Workspace admins and this program's admins; decided by the server. */
+  canEditPicture?: boolean;
   description?: string;
   status: string;
   visibility?: string;

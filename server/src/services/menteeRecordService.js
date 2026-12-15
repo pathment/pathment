@@ -80,7 +80,7 @@ class MenteeRecordService {
         as: 'clan',
         attributes: ['id', 'name', 'kind', 'programId'],
         required: true,
-        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'], required: false }],
+        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'], required: false }],
       }],
       order: [['joinedAt', 'ASC']],
     });
@@ -94,6 +94,7 @@ class MenteeRecordService {
         clanKind: m.clan?.kind || 'cohort',
         programId: m.clan?.programId || null,
         programName: m.clan?.program?.name || null,
+        programPictureUrl: m.clan?.program?.pictureUrl || null,
         membershipStatus: m.status,
         joinedAt: m.joinedAt,
         leftAt: m.leftAt,
@@ -113,7 +114,7 @@ class MenteeRecordService {
       const clans = await models.Clan.findAll({
         where: { id: { [Op.in]: orphanClanIds } },
         attributes: ['id', 'name', 'kind', 'programId'],
-        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'], required: false }],
+        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'], required: false }],
       });
       for (const clan of clans) {
         byClan.set(clan.id, {
@@ -122,6 +123,7 @@ class MenteeRecordService {
           clanKind: clan.kind || 'cohort',
           programId: clan.programId || null,
           programName: clan.program?.name || null,
+          programPictureUrl: clan.program?.pictureUrl || null,
           membershipStatus: null,
           joinedAt: null,
           leftAt: null,

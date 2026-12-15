@@ -262,6 +262,7 @@ erDiagram
         string name
         string type "internship | mentorship | training | onboarding"
         string status "draft | published | archived | completed"
+        text pictureUrl "null until an admin adds one"
         string visibility "private | public"
         int maxEnrollments
         int currentEnrollments

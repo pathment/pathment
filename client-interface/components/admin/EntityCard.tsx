@@ -73,7 +73,7 @@ export function EntityCard({
             ) : title}
           </h3>
         </div>
-        {description && <p className="mt-1.5 line-clamp-2 text-sm text-slate-500">{description}</p>}
+        {description && <div className="mt-1.5 line-clamp-2 text-sm text-slate-500">{description}</div>}
 
         {tags.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">

@@ -4,6 +4,8 @@ export type { Roadmap };
 export interface Program {
   id: string;
   name: string;
+  /** null until an admin adds one; ProgramPicture draws initials then. */
+  pictureUrl?: string | null;
   description: string;
   type: ProgramType;
   // legacy field (kept for compatibility)

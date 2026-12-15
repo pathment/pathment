@@ -40,7 +40,7 @@ class PublicIntakeService {
   async listPublicPrograms() {
     const programs = await models.Program.findAll({
       where: { status: 'published', visibility: 'public' },
-      attributes: ['id', 'name', 'description', 'type', 'tags', 'totalDurationWeeks', 'estimatedHoursPerWeek', 'targetAudience'],
+      attributes: ['id', 'name', 'pictureUrl', 'description', 'type', 'tags', 'totalDurationWeeks', 'estimatedHoursPerWeek', 'targetAudience'],
       order: [['name', 'ASC']]
     });
 
@@ -60,7 +60,7 @@ class PublicIntakeService {
   async getPublicProgram(programId) {
     const program = await models.Program.findOne({
       where: { id: programId, status: 'published', visibility: 'public' },
-      attributes: ['id', 'name', 'description', 'type', 'tags', 'learningOutcomes', 'prerequisites', 'totalDurationWeeks', 'estimatedHoursPerWeek', 'targetAudience']
+      attributes: ['id', 'name', 'pictureUrl', 'description', 'type', 'tags', 'learningOutcomes', 'prerequisites', 'totalDurationWeeks', 'estimatedHoursPerWeek', 'targetAudience']
     });
     if (!program) throw new NotFoundError('Program not found');
 
@@ -106,7 +106,7 @@ class PublicIntakeService {
         endDate: cohort.endDate,
         applyClosesAt: cohort.applyClosesAt
       },
-      program: cohort.program ? { id: cohort.program.id, name: cohort.program.name, description: cohort.program.description, type: cohort.program.type } : null,
+      program: cohort.program ? { id: cohort.program.id, name: cohort.program.name, pictureUrl: cohort.program.pictureUrl || null, description: cohort.program.description, type: cohort.program.type } : null,
       formSchema: cohort.intakeFormSchema || [],
       // Applicant-selectable levels (empty = no level question).
       levels: Array.isArray(cohort.levels) ? cohort.levels : [],
@@ -293,7 +293,7 @@ class PublicIntakeService {
           { accessTokenHashes: { [Op.contains]: [accessTokenHash] } },
         ],
       },
-      include: [{ model: models.Cohort, as: 'cohort', include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }] }]
+      include: [{ model: models.Cohort, as: 'cohort', include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] }] }]
     });
     if (!application) throw new NotFoundError('This link is not valid');
     if (application.accessTokenExpiresAt && new Date() > new Date(application.accessTokenExpiresAt)) {
@@ -381,7 +381,7 @@ class PublicIntakeService {
         assessmentSubmittedAt: application.assessmentSubmittedAt,
         createdAt: application.createdAt
       },
-      program: cohort?.program ? { id: cohort.program.id, name: cohort.program.name } : null,
+      program: cohort?.program ? { id: cohort.program.id, name: cohort.program.name, pictureUrl: cohort.program.pictureUrl || null } : null,
       cohort: cohort ? { id: cohort.id, name: cohort.name } : null,
       // The level labels so a stored level key can render as its friendly label.
       levels: Array.isArray(cohort?.levels) ? cohort.levels : [],
@@ -767,7 +767,7 @@ class PublicIntakeService {
    */
   async issueAssessment(applicationId) {
     const application = await models.Application.findByPk(applicationId, {
-      include: [{ model: models.Cohort, as: 'cohort', include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }] }],
+      include: [{ model: models.Cohort, as: 'cohort', include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] }] }],
     });
     if (!application || !application.cohort) return null;
     if (['withdrawn', 'removed', 'rejected'].includes(application.status)) return null;

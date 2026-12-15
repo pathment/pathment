@@ -9,6 +9,7 @@ export interface ProgramClan {
   name: string;
   programId: string | null;
   programName: string | null;
+  programPictureUrl: string | null;
   programStatus: string | null;
 }
 
@@ -33,7 +34,7 @@ export interface ProgramClan {
  */
 export function useProgramClans() {
   const [clans, setClans] = useState<ProgramClan[]>([]);
-  const [fetched, setFetched] = useState<{ id: string; name: string; status?: string | null }[]>([]);
+  const [fetched, setFetched] = useState<{ id: string; name: string; status?: string | null; pictureUrl?: string | null }[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -43,8 +44,8 @@ export function useProgramClans() {
         const body = r as { data?: unknown };
         const list = (Array.isArray(body?.data)
           ? body.data
-          : (body?.data as { programs?: unknown })?.programs ?? []) as { id: string; name: string; status?: string }[];
-        if (live) setFetched(list.map((p) => ({ id: p.id, name: p.name, status: p.status ?? null })));
+          : (body?.data as { programs?: unknown })?.programs ?? []) as { id: string; name: string; status?: string; pictureUrl?: string | null }[];
+        if (live) setFetched(list.map((p) => ({ id: p.id, name: p.name, status: p.status ?? null, pictureUrl: p.pictureUrl ?? null })));
       })
       .catch(() => { if (live) setFetched([]); });
     return () => { live = false; };
@@ -58,12 +59,13 @@ export function useProgramClans() {
         const raw = (Array.isArray(body?.data) ? body.data : body?.data?.clans ?? []) as Record<string, unknown>[];
         if (!live) return;
         setClans(raw.map((c) => {
-          const program = c.program as { id?: string; name?: string; status?: string } | undefined;
+          const program = c.program as { id?: string; name?: string; status?: string; pictureUrl?: string | null } | undefined;
           return {
             id: String(c.id),
             name: String(c.name ?? 'Clan'),
             programId: (c.programId as string) ?? program?.id ?? null,
             programName: program?.name ?? null,
+            programPictureUrl: program?.pictureUrl ?? null,
             programStatus: program?.status ?? null,
           };
         }));
@@ -87,13 +89,15 @@ export function useProgramClans() {
           : status || null;
       return `${name || 'Program'}${word ? ` · ${word}` : ''}`;
     };
-    const seen = new Map<string, string>();
-    for (const p of fetched) seen.set(p.id, label(p.name, p.status));
+    const seen = new Map<string, { label: string; name: string; pictureUrl: string | null }>();
+    for (const p of fetched) seen.set(p.id, { label: label(p.name, p.status), name: p.name, pictureUrl: p.pictureUrl ?? null });
     for (const c of clans) {
       if (!c.programId || seen.has(c.programId)) continue;
-      seen.set(c.programId, label(c.programName, c.programStatus));
+      seen.set(c.programId, {
+        label: label(c.programName, c.programStatus), name: c.programName || 'Program', pictureUrl: c.programPictureUrl,
+      });
     }
-    return [...seen].map(([id, text]) => ({ id, label: text })).sort((a, b) => a.label.localeCompare(b.label));
+    return [...seen].map(([id, program]) => ({ id, ...program })).sort((a, b) => a.label.localeCompare(b.label));
   }, [fetched, clans]);
 
   const byId = useMemo(() => new Map(clans.map((c) => [c.id, c])), [clans]);

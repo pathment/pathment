@@ -13,6 +13,7 @@ import { validatePassword } from '@/lib/utils/validation';
 import { PasswordRequirements } from '@/components/shared/PasswordRequirements';
 import { workspacePath, workspaceSlugFromPathname } from '@/lib/services/workspace-scope';
 import { OrganizationSignup } from '@/components/auth/OrganizationSignup';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 type InviteDetails = {
   id: string;
@@ -21,7 +22,7 @@ type InviteDetails = {
   expiresAt: string;
   existingAccount?: boolean;
   organization?: { id: string; name: string; slug: string; logoUrl?: string | null } | null;
-  program?: { id: string; name: string } | null;
+  program?: { id: string; name: string; pictureUrl?: string | null } | null;
   clan?: { id: string; name: string } | null;
   applicant?: { firstName: string; lastName: string } | null;
   /** A selection-pool invitation: the person lands in the candidate area. */
@@ -31,7 +32,7 @@ type InviteDetails = {
 type ClanJoinDetails = {
   role: 'mentee';
   emailLocked: boolean;
-  program?: { id: string; name: string } | null;
+  program?: { id: string; name: string; pictureUrl?: string | null } | null;
   clan?: { id: string; name: string } | null;
   requiresApproval?: boolean;
   joinPath?: string;
@@ -268,49 +269,55 @@ export default function RegisterPage() {
         )}
 
         {!inviteError && inviteDetails && (
-          <div className="mb-6 p-4 bg-brand-50 dark:bg-brand-500/10 border border-brand-200 dark:border-brand-500/20 rounded-xl">
-            <p className="text-brand-900 text-sm">
-              {organizationName ? <>Invitation from <span className="font-semibold">{organizationName}</span></> : <>You are invited as <span className="font-semibold capitalize">{inviteDetails.role}</span></>}
-            </p>
-            <p className="text-brand-700 text-sm mt-1">Joining as <span className="font-medium capitalize">{inviteDetails.role}</span> · {inviteDetails.email}</p>
-            {(inviteDetails.program || inviteDetails.clan) && (
-              <p className="text-brand-700 text-sm mt-1">
-                {inviteDetails.role === 'mentor' ? 'Mentoring' : 'Joining'}
-                {inviteDetails.program ? <> <span className="font-semibold">{inviteDetails.program.name}</span></> : ''}
-                {inviteDetails.clan ? <> · clan <span className="font-semibold">{inviteDetails.clan.name}</span></> : ''}
+          <div className="mb-6 flex items-start gap-4 p-4 bg-brand-50 dark:bg-brand-500/10 border border-brand-200 dark:border-brand-500/20 rounded-xl">
+            {inviteDetails.program && <ProgramPicture name={inviteDetails.program.name} src={inviteDetails.program.pictureUrl} size="md" />}
+            <div className="min-w-0 flex-1">
+              <p className="text-brand-900 text-sm">
+                {organizationName ? <>Invitation from <span className="font-semibold">{organizationName}</span></> : <>You are invited as <span className="font-semibold capitalize">{inviteDetails.role}</span></>}
               </p>
-            )}
-            {inviteDetails.existingAccount && !user && (
-              <p className="text-brand-700 text-sm mt-2">
-                You already have an account.{' '}
-                <Link href={scopedPath(`/login?next=${encodeURIComponent(`/register?invite=${inviteToken}`)}`)} className="underline font-medium">
-                  Sign in to join this clan
-                </Link>
-              </p>
-            )}
-            {inviteDetails.existingAccount && user && (
-              <button
-                type="button"
-                onClick={handleAcceptInvite}
-                disabled={accepting}
-                className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-white text-sm font-medium disabled:opacity-50"
-              >
-                {accepting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-                Join {inviteDetails.clan?.name || 'this clan'}
-              </button>
-            )}
+              <p className="text-brand-700 text-sm mt-1">Joining as <span className="font-medium capitalize">{inviteDetails.role}</span> · {inviteDetails.email}</p>
+              {(inviteDetails.program || inviteDetails.clan) && (
+                <p className="text-brand-700 text-sm mt-1">
+                  {inviteDetails.role === 'mentor' ? 'Mentoring' : 'Joining'}
+                  {inviteDetails.program ? <> <span className="font-semibold">{inviteDetails.program.name}</span></> : ''}
+                  {inviteDetails.clan ? <> · clan <span className="font-semibold">{inviteDetails.clan.name}</span></> : ''}
+                </p>
+              )}
+              {inviteDetails.existingAccount && !user && (
+                <p className="text-brand-700 text-sm mt-2">
+                  You already have an account.{' '}
+                  <Link href={scopedPath(`/login?next=${encodeURIComponent(`/register?invite=${inviteToken}`)}`)} className="underline font-medium">
+                    Sign in to join this clan
+                  </Link>
+                </p>
+              )}
+              {inviteDetails.existingAccount && user && (
+                <button
+                  type="button"
+                  onClick={handleAcceptInvite}
+                  disabled={accepting}
+                  className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-white text-sm font-medium disabled:opacity-50"
+                >
+                  {accepting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+                  Join {inviteDetails.clan?.name || 'this clan'}
+                </button>
+              )}
+            </div>
           </div>
         )}
 
         {!inviteError && clanJoinDetails && (
-          <div className="mb-6 p-4 bg-brand-50 dark:bg-brand-500/10 border border-brand-200 dark:border-brand-500/20 rounded-xl">
-            <p className="text-brand-900 text-sm">
-              You&apos;re joining <span className="font-semibold">{clanJoinDetails.clan?.name}</span>
-              {clanJoinDetails.program ? <> in <span className="font-semibold">{clanJoinDetails.program.name}</span></> : null}
-            </p>
-            <p className="text-brand-700 text-sm mt-1">
-              After you create your account and log in, you&apos;ll send a join request for Lead Mentor approval.
-            </p>
+          <div className="mb-6 flex items-start gap-4 p-4 bg-brand-50 dark:bg-brand-500/10 border border-brand-200 dark:border-brand-500/20 rounded-xl">
+            {clanJoinDetails.program && <ProgramPicture name={clanJoinDetails.program.name} src={clanJoinDetails.program.pictureUrl} size="md" />}
+            <div className="min-w-0 flex-1">
+              <p className="text-brand-900 text-sm">
+                You&apos;re joining <span className="font-semibold">{clanJoinDetails.clan?.name}</span>
+                {clanJoinDetails.program ? <> in <span className="font-semibold">{clanJoinDetails.program.name}</span></> : null}
+              </p>
+              <p className="text-brand-700 text-sm mt-1">
+                After you create your account and log in, you&apos;ll send a join request for Lead Mentor approval.
+              </p>
+            </div>
           </div>
         )}
 

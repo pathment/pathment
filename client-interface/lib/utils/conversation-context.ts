@@ -19,6 +19,7 @@ export interface ClanLine {
   /** "Standing clan", "Finished cohort", "Selection round", "Open pool" … */
   kind: string;
   programName: string | null;
+  programPictureUrl?: string | null;
   paused: boolean;
   tone: ContextTone;
 }
@@ -55,6 +56,7 @@ export function describeClan(clan: ConversationClanRef): ClanLine {
     kind: clan.isOpenPool ? "Not placed in a clan yet" : kindLabel(clan),
     // The Open pool is a waiting room, not part of a programme's story.
     programName: clan.isOpenPool ? null : clan.programName,
+    programPictureUrl: clan.isOpenPool ? null : clan.programPictureUrl ?? null,
     paused: clan.paused,
     tone: toneOf(clan),
   };

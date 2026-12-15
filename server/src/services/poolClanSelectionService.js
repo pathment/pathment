@@ -110,7 +110,7 @@ class PoolClanSelectionService {
 
     const clans = await models.Clan.findAll({
       where,
-      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }],
+      include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] }],
       order: [['createdAt', 'DESC']],
     });
     if (!clans.length) return [];
@@ -139,7 +139,7 @@ class PoolClanSelectionService {
         status: clan.status,
         frozenAt: clan.frozenAt,
         programId: clan.programId,
-        program: clan.program ? { id: clan.program.id, name: clan.program.name } : null,
+        program: clan.program ? { id: clan.program.id, name: clan.program.name, pictureUrl: clan.program.pictureUrl || null } : null,
         cohort: intake ? { id: intake.id, name: intake.name } : null,
         quota: terms.quota,
         qualificationDueAt: terms.qualificationDueAt,

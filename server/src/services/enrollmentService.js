@@ -98,7 +98,7 @@ class EnrollmentService {
         {
           model: models.Program,
           as: 'program',
-          attributes: ['id', 'name', 'type', 'status']
+          attributes: ['id', 'name', 'pictureUrl', 'type', 'status']
         },
         {
           model: models.MentorMenteeMatch,

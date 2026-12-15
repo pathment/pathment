@@ -1,4 +1,5 @@
 const programService = require('../services/programService');
+const programPictureService = require('../services/programPictureService');
 const programLifecycleService = require('../services/programLifecycleService');
 const authzService = require('../services/authzService');
 const { successResponse, paginatedResponse } = require('../utils/responses');
@@ -61,10 +62,40 @@ class ProgramController {
       req.user ? await authzService.adminProgramScope(req.user) : null,
     );
 
+    const canEditPicture = req.user
+      ? await programPictureService.canEdit(req.user, req.params.id)
+      : false;
+
     res.status(200).json(successResponse(
       'Program retrieved successfully',
-      { program }
+      { program: { ...program, canEditPicture } }
     ));
+  });
+
+  /** Runs before the upload, so a refused caller's file is never read. */
+  authorizePicture = catchAsync(async (req, _res, next) => {
+    await programPictureService.editableProgram(req.params.id, req.user);
+    next();
+  });
+
+  /**
+   * Add or replace the program's picture
+   * @route POST /api/programs/:id/picture
+   * @access Workspace admin, admin of this program
+   */
+  setPicture = catchAsync(async (req, res) => {
+    const result = await programPictureService.setPicture(req.params.id, req.user, req.file);
+    res.status(200).json(successResponse('Program picture saved', result));
+  });
+
+  /**
+   * Remove the program's picture
+   * @route DELETE /api/programs/:id/picture
+   * @access Workspace admin, admin of this program
+   */
+  removePicture = catchAsync(async (req, res) => {
+    const result = await programPictureService.removePicture(req.params.id, req.user);
+    res.status(200).json(successResponse('Program picture removed', result));
   });
 
   /**

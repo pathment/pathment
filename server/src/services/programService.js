@@ -10,6 +10,8 @@ const {
 const notificationOrchestrator = require('./notificationOrchestrator');
 const organizationService = require('./organizationService');
 const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
+const authz = require('./authzService');
+const { PERMISSIONS } = require('../config/permissions');
 
 // Helper function for audit logging (non-blocking)
 // Shared audit writer: records IP + user-agent from the request context automatically.
@@ -368,9 +370,17 @@ class ProgramService {
       throw new NotFoundError('Program not found');
     }
 
-    // Check permissions - only creator or admin can update
+    // Workspace admins and the creator may change anything. This program's own
+    // admins may change its details; whether it is live and who can see it stay
+    // with the first two.
     if (userRole !== 'admin' && program.createdBy !== userId) {
-      throw new ForbiddenError('You do not have permission to update this program');
+      if (!(await authz.canInProgram({ id: userId }, PERMISSIONS.PROGRAM_MANAGE, programId))) {
+        throw new ForbiddenError('You do not have permission to update this program');
+      }
+      const changed = ['status', 'visibility'].some((k) => updateData[k] !== undefined && updateData[k] !== program[k]);
+      if (changed) {
+        throw new ForbiddenError('Only workspace admins and the program’s creator can change its status or visibility');
+      }
     }
 
     // Validate dates if provided
@@ -391,7 +401,9 @@ class ProgramService {
     }
 
     const oldValues = { ...program.toJSON() };
-    await program.update(updateData);
+    // The picture has its own, narrower rule: programPictureService.
+    const { pictureUrl: _ignored, ...changes } = updateData;
+    await program.update(changes);
 
     // Create audit log
     await createAuditLog({
@@ -617,7 +629,10 @@ class ProgramService {
       createdAt: undefined,
       updatedAt: undefined,
       ...customizations,
-      closedAt: null
+      closedAt: null,
+      // Each picture file belongs to one program, so replacing or removing one
+      // can never take it away from a copy.
+      pictureUrl: null
     };
 
     const clonedProgram = await models.Program.create(clonedData);

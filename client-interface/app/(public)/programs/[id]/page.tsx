@@ -8,6 +8,7 @@ import { publicApi, type PublicProgram } from '@/lib/services/public-api';
 import { qk, useApiQuery, STALE } from '@/lib/query';
 import { ResourceError } from '@/components/shared/ResourceError';
 import { workspacePath } from '@/lib/services/workspace-scope';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 export default function PublicProgramDetailPage() {
   const params = useParams();
@@ -51,19 +52,23 @@ export default function PublicProgramDetailPage() {
         <ArrowLeft className="w-4 h-4" /> All programs
       </Link>
 
-      <div className="mt-4 flex items-center gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-brand-700 bg-brand-50 dark:bg-brand-500/15 rounded-full px-2.5 py-1">
-          {program.type}
-        </span>
-        {program.totalDurationWeeks ? (
-          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-            <Clock className="w-3.5 h-3.5" /> {program.totalDurationWeeks} weeks
-            {program.estimatedHoursPerWeek ? ` · ~${program.estimatedHoursPerWeek}h/week` : ''}
-          </span>
-        ) : null}
+      <div className="mt-5 flex items-center gap-5">
+        <ProgramPicture name={program.name} src={program.pictureUrl} size="lg" />
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium uppercase tracking-wide text-brand-700 bg-brand-50 dark:bg-brand-500/15 rounded-full px-2.5 py-1">
+              {program.type}
+            </span>
+            {program.totalDurationWeeks ? (
+              <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                <Clock className="w-3.5 h-3.5" /> {program.totalDurationWeeks} weeks
+                {program.estimatedHoursPerWeek ? ` · ~${program.estimatedHoursPerWeek}h/week` : ''}
+              </span>
+            ) : null}
+          </div>
+          <h1 className="mt-2 text-3xl font-semibold text-slate-900">{program.name}</h1>
+        </div>
       </div>
-
-      <h1 className="mt-3 text-3xl font-semibold text-slate-900">{program.name}</h1>
       {program.description && (/<[a-z][\s\S]*>/i.test(program.description)
         ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300 mt-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: program.description }} />
         : <p className="mt-3 text-slate-600 leading-relaxed whitespace-pre-wrap">{program.description}</p>)}

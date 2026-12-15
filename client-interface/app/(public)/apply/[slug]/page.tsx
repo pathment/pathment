@@ -13,6 +13,7 @@ import { RichContent } from '@/components/shared/RichContent';
 import { isValidPhoneNumber } from 'react-phone-number-input';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { validWorkspaceSlug, workspacePath, workspaceSlugFromPathname } from '@/lib/services/workspace-scope';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 // Each "can't apply" reason gets its own icon, badge label, copy and accent so the
 // state reads as intentional and designed — not a bare error line.
@@ -221,8 +222,13 @@ export default function ApplyPage() {
         <ArrowLeft className="w-4 h-4" /> Back
       </Link>
 
-      <h1 className="mt-4 text-2xl font-semibold text-slate-900">Apply - {info.program?.name}</h1>
-      <p className="mt-1 text-slate-600">{info.cohort.name}</p>
+      <div className="mt-4 flex items-center gap-4">
+        {info.program && <ProgramPicture name={info.program.name} src={info.program.pictureUrl} size="lg" />}
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold text-slate-900">Apply - {info.program?.name}</h1>
+          <p className="mt-1 text-slate-600">{info.cohort.name}</p>
+        </div>
+      </div>
       {info.cohort.description && (
         <RichContent html={info.cohort.description} className="mt-3 text-slate-600" />
       )}

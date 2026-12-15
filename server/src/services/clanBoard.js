@@ -80,7 +80,7 @@ async function board(clans, { problemOf = () => null, transaction } = {}) {
       const missing = [...new Set(list.filter((c) => c.programId && !c.program).map((c) => c.programId))];
       if (!missing.length) return new Map();
       const rows = await models.Program.findAll({
-        where: { id: { [Op.in]: missing } }, attributes: ['id', 'name', 'status', 'closedAt'], transaction,
+        where: { id: { [Op.in]: missing } }, attributes: ['id', 'name', 'pictureUrl', 'status', 'closedAt'], transaction,
       });
       return new Map(rows.map((p) => [p.id, p]));
     })(),
@@ -121,6 +121,7 @@ async function board(clans, { problemOf = () => null, transaction } = {}) {
       avatarUrl: c.avatarUrl || null,
       programId: c.programId || null,
       programName: program?.name || null,
+      programPictureUrl: program?.pictureUrl || null,
       programClosed: Boolean(program?.closedAt) || ['completed', 'archived'].includes(program?.status),
       lead,
       hasLead: Boolean(lead),
@@ -152,7 +153,7 @@ async function loadBoard(where, { problemOf, transaction } = {}) {
     where,
     attributes: CLAN_ATTRIBUTES,
     include: [
-      { model: models.Program, as: 'program', attributes: ['id', 'name', 'status', 'closedAt'], required: false },
+      { model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl', 'status', 'closedAt'], required: false },
       { model: models.User, as: 'leadMentor', attributes: ['id', 'firstName', 'lastName', 'gender'], required: false },
     ],
     order: [['name', 'ASC']],

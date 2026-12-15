@@ -12,6 +12,7 @@ import type { IntakeFieldType } from '@/lib/config/intakeFields';
 export interface PublicProgram {
   id: string;
   name: string;
+  pictureUrl?: string | null;
   description?: string;
   type: string;
   tags?: string[];
@@ -37,7 +38,7 @@ export interface ApplyInfo {
   open: boolean;
   reasons: string[];
   cohort: { id: string; name: string; description?: string; slug: string; startDate?: string; endDate?: string; applyClosesAt?: string };
-  program: { id: string; name: string; description?: string; type: string } | null;
+  program: { id: string; name: string; pictureUrl?: string | null; description?: string; type: string } | null;
   formSchema: IntakeFormField[];
   /** Applicant-selectable levels (empty = no level question). */
   levels: { key: string; label: string }[];
@@ -204,7 +205,7 @@ export interface PublicClanJoinInfo {
     menteeCount?: number;
     seatsRemaining?: number | null;
   };
-  program: { name: string } | null;
+  program: { name: string; pictureUrl?: string | null } | null;
   joining: {
     requiresApproval: boolean;
     message: string;

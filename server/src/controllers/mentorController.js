@@ -231,7 +231,7 @@ const getMentorById = catchAsync(async (req, res) => {
     ? await models.Enrollment.findAll({
         where: { menteeId: { [Op.in]: menteeIds }, programId: { [Op.in]: programIds } },
         attributes: ['id', 'menteeId', 'programId', 'status', 'overallProgressPercentage', 'enrolledAt'],
-        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }],
+        include: [{ model: models.Program, as: 'program', attributes: ['id', 'name', 'pictureUrl'] }],
         order: [['enrolledAt', 'DESC']],
       }).catch(() => [])
     : [];
@@ -261,7 +261,7 @@ const getMentorById = catchAsync(async (req, res) => {
             id: enr.id,
             status: enr.status,
             overallProgressPercentage: enr.overallProgressPercentage,
-            program: enr.program ? { id: enr.program.id, name: enr.program.name } : null,
+            program: enr.program ? { id: enr.program.id, name: enr.program.name, pictureUrl: enr.program.pictureUrl || null } : null,
           }
         : null,
     };

@@ -11,6 +11,7 @@ import { AssessmentRunner, type RunnerAssessment, type RunnerSubmission } from '
 import { IntakeFormFields } from '@/components/shared/IntakeFormFields';
 import type { IntakeFormField } from '@/lib/config/intakeFields';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
+import { ProgramPicture } from '@/components/shared/ProgramPicture';
 
 interface StatusData {
   application: {
@@ -20,7 +21,7 @@ interface StatusData {
     decisionReason?: string | null;
     assessmentSubmittedAt?: string; createdAt: string;
   };
-  program: { id: string; name: string } | null;
+  program: { id: string; name: string; pictureUrl?: string | null } | null;
   cohort: { id: string; name: string } | null;
   levels?: { key: string; label: string }[];
   formSchema?: IntakeFormField[];
@@ -243,7 +244,8 @@ export default function ApplicationStatusPage() {
       {/* ── Header: who, which program, where it stands ─────────── */}
       <div className="rounded-2xl border border-slate-200 bg-card p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
+          {program && <ProgramPicture name={program.name} src={program.pictureUrl} size="md" />}
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">{program?.name}{data.cohort ? ` · ${data.cohort.name}` : ''}</p>
             <h1 className="mt-1 text-2xl font-semibold text-slate-900">{firstName ? `Hi ${firstName}, here’s your application` : 'Your application'}</h1>
             <p className="mt-1 text-xs text-slate-500">Applied {fmt(application.createdAt)}</p>
