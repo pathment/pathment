@@ -88,6 +88,9 @@ a person always checks that the money arrived.
 - The screenshot is a **private** image. It is opened through a link that works for 10 minutes, made
   only for that mentee and the people who may confirm it. Never store or log that link.
 - Cash still works: the mentor records it by hand, as before.
+- The email about a new fine has the amount, the accounts and the steps (`utils/absencePayEmail.js`). The
+  bell and the phone only say where to look, and the email says to trust the number in Pathment over any
+  other, because an email is easy to fake.
 
 ## Turning it on
 

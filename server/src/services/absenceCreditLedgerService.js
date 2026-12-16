@@ -7,6 +7,7 @@ const { todayInZone } = require('../utils/timezone');
 const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 const { PERMISSIONS } = require('../config/permissions');
 const config = require('../config/absenceCredits');
+const { absencePayEmail } = require('../utils/absencePayEmail');
 
 const { quarterOf, renewsOn, formatMoney } = config;
 const HOUR = 3600000;
@@ -73,7 +74,7 @@ class AbsenceCreditLedgerService {
         eventKey: notice.eventKey || NOTIFICATION_EVENTS.ABSENCE_CREDITS_UPDATE,
         recipients: [{ userId }],
         payload: {
-          title: notice.title, message: notice.message, clanId: notice.clanId,
+          title: notice.title, message: notice.message, clanId: notice.clanId, ...notice.email,
           actionUrl: notice.actionUrl || '/mentee/absence-credits', actionLabel: notice.actionLabel || 'See absence credits',
           relatedEntityType: 'absence_event', relatedEntityId: notice.eventId || null,
         },
@@ -101,9 +102,14 @@ class AbsenceCreditLedgerService {
     ctx.notices.push({ menteeId: person.id, title, message: `Hi ${firstName(person.name)}, ${message}`, clanId: ctx.clan.id, eventId: ctx.eventId });
   }
 
-  /** Said with every new fine once the clan lists where to pay. Never the number itself: it can change, and an email is easy to fake. */
-  _howToPay({ setting }) {
-    return setting.paymentAccounts?.length ? ' Open absence credits to see where to pay and to send your payment.' : '';
+  /** A new fine. The email also has the account and the steps; the bell and the phone only say where to look. */
+  _notifyFine(ctx, person, title, message, owed) {
+    this._notify(ctx, person, title, message);
+    const notice = ctx.notices[ctx.notices.length - 1];
+    // A refund still owed to them can cover the fine: then there is nothing to send.
+    const amounts = Object.values(owed);
+    if (amounts.length && amounts.every((n) => n > 0)) notice.email = absencePayEmail({ message: notice.message, owed: totalsText(owed), setting: ctx.setting });
+    if (notice.email) notice.message += ' Open absence credits to see where to pay and to send your payment.';
   }
 
   async creditsLeft(ctx, menteeId, date) {
@@ -156,7 +162,8 @@ class AbsenceCreditLedgerService {
     }
     const fine = formatMoney(setting.fineMinor, setting.currency);
     await this._event(ctx, { type: 'fine_added', person, actor, charge, amountMinor: charge.amountMinor, currency: charge.currency, text: `Fine of ${fine} added for ${dayText(date)}` });
-    this._notify(ctx, person, `${clan.name}: ${fine} added for a missed review`, `you missed the ${clan.name} review on ${dayText(date)} and had no free credits left, so ${fine} was added. In this clan you now owe ${totalsText(await this._owed(ctx, person.id))}.${this._howToPay(ctx)} If this looks wrong, tell your mentor.`);
+    const owed = await this._owed(ctx, person.id);
+    this._notifyFine(ctx, person, `${clan.name}: ${fine} added for a missed review`, `you missed the ${clan.name} review on ${dayText(date)} and had no free credits left, so ${fine} was added. In this clan you now owe ${totalsText(owed)}. If this looks wrong, tell your mentor.`, owed);
   }
 
   /** The absence no longer counts. What was paid becomes a refund; a used credit goes back. */
@@ -376,8 +383,9 @@ class AbsenceCreditLedgerService {
         const money = formatMoney(amountMinor, setting.currency);
         const missed = plural(sessions.length, 'missed review');
         await this._event(ctx, { type: 'earlier_added', person, actor, amountMinor, currency: setting.currency, text: `Fine of ${money} added for ${missed} since ${dayText(from)}` });
-        this._notify(ctx, person, `${clan.name}: ${money} added for ${missed}`,
-          `${actor.name} added the ${clan.name} reviews you missed since ${dayText(from)}: ${sessions.map((s) => dayText(s.sessionDate)).join(', ')}. That is ${money}. In this clan you now owe ${totalsText(await this._owed(ctx, person.id))}.${this._howToPay(ctx)} ${credits}, and these did not use any. If a date looks wrong, tell your mentor.`);
+        const owed = await this._owed(ctx, person.id);
+        this._notifyFine(ctx, person, `${clan.name}: ${money} added for ${missed}`,
+          `${actor.name} added the ${clan.name} reviews you missed since ${dayText(from)}: ${sessions.map((s) => dayText(s.sessionDate)).join(', ')}. That is ${money}. In this clan you now owe ${totalsText(owed)}. ${credits}, and these did not use any. If a date looks wrong, tell your mentor.`, owed);
       }
       return { added: items.length };
     });

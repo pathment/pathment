@@ -101,12 +101,21 @@ describe('where to pay', () => {
     expect((await view.forMentee(omar)).clans[0].payTo).toBeNull();
   });
 
-  it('is mentioned when a fine is added, without the number', async () => {
-    await payments.saveDetails(clan.id, { accounts: [ACCOUNT], note: '' }, mentor);
+  it('is in the email about a new fine, while the bell only says where to look', async () => {
+    await payments.saveDetails(clan.id, { accounts: [ACCOUNT], note: '<b>Write your name</b>' }, mentor);
     await fine(maya, '2026-10-10');
     const [notice] = told('absence_credits_update');
     expect(notice.payload.message).toContain('see where to pay');
     expect(notice.payload.message).not.toContain('1234567');
+    for (const body of [notice.payload.emailBodyHtml, notice.payload.emailPlainBody]) {
+      for (const part of ['JazzCash', 'Lead Mentor', '0300 1234567', 'PKR 500', 'I have paid']) expect(body).toContain(part === 'I have paid' && body.includes('&quot;') ? '&quot;I have paid&quot;' : part);
+    }
+    expect(notice.payload.emailBodyHtml).toContain('&lt;b&gt;Write your name');
+  });
+
+  it('is left out of the email while no account is saved', async () => {
+    await fine(maya, '2026-10-10');
+    expect(told('absence_credits_update')[0].payload).not.toHaveProperty('emailBodyHtml');
   });
 });
 

@@ -38,7 +38,7 @@ function renderEmail({ heading, bodyHtml, cta, preheader, footerNote, unsubscrib
   const button = cta && cta.url
     ? `<tr><td align="center" style="padding:8px 0 4px;">
          <a href="${esc(cta.url)}" target="_blank"
-            style="background:${BRAND};color:#ffffff;text-decoration:none;font-weight:600;font-size:16px;line-height:1;padding:14px 30px;border-radius:8px;display:inline-block;">${esc(cta.label)}</a>
+            style="background:${BRAND};color:#ffffff;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-weight:600;font-size:16px;line-height:1;padding:14px 30px;border-radius:8px;display:inline-block;">${esc(cta.label)}</a>
        </td></tr>`
     : '';
   const unsub = unsubscribeUrl
@@ -161,4 +161,4 @@ function certificateAwardedEmail({ firstName, lastName, templateName, tier, tier
   };
 }
 
-module.exports = { renderEmail, plainText, certificateAwardedEmail };
+module.exports = { esc, renderEmail, plainText, certificateAwardedEmail };
