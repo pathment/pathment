@@ -12,6 +12,7 @@ const { models, sequelize } = require('../../src/db');
 const { fetchPlaylist } = require('../../src/utils/youtubePlaylist');
 const board = require('../../src/services/scheduleBoardService');
 const meals = require('../../src/services/mealTalksService');
+const { mirrorPriorWork } = require('../../src/services/standingWorkMirror');
 const { cleanDb, createMentor, createMentee, createAdmin, createProgram, createClan, createEnrollment, authHeader } = require('../helpers/seed');
 
 const call = (user, method, path, body) =>
@@ -150,6 +151,20 @@ describe('one talk with each meal', () => {
     const after = await board.board(mentee.id, { clanId: clan.id }, mentee);
     expect(after.slots.map((s) => s.items.length)).toEqual([1, 0, 2]);
     expect(await meals.giveToday(mentee.id, clan.id)).toBe(0);
+  });
+
+  it('leaves meal talks behind on a clan move, and brings the rest of their work', async () => {
+    const playlist = await importSeerah();
+    await setMeals(mentor, threeMeals(playlist.id));
+    const [talk] = await talksNow();
+    await models.AssignedTask.create({
+      menteeId: mentee.id, clanId: clan.id, enrollmentId: talk.enrollmentId, mentorId: mentor.id,
+      roadmapTaskId: talk.roadmapTaskId, titleOverride: 'Essay', status: 'assigned',
+    });
+    const next = await createClan({ programId: clan.programId, createdBy: admin.id, leadMentor: outsider, mentees: [mentee] });
+    await mirrorPriorWork(sequelize, { menteeId: mentee.id, clanId: next.id });
+    const moved = await models.AssignedTask.findAll({ where: { menteeId: mentee.id, clanId: next.id } });
+    expect(moved.map((t) => t.titleOverride)).toEqual(['Essay']);
   });
 
   it('refuses a mentor of another clan, and a mentee', async () => {
