@@ -954,10 +954,10 @@ export function AssignTaskDrawer({
                   <TalkPicker
                     multiple
                     value={talks}
-                    onChange={(selectedTalks) => {
+                    onChange={(selectedTalks, playlistTitle) => {
                       setTalks(selectedTalks || []);
                       if (!title.trim() && Array.isArray(selectedTalks) && selectedTalks.length > 0) {
-                        setTitle(`Watch: ${selectedTalks[0].title}`);
+                        setTitle(`Watch: ${playlistTitle || selectedTalks[0].title}`);
                       }
                     }}
                   />

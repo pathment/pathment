@@ -11,6 +11,7 @@ const TASK_TYPES = [
   'interview',
   'open_source',
   'exercise',
+  'talk',
 ];
 function normalizeTaskSchedule(input, type) {
   if (!TASK_TYPES.includes(type))

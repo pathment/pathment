@@ -24,9 +24,24 @@ export interface RecurringSlotConfig {
   intervalWeeks?: number;
 }
 
+export type MealName = 'breakfast' | 'lunch' | 'dinner';
+
+/** What one mentee has with one meal, and how far through the series they are. */
+export interface MealTalkStatus {
+  meal: MealName;
+  time: string;
+  playlistId: string;
+  playlistTitle: string;
+  watched: number;
+  total: number;
+}
+
 export interface ScheduleSlot {
   id: string; label: string; time: string; days: string;
-  kind: 'roadmap' | 'recurring' | 'empty';
+  /** `playlist` is a meal that brings the next talk of a series each day. */
+  kind: 'roadmap' | 'recurring' | 'playlist' | 'empty';
+  playlist?: { id: string; title: string } | null;
+  meal?: MealName | null;
   roadmapChain: string[];
   /** Step index of the chain's FIRST roadmap to start the mentee at (skip known steps). */
   startStep?: number;
@@ -72,13 +87,17 @@ export interface PlanItem {
    * The board only sends occurrences whose day has arrived.
    */
   occurrenceDate?: string | null;
+  /** The videos behind a talk, so it plays from the plan. */
+  talks?: { id: string; title: string; speaker: string | null; url: string; durationMins: number | null }[];
+  /** Given with a meal from a playlist. */
+  mealTalk?: boolean;
 }
 
 export interface PlanSlot {
   id: string;
   label: string;
   time: string;
-  kind: 'roadmap' | 'recurring' | 'empty';
+  kind: 'roadmap' | 'recurring' | 'playlist' | 'empty';
   owner: 'mentor' | 'mentee';
   locked: boolean;
   /** The mentee made this block their own, so "apply to all" skips it. */
@@ -170,6 +189,13 @@ export const scheduleApi = {
   // Materialize recurring slot tasks immediately for all (or selected) assigned mentees.
   activateSlot: (slotId: string, menteeIds?: string[]) =>
     apiClient.post<{ data: { appliedMentees: number; createdTasks: number } }>(`/schedules/slot/${slotId}/activate`, { menteeIds }),
+
+  // ── One talk with each meal ───────────────────────────────────────────────
+  getMealTalks: (menteeIds: string[]) =>
+    apiClient.post<{ data: { mentees: Record<string, MealTalkStatus[]> } }>('/schedules/talk-meals/status', { menteeIds }),
+  /** Meals left out stay as they are; `playlistId: null` stops one. */
+  setMealTalks: (menteeIds: string[], meals: { meal: MealName; time: string; playlistId: string | null }[]) =>
+    apiClient.put<{ data: { saved: number; results: { menteeId: string; ok: boolean; error?: string }[] } }>('/schedules/talk-meals', { menteeIds, meals }),
 
   // ── The day planner ───────────────────────────────────────────────────────
   // `menteeId` is 'me' for a mentee looking at their own day; the server

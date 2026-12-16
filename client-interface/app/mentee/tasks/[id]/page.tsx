@@ -31,6 +31,9 @@ import { PageHeader, StatusBadge } from "@/components/admin/ui";
 import { useActivityTracker } from "@/lib/hooks/shared/useActivityTracker";
 import { FrictionPanel } from "@/components/mentee/FrictionPanel";
 import { TaskProgressTimeline } from "@/components/shared/TaskProgressTimeline";
+import { toast } from "sonner";
+import { extractApiErrorMessage } from "@/lib/utils/api-error";
+import { scheduleApi } from "@/lib/services/schedule-api";
 import { SubmitTaskDrawer, isVideoPresentation } from "@/components/mentee/SubmitTaskDrawer";
 import { participateHref } from "@/components/mentee/tasks/MenteeTaskRow";
 import { MyDiscussionResult } from "@/components/mentee/discussions/MyDiscussionResult";
@@ -116,6 +119,7 @@ function ClanTaskDetail({ id }: { id: string }) {
   );
   useEffect(() => setSection(null), [resolvedParams.id]);
   const [submitOpen, setSubmitOpen] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [interviewResultsOpen, setInterviewResultsOpen] = useState(false);
 
   useEffect(() => {
@@ -202,7 +206,20 @@ function ClanTaskDetail({ id }: { id: string }) {
 
   // A mentee can still change their work while it's awaiting review ('submitted')
   // — only a graded/cancelled task is locked. Resubmitting creates a new version.
-  const canSubmit = [
+  // A meal talk or a personal item ends on a tick; the server refuses a submission.
+  const ticked = task.selfAssigned === true;
+  const markDone = async () => {
+    setFinishing(true);
+    try {
+      await scheduleApi.setPlanItemDone(task.id, true, task.clanId);
+      await refetch();
+    } catch (e) {
+      toast.error(extractApiErrorMessage(e, "That did not save"));
+    } finally {
+      setFinishing(false);
+    }
+  };
+  const canSubmit = !ticked && [
     "in_progress",
     "revision_needed",
     "assigned",
@@ -452,6 +469,19 @@ function ClanTaskDetail({ id }: { id: string }) {
           )}
           <p className="text-xs text-slate-400">Join the group chat; you can submit once you have taken part.</p>
         </div>
+      ) : ticked ? (
+        !["completed", "cancelled"].includes(task.status) && (
+          <div className="flex justify-end">
+            <button
+              onClick={markDone}
+              disabled={finishing || historical}
+              title={historical ? HISTORICAL_TITLE : undefined}
+              className="px-6 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-medium transition-colors disabled:opacity-50"
+            >
+              {isTalk ? "Mark as watched" : "Mark as done"}
+            </button>
+          </div>
+        )
       ) : (
         canSubmit && (
           <div className="flex flex-col items-end gap-1">
@@ -647,6 +677,8 @@ function ClanTaskDetail({ id }: { id: string }) {
                   ? "Use the assessment button above to open your work or view your results."
                   : videoPresentation
                   ? "Record your presentation, then submit the video file or a link to it (YouTube unlisted, Loom or Google Drive). Your mentor’s feedback will appear here."
+                  : ticked
+                  ? "Nothing to hand in. Mark it done when you have finished."
                   : "Submit your work when it’s ready. Your files and mentor’s feedback will stay together here."}
               </p>
             </div>

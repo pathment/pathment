@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   CalendarClock, Check, ChevronDown, EyeOff, LayoutTemplate, Loader2, Lock, MoreHorizontal,
-  Plus, Repeat, Route, Settings2, Trash2, Unlock,
+  Play, Plus, Repeat, Route, Settings2, Trash2, Unlock,
 } from 'lucide-react';
 
 import {
@@ -19,6 +19,7 @@ import { SubmitTaskDrawer, type SubmitTaskTarget } from '@/components/mentee/Sub
 import { TaskDrawerById } from '@/components/mentor/TaskDrawerById';
 import { AssignTaskDrawer } from '@/components/mentor/AssignTaskDrawer';
 import { taskApi } from '@/lib/services/task-api';
+import { useVideoPlayer } from '@/components/shared/VideoPlayerModal';
 
 /**
  * A day as blocks you can put things in.
@@ -505,6 +506,7 @@ export function DayPlanner({
                 toast.error(extractApiErrorMessage(e, 'Could not start that'));
               }
             }}
+            onFinished={() => { setOpenTaskId(null); void load(true); onChanged?.(); }}
             onSubmit={(task) => {
               // One drawer at a time: hand off rather than stack a second panel.
               setOpenTaskId(null);
@@ -1135,6 +1137,8 @@ function ItemRow({
 }) {
   const done = item.status === 'completed';
   const waiting = item.status === 'submitted';
+  const { play, player } = useVideoPlayer();
+  const talk = item.talks?.[0];
   /**
    * Work for review does not finish on a tick, so the box must not claim it
    * will. It opens the submission on the mentee's side and the review on the
@@ -1187,8 +1191,13 @@ function ItemRow({
               ? 'border-sky-200 text-sky-700 dark:border-sky-500/30 dark:text-sky-300'
               : 'border-brand-200 text-brand-700 dark:border-brand-500/30 dark:text-brand-300'
           }`}>
-            {item.kind === 'review' ? 'For review' : 'Personal'}
+            {item.kind === 'review' ? 'For review' : item.mealTalk ? 'Talk' : 'Personal'}
           </span>
+          {item.mealTalk && talk && (
+            <span className="truncate text-[10px] text-muted-foreground">
+              {[talk.speaker, talk.durationMins ? `${talk.durationMins}m` : ''].filter(Boolean).join(' · ')}
+            </span>
+          )}
           {waiting && <span className="text-[10px] font-medium text-sky-600">Awaiting your mentor</span>}
           {item.fromRoadmapSlot && (
             <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground" title="Here because this block runs its roadmap">
@@ -1223,6 +1232,18 @@ function ItemRow({
           })()}
         </div>
       </div>
+
+      {talk && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); play({ title: talk.title, speaker: talk.speaker, url: talk.url }); }}
+          aria-label={`Play ${talk.title}`}
+          className="mt-px inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-brand-700"
+        >
+          <Play className="h-3 w-3 fill-current" aria-hidden /> Play
+        </button>
+      )}
+      {player}
 
       {/*
           One menu, always on the row.
@@ -1297,7 +1318,7 @@ function ItemRow({
       {/* Repeat is its own control, because it is the one property of a row you
           can see from across the list — the icon is lit when it repeats. It
           opens the same menu the composer uses, Custom included. */}
-      <RepeatMenu value={item.repeat ?? null} onChange={onSetRepeat} compact />
+      {!item.mealTalk && <RepeatMenu value={item.repeat ?? null} onChange={onSetRepeat} compact />}
     </li>
   );
 }

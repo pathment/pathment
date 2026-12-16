@@ -6,7 +6,7 @@ import { TaskScheduleFields } from '@/components/mentor/TaskScheduleFields';
 import { ReviewHistoryCalendar } from '@/components/mentor/ReviewHistoryCalendar';
 import { toast } from 'sonner';
 import {
-  CalendarClock, Plus, Trash2, Loader2, Check, X, Clock, User, LayoutGrid, Users, Route, Repeat, Download, Search, Pencil, FileJson, Copy, CalendarRange, Zap, CheckSquare, ChevronDown,
+  CalendarClock, ListVideo, Plus, Trash2, Loader2, Check, X, Clock, User, LayoutGrid, Users, Route, Repeat, Download, Search, Pencil, FileJson, Copy, CalendarRange, Zap, CheckSquare, ChevronDown,
 } from 'lucide-react';
 import { useMentorSchedule, useScheduleTemplates, useMentorCohort, useMentorRoadmaps, type ScheduleTemplate } from '@/lib/hooks/mentor';
 import { meetingsApi, type AvailabilityRule } from '@/lib/services/meetings-api';
@@ -19,6 +19,7 @@ import { downloadScheduleTemplateJson } from '@/lib/utils/schedule-json';
 import { getBrowserTimeZone, formatMeeting } from '@/lib/utils/datetime';
 import { useConfirm } from '@/lib/context/ConfirmContext';
 import { MenteeTargetSelector } from '@/components/mentor/MenteeTargetSelector';
+import { MealTalksTab } from '@/components/mentor/MealTalksTab';
 import { useClan, isHistoricalMentorScope } from '@/lib/context/ClanContext';
 import { Avatar } from '@/components/shared/Avatar';
 
@@ -524,6 +525,18 @@ function FillTab() {
           <div className="space-y-3">
             {slots.map((s, idx) => {
               const slotId = s.id || `slot-${idx}`;
+              // Set for many mentees at once on its own tab; saving it here would stop the talks.
+              if (s.kind === 'playlist') {
+                return (
+                  <div key={slotId} className="flex items-center gap-2.5 rounded-2xl border border-border bg-card p-5">
+                    <ListVideo className="h-4 w-4 shrink-0 text-brand-600" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground">{s.label}</p>
+                      <p className="text-xs text-muted-foreground">{s.time} · a talk each day from {s.playlist?.title}. Change it in Talks with meals.</p>
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <div key={slotId} className="bg-card rounded-2xl border border-border p-5 shadow-xs transition-all">
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3">
@@ -1201,11 +1214,12 @@ function AvailabilityTab() {
 const TABS = [
   { key: 'templates', label: 'Templates', icon: LayoutGrid },
   { key: 'fill', label: 'Fill schedules', icon: Route },
+  { key: 'meals', label: 'Talks with meals', icon: ListVideo },
   { key: 'availability', label: 'Calendar & 1:1s', icon: CalendarClock },
 ] as const;
 
 export default function MentorSchedules() {
-  const [tab, setTab] = useState<'templates' | 'fill' | 'availability'>('availability');
+  const [tab, setTab] = useState<'templates' | 'fill' | 'meals' | 'availability'>('availability');
   return (
     <div className="space-y-6">
       <div>
@@ -1234,6 +1248,7 @@ export default function MentorSchedules() {
       </div>
       {tab === 'templates' && <TemplatesTab />}
       {tab === 'fill' && <FillTab />}
+      {tab === 'meals' && <MealTalksTab />}
       {tab === 'availability' && <AvailabilityTab />}
     </div>
   );

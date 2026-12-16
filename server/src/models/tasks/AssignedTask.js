@@ -180,6 +180,20 @@ module.exports = (sequelize, DataTypes) => {
     mentorNote: { type: DataTypes.TEXT, allowNull: true, field: 'mentor_note' },
     openSourceOrgIds: { type: DataTypes.ARRAY(DataTypes.UUID), allowNull: true, field: 'open_source_org_ids' },
     talkIds: { type: DataTypes.ARRAY(DataTypes.UUID), allowNull: true, field: 'talk_ids' },
+    /**
+     * A talk given with a meal (mealTalksService): the series it came from, and
+     * the schedule block it was given for. The block is kept apart from
+     * scheduleSlotId because the mentee may move the item to another block, and
+     * the meal has still had its one talk for the day.
+     */
+    playlistId: { type: DataTypes.UUID, allowNull: true, field: 'playlist_id' },
+    mealSlotId: { type: DataTypes.STRING(255), allowNull: true, field: 'meal_slot_id' },
+    /**
+     * The mentee's day it was given on. Not occurrenceDate: that one is unique
+     * per (mentee, scheduleSlotId, day), so moving a talk into another meal's
+     * block, or changing a series the same day, would collide.
+     */
+    mealDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'meal_date' },
     // The group a Group Discussion task sends the mentee to.
     discussionGroupId: { type: DataTypes.UUID, allowNull: true, field: 'discussion_group_id' },
     // Shown and completable, but not required: left out of the progress bar
@@ -216,7 +230,14 @@ module.exports = (sequelize, DataTypes) => {
       { fields: ['track_id'] },
       { fields: ['schedule_slot_id'] },
       { fields: ['mentee_id', 'clan_id'] },
-      { fields: ['continued_from_task_id'] }
+      { fields: ['continued_from_task_id'] },
+      { name: 'assigned_tasks_playlist_idx', fields: ['playlist_id'] },
+      // One talk per meal per day, whatever races to give it.
+      {
+        name: 'assigned_tasks_one_talk_per_meal', unique: true,
+        fields: ['mentee_id', 'clan_id', 'meal_slot_id', 'meal_date'],
+        where: { meal_slot_id: { [sequelize.Sequelize.Op.ne]: null }, status: { [sequelize.Sequelize.Op.ne]: 'cancelled' } }
+      }
     ]
   });
 
@@ -225,6 +246,7 @@ module.exports = (sequelize, DataTypes) => {
     AssignedTask.belongsTo(models.User, { foreignKey: 'mentee_id', as: 'mentee' });
     AssignedTask.belongsTo(models.User, { foreignKey: 'mentor_id', as: 'mentor' });
     AssignedTask.belongsTo(models.Enrollment, { foreignKey: 'enrollment_id', as: 'enrollment' });
+    if (models.TalkPlaylist) AssignedTask.belongsTo(models.TalkPlaylist, { foreignKey: 'playlistId', as: 'playlist' });
     AssignedTask.belongsTo(models.Track, { foreignKey: 'track_id', as: 'track' });
     if (models.Clan) AssignedTask.belongsTo(models.Clan, { foreignKey: 'clan_id', as: 'clan' });
     AssignedTask.belongsTo(models.AssignedTask, { foreignKey: 'continued_from_task_id', as: 'continuedFromTask' });

@@ -38,6 +38,7 @@ A US-hosted server with PK/IN users means "2:00 PM" is meaningless without a zon
 - Rule of thumb: store the UTC instant, render local. See article 17.
 
 ## Rules & edge cases
+- A block with `kind: 'playlist'` gives a talk with a meal each day: see [Talks](./talks.md).
 - A slot is single-use (`taken`/`takenBy`); booking marks it taken and creates a meeting.
 - Cancelling a meeting requires a reason, which is shown to the other party + emailed (see [Notifications](./notifications-and-email.md) - `meeting_cancelled`).
 - Availability slots are de-duplicated per (mentor, date, time).

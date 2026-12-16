@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarClock, Route, Repeat, Check, Loader2, Clock } from 'lucide-react';
+import { CalendarClock, ListVideo, Route, Repeat, Check, Loader2, Clock } from 'lucide-react';
 import { scheduleApi, type MenteeScheduleResult, type ScheduleSlot } from '@/lib/services/schedule-api';
 import { useClan } from '@/lib/context/ClanContext';
 
@@ -91,6 +91,12 @@ export function MenteeScheduleView({ menteeId, className = '' }: { menteeId: str
                     <span className="font-medium text-slate-800">{s.recurring?.title || 'Ritual'}</span>
                     {s.recurring && <span className="text-xs text-slate-400 capitalize">· {s.recurring.type} · {s.recurring.recurrence}</span>}
                   </div>
+                ) : s.kind === 'playlist' ? (
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600">
+                    <ListVideo className="w-3.5 h-3.5 shrink-0 text-brand-500" />
+                    <span className="font-medium text-slate-800">{s.playlist?.title}</span>
+                    <span className="text-xs text-slate-400">· one talk a day</span>
+                  </p>
                 ) : (
                   <p className="text-sm text-slate-400">Open time — nothing scheduled</p>
                 )}

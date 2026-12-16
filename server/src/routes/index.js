@@ -149,6 +149,7 @@ router.use('/library', libraryRoutes);
 
 // Talks library (shared talks with categories)
 router.use('/talks', require('./talks'));
+router.use('/talk-playlists', require('./talkPlaylists'));
 
 // Schedule engine (templates + per-mentee slot schedules)
 router.use('/schedules', scheduleRoutes);

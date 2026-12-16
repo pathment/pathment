@@ -1,5 +1,8 @@
 'use client';
 
+import { useCallback, useMemo } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { talksApi, type TalkItem, type TalkCategory } from '@/lib/services/talks-api';
 import { qk, useApiQuery, STALE } from '@/lib/query';
 
@@ -18,19 +21,26 @@ export interface TalksResponseData {
   };
 }
 
-const EMPTY_TALKS: TalkItem[] = [];
+const PAGE = 24;
 const EMPTY_CATEGORIES: TalkCategory[] = [];
 
 export function useTalks({ search = '', categoryId = '' }: UseTalksOptions = {}) {
-  const { data, loading, error, refetch } = useApiQuery<TalksResponseData>({
+  // A page at a time: one playlist can bring in hundreds of talks.
+  const query = useInfiniteQuery({
     queryKey: qk.mentor.talks(search, categoryId),
-    queryFn: async () => (await talksApi.list({ search, categoryId: categoryId || undefined }))?.data ?? {
-      talks: [],
-      pagination: { limit: 24, offset: 0, totalItems: 0, hasMore: false }
-    },
+    queryFn: async ({ pageParam }): Promise<TalksResponseData> =>
+      (await talksApi.list({ search, categoryId: categoryId || undefined, limit: PAGE, offset: pageParam })).data,
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.pagination.hasMore ? last.pagination.offset + last.pagination.limit : undefined),
     staleTime: STALE.short,
-    errorMessage: 'Failed to load talks',
   });
+  const queryRefetch = query.refetch;
+  const refetch = useCallback(async () => { await queryRefetch(); }, [queryRefetch]);
+  // A talk added while somebody pages can appear on two pages.
+  const talks = useMemo(
+    () => [...new Map((query.data?.pages ?? []).flatMap((p) => p.talks).map((t) => [t.id, t])).values()],
+    [query.data],
+  );
 
   const {
     data: categoriesData,
@@ -44,12 +54,14 @@ export function useTalks({ search = '', categoryId = '' }: UseTalksOptions = {})
   });
 
   return {
-    talks: data?.talks ?? EMPTY_TALKS,
-    pagination: data?.pagination ?? { limit: 24, offset: 0, totalItems: 0, hasMore: false },
+    talks,
+    hasMore: query.hasNextPage,
+    loadMore: query.fetchNextPage,
+    loadingMore: query.isFetchingNextPage,
     categories: categoriesData ?? EMPTY_CATEGORIES,
-    loading,
+    loading: query.isPending,
     categoriesLoading,
-    error,
+    error: query.error ? extractApiErrorMessage(query.error, 'Failed to load talks') : null,
     refetch,
     refetchCategories,
   };

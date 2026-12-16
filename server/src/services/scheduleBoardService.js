@@ -186,7 +186,7 @@ class ScheduleBoardService {
    * schedules were per-clan carry no clan at all, and are adopted only when
    * they cannot belong anywhere else — a single membership, into a cohort clan.
    */
-  async _scheduleRow(menteeId, clanId, membershipCount) {
+  async _scheduleRow(menteeId, clanId, membershipCount, transaction) {
     // Resolve the count when the caller has not already paid for it.
     //
     // This argument used to default to 0, which quietly means "this mentee is
@@ -203,7 +203,7 @@ class ScheduleBoardService {
     // indexed query rather than correctness.
     const count = membershipCount ?? (await listMenteeClans(menteeId)).length;
     const where = clanScopedWhere({ menteeId }, clanId, count);
-    return models.MenteeSchedule.findOne({ where, order: [['assignedAt', 'DESC']] });
+    return models.MenteeSchedule.findOne({ where, order: [['assignedAt', 'DESC']], transaction });
   }
 
   /**
@@ -299,7 +299,7 @@ class ScheduleBoardService {
       },
       attributes: [
         'id', 'scheduleSlotId', 'status', 'dueDate', 'selfAssigned', 'isCustomTask',
-        'titleOverride', 'pointsBase', 'occurrenceDate', 'repeatRule',
+        'titleOverride', 'pointsBase', 'occurrenceDate', 'repeatRule', 'talkIds', 'mealSlotId',
       ],
       include: [{
         model: models.RoadmapTask, as: 'roadmapTask', required: false,
@@ -307,6 +307,12 @@ class ScheduleBoardService {
       }],
       order: [['dueDate', 'ASC'], ['createdAt', 'ASC']],
     });
+
+    // The videos behind talk tasks, so they play from the plan itself.
+    const talkIds = [...new Set(tasks.flatMap((t) => t.talkIds || []))];
+    const talkById = new Map((talkIds.length ? await models.Talk.findAll({
+      where: { id: { [Op.in]: talkIds } }, attributes: ['id', 'title', 'speaker', 'url', 'durationMins'],
+    }) : []).map((t) => [t.id, t.toJSON()]));
 
     const shape = (t, { derived = false } = {}) => ({
       id: t.id,
@@ -329,6 +335,9 @@ class ScheduleBoardService {
       repeatLabel: describeRepeat(t.repeatRule),
       /** The day this instance is for — null when it is not one of a series. */
       occurrenceDate: t.occurrenceDate || null,
+      talks: (t.talkIds || []).map((id) => talkById.get(id)).filter(Boolean),
+      /** Given with a meal from a playlist: ticking it is all there is to do. */
+      mealTalk: Boolean(t.mealSlotId),
     });
 
     /**
@@ -568,6 +577,11 @@ class ScheduleBoardService {
 
     // Ticking a repeating item is what produces the next one.
     const next = done ? await this.spawnNextOccurrence(task) : null;
+    // Finishing a talk left from an earlier day brings today's for that meal.
+    if (done && task.mealSlotId && task.clanId) {
+      await require('./mealTalksService').giveToday(task.menteeId, task.clanId)
+        .catch((error) => logger.warn(`[plan] could not give the next meal talk: ${error.message}`));
+    }
     return { id: task.id, status: task.status, nextOccurrence: next?.occurrenceDate ?? null };
   }
 
@@ -682,6 +696,8 @@ class ScheduleBoardService {
     if (!task) throw new NotFoundError('Item not found');
     await this._assertCanPlan(actor, task.menteeId, task.clanId || clanId);
     if (task.clanId) await clanLifecycleService.assertClanWritable(task.clanId);
+
+    if (task.mealSlotId && repeat) throw new ValidationError('The next talk comes with the next meal. It does not need to repeat.');
 
     let rule;
     try {

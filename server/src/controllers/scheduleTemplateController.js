@@ -85,7 +85,21 @@ const deleteOrg = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('Org template deleted', await svc.deleteOrgTemplate(req.params.id)));
 });
 
+/** One talk with each meal (mealTalksService). */
+const mealStatus = catchAsync(async (req, res) => {
+  const mentees = await require('../services/mealTalksService').status(req.body.menteeIds, requestedClanId(req), req.user);
+  res.status(200).json(successResponse('Meal talks retrieved', { mentees }));
+});
+
+const setMeals = catchAsync(async (req, res) => {
+  const result = await require('../services/mealTalksService').setMeals(
+    { menteeIds: req.body.menteeIds, meals: req.body.meals, clanId: requestedClanId(req) }, req.user,
+  );
+  res.status(200).json(successResponse('Meal talks saved', result));
+});
+
 module.exports = {
+  mealStatus, setMeals,
   listTemplates, createTemplate, updateTemplate, deleteTemplate, importTemplate,
   assign, getMenteeSchedule, getMySchedule, updateSlot, applySlotToAll, activateSlot,
   listOrg, createOrg, updateOrg, deleteOrg

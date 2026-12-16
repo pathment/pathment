@@ -11,7 +11,11 @@ import {
   MessageSquare, Star, XCircle,
 } from 'lucide-react';
 
+import { toast } from 'sonner';
 import { Drawer } from '@/components/shared/Drawer';
+import { TalkReviewSection } from '@/components/mentee/TalkReviewSection';
+import { scheduleApi } from '@/lib/services/schedule-api';
+import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { participateHref } from '@/components/mentee/tasks/MenteeTaskRow';
 import { StatusBadge } from '@/components/admin/ui';
 import { SubmissionFileList } from '@/components/shared/SubmissionFileList';
@@ -46,7 +50,7 @@ import { workspacePath } from '@/lib/services/workspace-scope';
  * one submission form in the product.
  */
 export function TaskDrawer({
-  taskId, open, onClose, onStart, onSubmit, readOnly = false, source = 'clan',
+  taskId, open, onClose, onStart, onSubmit, onFinished, readOnly = false, source = 'clan',
 }: {
   /** Null when nothing is selected — the detail query stays idle. */
   taskId: string | null;
@@ -54,6 +58,8 @@ export function TaskDrawer({
   onClose: () => void;
   onStart?: (taskId: string) => void | Promise<void>;
   onSubmit?: (task: any) => void;
+  /** A task that ends on a tick (a meal talk, a personal item) was ticked here. */
+  onFinished?: () => void;
   readOnly?: boolean;
   /**
    * Which scope the task belongs to. A selection round's work is fenced out of
@@ -100,8 +106,23 @@ export function TaskDrawer({
   // A course is studied on Edorax and completes itself from the progress read
   // back from there. Nothing is handed in, so it offers the course, not a form.
   const isCourse = taskType === 'course';
-  const canStart = status === 'assigned' && !assessment && !discussion && !isCourse;
-  const canSubmit = (status === 'in_progress' || needsRevision) && !assessment && !isCourse;
+  // Ends on a tick: nothing is handed in, and the server refuses a submission.
+  const ticked = task?.selfAssigned === true;
+  const canStart = status === 'assigned' && !assessment && !discussion && !isCourse && !ticked;
+  const canSubmit = (status === 'in_progress' || needsRevision) && !assessment && !isCourse && !ticked;
+
+  const finish = async () => {
+    setStarting(true);
+    try {
+      await scheduleApi.setPlanItemDone(task.id, true, task.clanId);
+      toast.success('Done');
+      onFinished?.();
+    } catch (e) {
+      toast.error(extractApiErrorMessage(e, 'That did not save'));
+    } finally {
+      setStarting(false);
+    }
+  };
 
   const start = async () => {
     if (!taskId || !onStart) return;
@@ -153,6 +174,17 @@ export function TaskDrawer({
               >
                 Participate
               </Link>
+            )}
+            {!readOnly && ticked && onFinished && !['completed', 'cancelled'].includes(status) && (
+              <button
+                type="button"
+                onClick={finish}
+                disabled={starting}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+              >
+                {starting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                {taskType === 'talk' ? 'Mark as watched' : 'Mark as done'}
+              </button>
             )}
             {!readOnly && canStart && onStart && (
               <button
@@ -243,6 +275,8 @@ export function TaskDrawer({
               You have submitted this. There is nothing more to do until they reply.
             </Callout>
           )}
+
+          {Array.isArray(task.talks) && task.talks.length > 0 && <TalkReviewSection talks={task.talks} />}
 
           <Section title="What you’ll work on" defaultOpen={!isDone && !needsRevision}>
             {isMissingDescription(description, title) ? (

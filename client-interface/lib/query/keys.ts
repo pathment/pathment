@@ -56,6 +56,13 @@ export const qk = {
     outline: (courseId: string) => ['courses', 'outline', courseId] as const,
     standing: (courseId: string, menteeIds: string) => ['courses', 'standing', courseId, menteeIds] as const,
   },
+  // Series of talks: read by mentees too, so not under `mentor`.
+  talkPlaylists: {
+    all: ['talk-playlists'] as const,
+    lists: ['talk-playlists', 'list'] as const,
+    list: (search: string, categoryId: string) => ['talk-playlists', 'list', search, categoryId] as const,
+    detail: (id: string) => ['talk-playlists', 'detail', id] as const,
+  },
   mentor: {
     all: ['mentor'] as const,
     cohort: ['mentor', 'cohort'] as const,
@@ -68,7 +75,10 @@ export const qk = {
     tracks: (menteeId: string) => ['mentor', 'tracks', menteeId] as const,
     taskProgress: (taskId: string) => ['mentor', 'task-progress', taskId] as const,
     library: ['mentor', 'library'] as const,
+    talksAll: ['mentor', 'talks'] as const,
     talks: (search?: string, categoryId?: string) => ['mentor', 'talks', search || '', categoryId || ''] as const,
+    mealTalksAll: ['mentor', 'meal-talks'] as const,
+    mealTalks: (clanId: string, menteeIds: string) => ['mentor', 'meal-talks', clanId, menteeIds] as const,
     talkCategories: ['mentor', 'talk-categories'] as const,
     rewards: ['mentor', 'rewards'] as const,
     scheduleTemplates: ['mentor', 'schedule-templates'] as const,

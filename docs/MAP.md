@@ -64,6 +64,7 @@ here — see **Known documentation drift**.
 | Community feed | `server/src/routes/community.js` | [features/community.md](features/community.md) |
 | Gamification | `server/src/routes/gamification.js`, `server/src/config/points.js` | [features/gamification.md](features/gamification.md) |
 | Certificates | `server/src/routes/certificates.js`, `server/src/workers/certificateWorker.js` | [features/certificates.md](features/certificates.md) |
+| Talks, playlists & talks with meals | `server/src/services/{talks,talkPlaylists,mealTalks}Service.js`, `client-interface/components/shared/talks/` · tests: `server/tests/mentor/talk-playlists.test.js` | [features/talks.md](features/talks.md) |
 | Scheduling & 1:1s | `server/src/services/schedulingService.js` | [features/scheduling.md](features/scheduling.md) |
 | Analytics & insights | `server/src/routes/{activity,performance}.js` | [features/analytics-and-insights.md](features/analytics-and-insights.md) |
 | AI integration (BYO keys) | `server/src/routes/aiConnections.js`, `server/src/services/` AI layer | [features/ai-integration.md](features/ai-integration.md), [decisions/0006](decisions/0006-bring-your-own-ai-key.md) |

@@ -78,6 +78,11 @@ class NotificationScheduler {
     } catch (error) {
       console.error('[scheduler] recurring schedule task tick failed:', error.message);
     }
+    try {
+      await require('./mealTalksService').tick();
+    } catch (error) {
+      console.error('[scheduler] meal talks tick failed:', error.message);
+    }
   }
 
   /** Recurring cohort reviews: materialise upcoming occurrences + send invites/reminders. */

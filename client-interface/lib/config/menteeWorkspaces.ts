@@ -6,6 +6,7 @@ export const menteeWorkspaces = [
       { href: "/mentee/tasks", label: "Tasks" },
       { href: "/mentee/roadmap", label: "Roadmap" },
       { href: "/mentee/library", label: "Library" },
+      { href: "/mentee/talks", label: "Talks" },
     ],
   },
   {

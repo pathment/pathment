@@ -152,14 +152,15 @@ class RecurringSlotMaterializer {
    * the slot is skipped with a reason rather than failing once per occurrence
    * for ever.
    */
-  async _responsibleMentorId(menteeId, mentorId, clanId) {
+  async _responsibleMentorId(menteeId, mentorId, clanId, transaction) {
     if (mentorId && mentorId !== menteeId) return mentorId;
     if (!clanId) return null;
 
-    const clan = await models.Clan.findByPk(clanId, { attributes: ['leadMentorId'] });
+    const clan = await models.Clan.findByPk(clanId, { attributes: ['leadMentorId'], transaction });
     if (clan?.leadMentorId && clan.leadMentorId !== menteeId) return clan.leadMentorId;
 
     const rows = await models.ClanMembership.findAll({
+      transaction,
       where: {
         clanId,
         userId: { [Op.ne]: menteeId },

@@ -21,7 +21,9 @@ import {
   AlertCircle,
   X,
   MessageSquare,
+  ListPlus,
 } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { useTalks, type TalkItem, type TalkCategory } from '@/lib/hooks/mentor/useTalks';
 import { talksApi } from '@/lib/services/talks-api';
 import { Drawer } from '@/components/shared/Drawer';
@@ -32,11 +34,21 @@ import { useDebounce } from '@/lib/hooks/useDebounce';
 import { usePermissions } from '@/lib/hooks/usePermissions';
 import { VideoPlayerModal } from '@/components/shared/VideoPlayerModal';
 import { TalkReviewsDrawer } from '@/components/shared/talks/TalkReviewsDrawer';
+import { PlaylistsGrid } from '@/components/shared/talks/PlaylistsGrid';
+import { NewPlaylistDrawer, PlaylistDrawer } from '@/components/shared/talks/PlaylistDrawer';
+import { SaveToPlaylistDrawer } from '@/components/shared/talks/SaveToPlaylistDrawer';
+import { useTalkPlaylists } from '@/lib/hooks/useTalkPlaylists';
 
 export default function TalksView() {
   const confirm = useConfirm();
   const { can } = usePermissions();
   const canManageCategories = can('system.settings');
+  // Mentees browse and watch; adding is for mentors and admins.
+  const canAdd = can('library.manage');
+  const [view, setView] = useState<'talks' | 'playlists'>(useSearchParams().get('view') === 'playlists' ? 'playlists' : 'talks');
+  const [openPlaylist, setOpenPlaylist] = useState<string | null>(null);
+  const [addingPlaylist, setAddingPlaylist] = useState(false);
+  const [savingTalk, setSavingTalk] = useState<TalkItem | null>(null);
 
   const [rawSearch, setRawSearch] = useState('');
   const search = useDebounce(rawSearch, 300);
@@ -47,11 +59,20 @@ export default function TalksView() {
     categories,
     loading,
     error,
+    hasMore,
+    loadMore,
+    loadingMore,
     refetch,
     refetchCategories,
   } = useTalks({
     search,
     categoryId: selectedCategory === 'all' ? '' : selectedCategory,
+  });
+
+  const library = useTalkPlaylists({
+    search,
+    categoryId: selectedCategory === 'all' ? '' : selectedCategory,
+    enabled: view === 'playlists',
   });
 
   const [editingTalk, setEditingTalk] = useState<TalkItem | 'new' | null>(null);
@@ -89,7 +110,7 @@ export default function TalksView() {
         <div>
           <h1 className="text-2xl font-semibold text-foreground mb-2">Talks Library</h1>
           <p className="text-slate-600 dark:text-slate-400">
-            A centralized library of talks and workshops shared by mentors and admins across the platform.
+            Talks shared by mentors and admins, on their own or as a playlist to follow in order.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -101,13 +122,31 @@ export default function TalksView() {
               <FolderPlus className="w-4 h-4 text-slate-500" /> Manage categories
             </button>
           )}
-          <button
-            onClick={() => setEditingTalk('new')}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700 shrink-0 shadow-sm transition-colors"
-          >
-            <Plus className="w-4 h-4" /> Add talk
-          </button>
+          {canAdd && (
+            <button
+              onClick={() => (view === 'playlists' ? setAddingPlaylist(true) : setEditingTalk('new'))}
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700 shrink-0 shadow-sm transition-colors"
+            >
+              <Plus className="w-4 h-4" /> {view === 'playlists' ? 'Add playlist' : 'Add talk'}
+            </button>
+          )}
         </div>
+      </div>
+
+      <div className="flex gap-1 border-b border-border">
+        {(['talks', 'playlists'] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={view === key}
+            onClick={() => setView(key)}
+            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium capitalize ${
+              view === key ? 'border-brand-600 text-brand-700 dark:text-brand-400' : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {key}
+          </button>
+        ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -116,8 +155,8 @@ export default function TalksView() {
           <input
             value={rawSearch}
             onChange={(e) => setRawSearch(e.target.value)}
-            aria-label="Search talks"
-            placeholder="Search talks by title, speaker, or keywords…"
+            aria-label={view === 'playlists' ? 'Search playlists' : 'Search talks'}
+            placeholder={view === 'playlists' ? 'Search playlists…' : 'Search talks by title, speaker, or keywords…'}
             className="w-full border border-slate-200 dark:border-slate-800 rounded-xl pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-card text-foreground"
           />
         </div>
@@ -145,7 +184,7 @@ export default function TalksView() {
               }`}
             >
               <span>{c.name}</span>
-              {typeof c.talkCount === 'number' && c.talkCount > 0 && (
+              {view === 'talks' && typeof c.talkCount === 'number' && c.talkCount > 0 && (
                 <span className="text-xs px-1.5 py-0.2 bg-slate-200/60 dark:bg-slate-700/60 rounded-full">
                   {c.talkCount}
                 </span>
@@ -155,7 +194,17 @@ export default function TalksView() {
         </div>
       </div>
 
-      {loading ? (
+      {view === 'playlists' ? (
+        <PlaylistsGrid
+          playlists={library.playlists}
+          loading={library.loading}
+          error={library.error}
+          filtered={Boolean(search) || selectedCategory !== 'all'}
+          canAdd={canAdd}
+          onOpen={setOpenPlaylist}
+          onAdd={() => setAddingPlaylist(true)}
+        />
+      ) : loading ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="w-7 h-7 animate-spin text-brand-600" />
         </div>
@@ -169,14 +218,17 @@ export default function TalksView() {
           <p className="text-slate-600 dark:text-slate-400">
             {rawSearch || selectedCategory !== 'all' ? 'No talks match your search or filter.' : 'No talks added yet.'}
           </p>
-          <button
-            onClick={() => setEditingTalk('new')}
-            className="mt-3 text-sm font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400"
-          >
-            Add the first talk →
-          </button>
+          {canAdd && (
+            <button
+              onClick={() => setEditingTalk('new')}
+              className="mt-3 text-sm font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400"
+            >
+              Add the first talk →
+            </button>
+          )}
         </div>
       ) : (
+        <>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {talks.map((t) => (
             <TalkCard
@@ -187,10 +239,34 @@ export default function TalksView() {
               onDelete={() => handleDeleteTalk(t)}
               onPlay={() => setPlayingTalk(t)}
               onOpenReviews={() => setReviewingTalk(t)}
+              onSave={canAdd ? () => setSavingTalk(t) : undefined}
             />
           ))}
         </div>
+        {hasMore && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
+            >
+              {loadingMore && <Loader2 className="h-4 w-4 animate-spin" />} Show more talks
+            </button>
+          </div>
+        )}
+        </>
       )}
+
+      {openPlaylist && <PlaylistDrawer id={openPlaylist} categories={categories} onClose={() => setOpenPlaylist(null)} />}
+      {addingPlaylist && (
+        <NewPlaylistDrawer
+          categories={categories}
+          onClose={() => setAddingPlaylist(false)}
+          onCreated={(id) => { setAddingPlaylist(false); setOpenPlaylist(id); }}
+        />
+      )}
+      {savingTalk && <SaveToPlaylistDrawer talk={savingTalk} onClose={() => setSavingTalk(null)} />}
 
       {editingTalk && (
         <TalkEditorDrawer
@@ -247,6 +323,7 @@ function TalkCard({
   onDelete,
   onPlay,
   onOpenReviews,
+  onSave,
 }: {
   talk: TalkItem;
   busy: boolean;
@@ -254,6 +331,8 @@ function TalkCard({
   onDelete: () => void;
   onPlay: () => void;
   onOpenReviews: () => void;
+  /** Save to a playlist; absent for people who only watch. */
+  onSave?: () => void;
 }) {
   return (
     <div className="group relative bg-card rounded-3xl border border-border overflow-hidden flex flex-col transition-all hover:shadow-md hover:border-brand-300 dark:hover:border-brand-600">
@@ -371,6 +450,16 @@ function TalkCard({
             <MessageSquare className="w-3 h-3" />
             <span>Feedback</span>
           </button>
+          {onSave && (
+            <button
+              type="button"
+              onClick={onSave}
+              className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 font-medium transition-colors"
+            >
+              <ListPlus className="w-3.5 h-3.5" />
+              <span>Save</span>
+            </button>
+          )}
           <a
             href={toExternalHref(talk.url)}
             target="_blank"

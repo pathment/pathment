@@ -30,6 +30,11 @@ router.patch('/mentee/:id/slot/:slotId', mentorOnly, c.updateSlot); // fill a sl
 router.post('/slot/:slotId/apply-all', mentorOnly, c.applySlotToAll); // push one slot config to all mentees
 router.post('/slot/:slotId/activate', mentorOnly, c.activateSlot); // generate recurring tasks now for all mentees
 
+// One talk with each meal, from a playlist. The service checks each mentee's clan.
+const canAssign = [authenticate, requirePermissionAnyScope(PERMISSIONS.SCHEDULE_ASSIGN)];
+router.post('/talk-meals/status', canAssign, c.mealStatus);
+router.put('/talk-meals', canAssign, c.setMeals);
+
 /**
  * The day planner.
  *

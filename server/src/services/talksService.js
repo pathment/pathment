@@ -3,7 +3,7 @@ const { sequelize, models } = require('../db');
 const authzService = require('./authzService');
 const { PERMISSIONS } = require('../config/permissions');
 const { NotFoundError, ValidationError, ConflictError, AuthorizationError } = require('../utils/errors/errorTypes');
-const { fetchVideoMetadata } = require('../utils/videoMetadata');
+const { fetchVideoMetadata, extractYoutubeId } = require('../utils/videoMetadata');
 
 const likeEscape = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,6 +21,10 @@ class TalksService {
     if (!['http:', 'https:'].includes(parsed.protocol)) {
       throw new ValidationError('Enter a valid link starting with http:// or https://');
     }
+    // A YouTube video is its id, however it was linked (youtu.be, a watch link,
+    // one with a playlist or a timestamp on it). The id is case-sensitive.
+    const youtubeId = extractYoutubeId(value);
+    if (youtubeId) return { url: value, urlKey: `youtube:${youtubeId}` };
     parsed.hash = '';
     return { url: value, urlKey: parsed.toString().toLowerCase().replace(/\/$/, '') };
   }
@@ -145,19 +149,32 @@ class TalksService {
     return unique;
   }
 
-  async _assertUnique(urlKey, exceptId = null) {
-    const where = { urlKey };
+  /**
+   * The talk already in the library for this link, or null.
+   *
+   * Talks saved before YouTube links were keyed by video id hold the whole link
+   * as their key, so a YouTube video is also looked up by the id in its url.
+   */
+  async _findByUrl(url, urlKey, exceptId = null) {
+    const youtubeId = extractYoutubeId(url);
+    const where = youtubeId
+      ? { [Op.or]: [{ urlKey }, { url: { [Op.like]: `%${likeEscape(youtubeId)}%` } }] }
+      : { urlKey };
     if (exceptId) where.id = { [Op.ne]: exceptId };
-    const existing = await models.Talk.findOne({ where, attributes: ['id', 'title'] });
+    const rows = await models.Talk.findAll({
+      where, attributes: ['id', 'title', 'speaker', 'url', 'urlKey', 'thumbnailUrl', 'durationMins'],
+    });
+    return rows.find((t) => t.urlKey === urlKey || (youtubeId && extractYoutubeId(t.url) === youtubeId)) || null;
+  }
+
+  async _assertUnique(url, urlKey, exceptId = null) {
+    const existing = await this._findByUrl(url, urlKey, exceptId);
     if (existing) throw new ConflictError(`This talk is already in the library as "${existing.title}"`);
   }
 
   async resolveUrl(rawUrl) {
     const { url, urlKey } = this.normalizeUrl(rawUrl);
-    const existing = await models.Talk.findOne({
-      where: { urlKey },
-      attributes: ['id', 'title', 'speaker', 'url', 'thumbnailUrl', 'durationMins']
-    });
+    const existing = await this._findByUrl(url, urlKey);
     const metadata = await fetchVideoMetadata(url);
     return {
       url,
@@ -176,7 +193,7 @@ class TalksService {
 
   async create(data, user) {
     const { url, urlKey } = this.normalizeUrl(data.url);
-    await this._assertUnique(urlKey);
+    await this._assertUnique(url, urlKey);
     const categoryIds = await this._validCategoryIds(data.categoryIds);
 
     let autoMeta = null;
@@ -230,7 +247,7 @@ class TalksService {
     const patch = this._cleanFields(data, { partial: true });
     if (data.url !== undefined) {
       const { url, urlKey } = this.normalizeUrl(data.url);
-      if (urlKey !== talk.urlKey) await this._assertUnique(urlKey, talk.id);
+      if (urlKey !== talk.urlKey) await this._assertUnique(url, urlKey, talk.id);
       patch.url = url;
       patch.urlKey = urlKey;
       if (data.thumbnailUrl === undefined && !talk.thumbnailUrl) {

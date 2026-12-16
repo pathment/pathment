@@ -759,7 +759,9 @@ class TaskService {
     }
     if (models.Talk && Array.isArray(res.talkIds) && res.talkIds.length > 0) {
       const talkRows = await models.Talk.findAll({ where: { id: res.talkIds } });
-      res.talks = talkRows.map((o) => (o.toJSON ? o.toJSON() : o));
+      // In the order they were picked, which for a playlist is the series' order.
+      const talkById = new Map(talkRows.map((o) => [o.id, o.toJSON ? o.toJSON() : o]));
+      res.talks = res.talkIds.map((id) => talkById.get(id)).filter(Boolean);
     } else {
       res.talks = [];
     }

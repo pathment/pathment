@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, ExternalLink, Maximize2, Minimize2, Play, X, Video } from 'lucide-react';
 import { downloadHref, toExternalHref } from '@/lib/utils/url';
 import { extractVimeoId, extractYoutubeId, isDirectVideoUrl, isPlayableVideoUrl, videoEmbed } from '@/lib/utils/video';
@@ -21,9 +22,11 @@ export interface VideoPlayerModalProps {
   downloadUrl?: string;
   /** The file is a video we hold (its type is known), so play it here whatever its extension. */
   direct?: boolean;
+  /** Shown beside the video: the rest of a playlist. */
+  aside?: ReactNode;
 }
 
-export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadUrl, direct = false }: VideoPlayerModalProps) {
+export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadUrl, direct = false, aside }: VideoPlayerModalProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -43,10 +46,13 @@ export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadU
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       // Escape first leaves fullscreen (the browser does that); only then close.
-      if (e.key === 'Escape' && !document.fullscreenElement) onClose();
+      if (e.key !== 'Escape' || document.fullscreenElement) return;
+      // Opened over a drawer, Escape closes the video and leaves the drawer.
+      e.stopPropagation();
+      onClose();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [open, onClose]);
 
   if (!open) return null;
@@ -56,16 +62,17 @@ export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadU
   const isDirectVideo = direct || isDirectVideoUrl(url);
   const headerButton = MEDIA_HEADER_BUTTON;
 
-  return (
+  // On the body and above drawers: one can be opened from inside the other.
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200"
-      onClick={onClose}
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200"
+      onClick={(e) => { e.stopPropagation(); onClose(); }}
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div
-        className="relative w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        className={`relative w-full ${aside ? 'max-w-6xl max-h-full' : 'max-w-4xl'} bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -115,9 +122,11 @@ export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadU
         </div>
 
         {/* Video Stage */}
-        <div ref={stageRef} className="relative aspect-video w-full bg-black flex items-center justify-center">
+        <div className={aside ? 'flex min-h-0 flex-col lg:flex-row' : undefined}>
+        <div ref={stageRef} className={`relative aspect-video w-full bg-black flex items-center justify-center ${aside ? 'shrink-0 lg:w-auto lg:flex-1 lg:shrink lg:self-start' : ''}`}>
           {embed ? (
             <iframe
+              key={url}
               src={embed.src}
               title={title}
               allow={embed.allow}
@@ -157,13 +166,16 @@ export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadU
             </div>
           )}
         </div>
+        {aside && <div className="relative min-h-0 max-h-72 overflow-hidden border-t border-slate-800 lg:max-h-none lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0"><div className="flex max-h-72 flex-col lg:absolute lg:inset-0 lg:max-h-none">{aside}</div></div>}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 /** What the player needs to show one video. */
-export type PlayableVideo = Omit<VideoPlayerModalProps, 'open' | 'onClose'>;
+export type PlayableVideo = Omit<VideoPlayerModalProps, 'open' | 'onClose' | 'aside'>;
 
 /**
  * The player, ready to drop into any component: call play(video) and render

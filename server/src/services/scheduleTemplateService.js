@@ -2,6 +2,7 @@ const { Op } = require('sequelize');
 const { models } = require('../db');
 const { NotFoundError, ValidationError } = require('../utils/errors/errorTypes');
 const { normalizeTaskSchedule } = require('../utils/taskSchedule');
+const { keepMeals } = require('../utils/mealTalks');
 const linearRoadmapService = require('./linearRoadmapService');
 const { resolveMenteeClanId, listMenteeClans, clanScopedWhere } = require('./menteeClanScope');
 const clanLifecycleService = require('./clanLifecycleService');
@@ -195,7 +196,9 @@ class ScheduleTemplateService {
       }
       if (ms) {
         ms.templateId = templateId;
-        ms.schedule = slots;
+        // Talks given with meals are set on their own screen, so a new day
+        // shape does not quietly stop them.
+        ms.schedule = keepMeals(slots, ms.schedule);
         ms.assignedBy = assignedBy;
         ms.assignedAt = new Date();
         ms.clanId = resolvedClanId;
@@ -294,6 +297,8 @@ class ScheduleTemplateService {
     const kind = patch.kind;
     if (kind && !['roadmap', 'recurring', 'empty'].includes(kind)) throw new ValidationError('Invalid slot kind');
     if (kind) slot.kind = kind;
+    // Filled with something else here: the meal's talks stop.
+    if (kind && slot.playlist) { slot.playlist = null; slot.meal = null; }
 
     if (slot.kind === 'roadmap') {
       slot.roadmapChain = Array.isArray(patch.roadmapChain) ? patch.roadmapChain : (slot.roadmapChain || []);

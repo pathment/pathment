@@ -88,6 +88,10 @@ const pendingSql = `
       LEFT JOIN roadmap_tasks rt ON rt.id = t.roadmap_task_id
      WHERE t.clan_id IS NOT NULL
        AND t.pool_member_id IS NULL
+       -- A talk given with a meal belongs to that day. The series carries on in
+       -- the new clan by itself (mealTalksService). Read through jsonb because a
+       -- shipped migration runs this before the column exists.
+       AND to_jsonb(t)->>'meal_slot_id' IS NULL
        AND t.clan_id <> sc.id
        AND src.organization_id = sc.organization_id
        AND src.program_id IS NOT DISTINCT FROM sc.program_id

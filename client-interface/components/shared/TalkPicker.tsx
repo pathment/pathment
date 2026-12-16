@@ -5,17 +5,23 @@ import { useEffect, useState } from 'react';
 import { Check, Clock, Loader2, Search, Star, Video, X, Play } from 'lucide-react';
 import { VideoPlayerModal } from '@/components/shared/VideoPlayerModal';
 import { talksApi, type TalkItem, type TalkCategory, type ResolveUrlResult } from '@/lib/services/talks-api';
+import { talkPlaylistsApi, playlistSummary } from '@/lib/services/talk-playlists-api';
+import { useTalkPlaylists } from '@/lib/hooks/useTalkPlaylists';
+import { SelectMenu } from '@/components/shared/SelectMenu';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { toast } from 'sonner';
 
 export interface TalkPickerProps {
   value?: TalkItem | TalkItem[] | null;
-  onChange: (value: any) => void;
+  /** `playlistTitle` comes with it when a whole playlist was just added. */
+  onChange: (value: any, playlistTitle?: string) => void;
   multiple?: boolean;
+  /** The caller lists the chosen talks itself. */
+  hideSelected?: boolean;
 }
 
-export function TalkPicker({ value, onChange, multiple = false }: TalkPickerProps) {
+export function TalkPicker({ value, onChange, multiple = false, hideSelected = false }: TalkPickerProps) {
   const isMulti = multiple || Array.isArray(value);
   const rawList: TalkItem[] = Array.isArray(value) ? value : value ? [value] : [];
   const selectedList = Array.from(new Map(rawList.map((t) => [t.id, t])).values());
@@ -39,6 +45,23 @@ export function TalkPicker({ value, onChange, multiple = false }: TalkPickerProp
   const [savingNew, setSavingNew] = useState(false);
 
   const debouncedSearch = useDebounce(search, 300);
+  const { playlists } = useTalkPlaylists({ enabled: isMulti });
+  const [addingPlaylist, setAddingPlaylist] = useState(false);
+
+  /** Put every talk of a playlist after the ones already chosen, in its order. */
+  const addPlaylist = async (id: string) => {
+    if (!id) return;
+    setAddingPlaylist(true);
+    try {
+      const playlist = await talkPlaylistsApi.get(id);
+      const chosen = new Set(selectedList.map((t) => t.id));
+      onChange([...selectedList, ...playlist.talks.filter((t) => !chosen.has(t.id))], playlist.title);
+    } catch (err) {
+      toast.error(extractApiErrorMessage(err, 'Could not add that playlist'));
+    } finally {
+      setAddingPlaylist(false);
+    }
+  };
 
   // Load categories once
   useEffect(() => {
@@ -55,12 +78,8 @@ export function TalkPicker({ value, onChange, multiple = false }: TalkPickerProp
     if (isUrl) {
       setResolvingUrl(true);
       talksApi.resolveUrl(debouncedSearch.trim())
-        .then((res: any) => {
-          if (active) {
-            const data: ResolveUrlResult = res.data;
-            setUrlResult(data);
-          }
-        })
+        // resolveUrl already unwraps the envelope.
+        .then((data) => { if (active) setUrlResult(data); })
         .catch(() => {
           if (active) setUrlResult(null);
         })
@@ -153,8 +172,8 @@ export function TalkPicker({ value, onChange, multiple = false }: TalkPickerProp
   return (
     <div className="space-y-3">
       {/* Selected talks pill display */}
-      {selectedList.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+      {selectedList.length > 0 && !hideSelected && (
+        <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
           {selectedList.map((talk) => (
             <div
               key={talk.id}
@@ -181,6 +200,22 @@ export function TalkPicker({ value, onChange, multiple = false }: TalkPickerProp
             </div>
           ))}
         </div>
+      )}
+
+      {isMulti && playlists.length > 0 && (
+        <SelectMenu
+          ariaLabel="Add a whole playlist"
+          className="w-full"
+          value=""
+          onChange={(id) => void addPlaylist(id)}
+          disabled={addingPlaylist}
+          placeholder={addingPlaylist ? 'Adding the playlist…' : 'Add a whole playlist…'}
+          options={playlists.filter((p) => p.talkCount > 0).map((p) => ({
+            value: p.id,
+            label: p.title,
+            description: [p.category?.name, playlistSummary(p)].filter(Boolean).join(' · '),
+          }))}
+        />
       )}
 
       {/* Search Input */}

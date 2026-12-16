@@ -73,7 +73,7 @@ function MenteeTasksContent() {
     difficulty: task.roadmapTask?.difficulty ?? null,
     dueDate: task.dueDate ?? null,
     estimatedHours: task.roadmapTask?.estimatedHours ?? 0,
-    points: task.points ?? task.roadmapTask?.pointsBase ?? null,
+    points: task.selfAssigned ? null : task.points ?? task.roadmapTask?.pointsBase ?? null,
     status: task.status,
     source: task.isCustomTask ? "custom" : "roadmap",
     // Shown but not required (an optional part of a course, say).
@@ -370,8 +370,9 @@ function MenteeTasksContent() {
                       readOnly={historical}
                       readOnlyTitle={HISTORICAL_TITLE}
                       onOpen={setOpenTaskId}
-                      onStart={handleStartTask}
-                      onSubmit={() => askToSubmit(task)}
+                      // Ends on a tick, in the drawer: nothing to start or hand in.
+                      onStart={task.selfAssigned ? undefined : handleStartTask}
+                      onSubmit={task.selfAssigned ? undefined : () => askToSubmit(task)}
                       onViewFeedback={
                         task.submissions?.[0]?.feedback?.[0]
                           ? (id) => router.push(`/mentee/feedback/${id}`)
@@ -395,6 +396,7 @@ function MenteeTasksContent() {
         onClose={() => setOpenTaskId(null)}
         readOnly={historical}
         onStart={async (id) => { await handleStartTask(id); }}
+        onFinished={() => { setOpenTaskId(null); void fetchTasks(); }}
         onSubmit={(task) => {
           // One drawer at a time: hand off to the submit form rather than
           // stacking a second panel on top of this one.

@@ -68,6 +68,8 @@ async function cleanDb() {
     'points_history',
     'notifications',
     'user_badges',
+    'talk_playlist_items',
+    'talk_playlists',
     'talk_category_links',
     'talks',
     'talk_categories',
