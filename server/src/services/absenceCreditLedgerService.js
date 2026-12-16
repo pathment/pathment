@@ -289,7 +289,7 @@ class AbsenceCreditLedgerService {
 
     const entries = await models.CohortReviewEntry.findAll({
       where: { sessionId: { [Op.in]: ids } }, attributes: ['sessionId', 'menteeId', 'attendance'],
-      include: [{ model: models.User, as: 'mentee', attributes: ['id', 'firstName', 'lastName'] }], transaction,
+      include: [{ model: models.User, as: 'mentee', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] }], transaction,
     });
     const charges = await models.AbsenceCharge.findAll({ where: { sessionId: { [Op.in]: ids }, kind: 'absence', active: true }, attributes: ['sessionId', 'menteeId'], transaction });
     const leaves = await models.AbsenceLeaveRequest.findAll({ where: { clanId: clan.id, status: 'approved', sessionDate: { [Op.gte]: from } }, attributes: ['sessionDate', 'menteeId'], transaction });
@@ -303,7 +303,7 @@ class AbsenceCreditLedgerService {
       const session = sessionOf.get(entry.sessionId);
       if (!entry.attendance) result.unmarked += 1;
       if (entry.attendance !== 'absent' || charged.has(`${session.id}:${entry.menteeId}`) || onLeave.has(`${session.sessionDate}:${entry.menteeId}`)) continue;
-      result.items.push({ session, person: { id: entry.menteeId, name: nameOf(entry.mentee) } });
+      result.items.push({ session, person: { id: entry.menteeId, name: nameOf(entry.mentee), avatarUrl: entry.mentee?.avatarThumbUrl || null } });
     }
     result.items.sort((a, b) => String(a.session.sessionDate).localeCompare(String(b.session.sessionDate)));
     return result;
@@ -332,7 +332,7 @@ class AbsenceCreditLedgerService {
     return {
       from, reviews, unmarked, count: items.length, fineMinor: setting.fineMinor, currency: setting.currency, totalMinor: items.length * setting.fineMinor,
       people: this._byPerson(items).map(({ person, sessions }) => ({
-        menteeId: person.id, name: person.name, dates: sessions.map((s) => String(s.sessionDate)), amountMinor: sessions.length * setting.fineMinor,
+        menteeId: person.id, name: person.name, avatarUrl: person.avatarUrl, dates: sessions.map((s) => String(s.sessionDate)), amountMinor: sessions.length * setting.fineMinor,
       })),
     };
   }

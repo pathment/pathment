@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronRight, HandCoins, Loader2, Search } from 'lucide-react';
 import { toast } from 'sonner';
+import { Avatar } from '@/components/shared/Avatar';
 import { Drawer } from '@/components/shared/Drawer';
 import { Person } from '@/components/shared/Person';
 import { SelectMenu } from '@/components/shared/SelectMenu';
@@ -13,9 +14,10 @@ import { useOrganization } from '@/lib/context/OrganizationContext';
 import { useMentorAbsenceCredits } from '@/lib/hooks/useAbsenceCredits';
 import { qk, useInvalidate } from '@/lib/query';
 import { absenceCreditsApi } from '@/lib/services/absence-credits-api';
-import type { AbsencePerson, MentorAbsenceView } from '@/lib/types/absence-credits';
+import type { MentorAbsenceView } from '@/lib/types/absence-credits';
 import { addTotals, amountText, formatDay, formatBalance, formatMoney, parseAmount } from '@/lib/utils/absence-credits';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
+import { genderOptions, owes, selectPeople, SORT_OPTIONS, STATUS_OPTIONS } from '@/lib/utils/absence-people';
 import { AbsencePersonPanel } from './AbsencePersonPanel';
 import { EarlierAbsences } from './EarlierAbsences';
 import { fieldClass, Pill, primaryButton, quietButton } from './AbsenceParts';
@@ -120,21 +122,14 @@ function AbsenceDrawer({ open, onClose, view, readOnly, onExcused }: {
   );
 }
 
-const FILTERS = [
-  { value: '', label: 'Everyone' },
-  { value: 'owes', label: 'Owes money' },
-  { value: 'out', label: 'Out of credits' },
-];
-
 function PeopleTab({ view, onOpen, onEarlier }: { view: MentorAbsenceView; onOpen: (id: string) => void; onEarlier?: () => void }) {
-  const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [gender, setGender] = useState('');
+  const [sort, setSort] = useState('unpaid');
   const settings = view.settings!;
-  const owes = (p: AbsencePerson) => Object.keys(p.owed).length > 0;
-  const rows = view.people
-    .filter((p) => (filter === 'owes' ? owes(p) : filter === 'out' ? p.inClan && p.creditsLeft === 0 : true))
-    .filter((p) => p.name.toLowerCase().includes(search.trim().toLowerCase()))
-    .sort((a, b) => b.unpaidFines - a.unpaidFines || b.absences - a.absences || a.name.localeCompare(b.name));
+  const genders = genderOptions(view.people);
+  const rows = selectPeople(view.people, { search, status, gender, sort });
 
   return (
     <div className="space-y-4">
@@ -161,20 +156,25 @@ function PeopleTab({ view, onOpen, onEarlier }: { view: MentorAbsenceView; onOpe
         <span className="text-sm text-muted-foreground">Owed in this clan</span>
         <span className="font-semibold text-foreground tabular-nums">{formatBalance(addTotals(view.people.map((p) => p.owed)), 'to give back')}</span>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <label className="relative min-w-40 flex-1">
+      <div className="space-y-2">
+        <label className="relative block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search a name" aria-label="Search a name" className={`${fieldClass} pl-9`} />
         </label>
-        <SelectMenu className="w-44" value={filter} onChange={setFilter} options={FILTERS} ariaLabel="Show" />
+        <div className={`grid grid-cols-2 gap-2 ${genders ? 'sm:grid-cols-3' : ''}`}>
+          <SelectMenu value={status} onChange={setStatus} options={STATUS_OPTIONS} ariaLabel="Status" />
+          {genders && <SelectMenu value={gender} onChange={setGender} options={genders} ariaLabel="Gender" />}
+          <SelectMenu className={genders ? 'col-span-2 sm:col-span-1' : ''} value={sort} onChange={setSort} options={SORT_OPTIONS} ariaLabel="Sort by" />
+        </div>
       </div>
+      {rows.length > 0 && rows.length < view.people.length && <p className="text-xs text-muted-foreground">Showing {rows.length} of {view.people.length}</p>}
       {!rows.length ? <p className="py-8 text-center text-sm text-muted-foreground">{view.people.length ? 'Nobody matches.' : 'There are no mentees in this clan yet.'}</p> : (
         <ul className="divide-y divide-border rounded-2xl border border-border">
           {rows.map((p) => (
             <li key={p.menteeId}>
               <button type="button" onClick={() => onOpen(p.menteeId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                 <Person
-                  className="flex-1" person={{ name: p.name }}
+                  className="flex-1" size="md" person={p}
                   secondary={p.inClan ? `${p.creditsLeft} ${p.creditsLeft === 1 ? 'credit' : 'credits'} left · ${p.absences} ${p.absences === 1 ? 'absence' : 'absences'}` : 'Left the clan'}
                 />
                 {owes(p) ? <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">{formatBalance(p.owed, 'to give back')}</span>
@@ -293,6 +293,7 @@ export function LeaveRequestsPanel({ clanId, readOnly, onDecided }: { clanId: st
       <ul className="divide-y divide-border">
         {data.leave.map((l) => (
           <li key={l.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+            <Avatar name={l.menteeName} src={l.menteeAvatarUrl} size="md" />
             <div className="min-w-48 flex-1">
               <p className="text-sm text-foreground"><span className="font-medium">{l.menteeName}</span> · {formatDay(l.sessionDate)}</p>
               <p className="break-words text-sm text-muted-foreground">{l.reason}</p>

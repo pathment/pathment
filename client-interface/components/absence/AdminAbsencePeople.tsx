@@ -14,29 +14,11 @@ import { absenceCreditsApi } from '@/lib/services/absence-credits-api';
 import type { AbsencePerson } from '@/lib/types/absence-credits';
 import { addTotals, formatBalance, formatTotals, PERIOD_OPTIONS, periodRange, type AbsencePeriod } from '@/lib/utils/absence-credits';
 import { peopleCsv, saveCsv } from '@/lib/utils/absence-credits-csv';
+import { genderOptions, owes, selectPeople, SORT_OPTIONS, STATUS_OPTIONS } from '@/lib/utils/absence-people';
 import { AbsencePersonPanel } from './AbsencePersonPanel';
 import { fieldClass, Pill, quietButton, RowsSkeleton } from './AbsenceParts';
 
 const PAGE = 50;
-const STATUS = [
-  { value: '', label: 'Any status' },
-  { value: 'owes', label: 'Owes money' },
-  { value: 'out', label: 'Out of credits' },
-  { value: 'clear', label: 'Nothing owed' },
-];
-const SORT = [
-  { value: 'unpaid', label: 'Most unpaid fines' },
-  { value: 'absences', label: 'Most absences' },
-  { value: 'name', label: 'Name' },
-];
-const owes = (p: AbsencePerson) => Object.keys(p.owed).length > 0;
-const byName = (a: AbsencePerson, b: AbsencePerson) => a.name.localeCompare(b.name) || a.clanName.localeCompare(b.clanName);
-/** Sorted by counts, never by money: PKR 500 and USD 5 have no order between them. */
-const SORTERS: Record<string, (a: AbsencePerson, b: AbsencePerson) => number> = {
-  unpaid: (a, b) => b.unpaidFines - a.unpaidFines || byName(a, b),
-  absences: (a, b) => b.absences - a.absences || byName(a, b),
-  name: byName,
-};
 
 export function AdminAbsencePeople() {
   const { can } = usePermissions();
@@ -45,6 +27,7 @@ export function AdminAbsencePeople() {
   const [programId, setProgramId] = useState('');
   const [clanId, setClanId] = useState('');
   const [status, setStatus] = useState('');
+  const [gender, setGender] = useState('');
   const [sort, setSort] = useState('unpaid');
   const [search, setSearch] = useState('');
   const [count, setCount] = useState(PAGE);
@@ -59,14 +42,12 @@ export function AdminAbsencePeople() {
 
   const programs = useMemo(() => [...new Map((data?.clans || []).filter((c) => c.programId).map((c) => [c.programId!, c.programName || 'Program'])).entries()], [data]);
   const clans = (data?.clans || []).filter((c) => !programId || c.programId === programId);
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (data?.people || [])
-      .filter((p) => (!programId || p.programId === programId) && (!clanId || p.clanId === clanId))
-      .filter((p) => (status === 'owes' ? owes(p) : status === 'out' ? p.inClan && p.creditsLeft === 0 : status === 'clear' ? !owes(p) : true))
-      .filter((p) => !q || p.name.toLowerCase().includes(q))
-      .sort(SORTERS[sort]);
-  }, [data, programId, clanId, status, search, sort]);
+  const inScope = useMemo(
+    () => (data?.people || []).filter((p) => (!programId || p.programId === programId) && (!clanId || p.clanId === clanId)),
+    [data, programId, clanId],
+  );
+  const genders = genderOptions(data?.people || []);
+  const rows = useMemo(() => selectPeople(inScope, { search, status, gender, sort }), [inScope, search, status, gender, sort]);
 
   if (error) return <ErrorState message={error} onRetry={refetch} />;
   if (!loading && !data?.clans.length) {
@@ -91,9 +72,10 @@ export function AdminAbsencePeople() {
         </label>
         <SelectMenu className="w-48" value={programId} onChange={(v) => { setProgramId(v); setClanId(''); }} ariaLabel="Program" options={[{ value: '', label: 'All programs' }, ...programs.map(([value, label]) => ({ value, label }))]} />
         <SelectMenu className="w-44" value={clanId} onChange={setClanId} ariaLabel="Clan" options={[{ value: '', label: 'All clans' }, ...clans.map((c) => ({ value: c.id, label: c.name }))]} />
-        <SelectMenu className="w-40" value={status} onChange={setStatus} ariaLabel="Status" options={STATUS} />
+        <SelectMenu className="w-40" value={status} onChange={setStatus} ariaLabel="Status" options={STATUS_OPTIONS} />
+        {genders && <SelectMenu className="w-40" value={gender} onChange={setGender} ariaLabel="Gender" options={genders} />}
         <SelectMenu className="w-52" value={period} onChange={(v) => setPeriod(v as AbsencePeriod)} ariaLabel="Period" options={PERIOD_OPTIONS} />
-        <SelectMenu className="w-48" value={sort} onChange={setSort} ariaLabel="Sort by" options={SORT} />
+        <SelectMenu className="w-48" value={sort} onChange={setSort} ariaLabel="Sort by" options={SORT_OPTIONS} />
         <button type="button" disabled={!rows.length} onClick={() => saveCsv(peopleCsv(rows), 'absence-credits.csv')} className={quietButton}><Download className="h-4 w-4" />CSV</button>
       </div>
       {period === 'custom' && (
@@ -121,7 +103,7 @@ export function AdminAbsencePeople() {
                 <tr key={`${p.clanId}:${p.menteeId}`} onClick={() => setOpen(p)} className="cursor-pointer hover:bg-muted/50">
                   <td className="px-5 py-3">
                     <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(p); }} className="w-full rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-                      <Person person={{ name: p.name }} secondary={p.inClan ? p.programName : 'Left the clan'} />
+                      <Person person={p} secondary={p.inClan ? p.programName : 'Left the clan'} />
                     </button>
                   </td>
                   <td className="px-3 py-3 text-foreground">{p.clanName}</td>

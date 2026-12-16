@@ -9,11 +9,13 @@ const ledger = require('./absenceCreditLedgerService');
 const access = require('./absenceCreditAccessService');
 const settings = require('./absenceCreditSettingsService');
 const leave = require('./absenceLeaveService');
+const { normGender } = require('./clanSuggest');
 
 const { nameOf, totalsOf } = ledger.helpers;
 const RECENT_REVIEWS = 10;
 const ACTIVITY_PAGE = 50;
 const fullName = ['id', 'firstName', 'lastName'];
+const face = [...fullName, 'profilePictureUrl'];
 
 /** Everything the three screens read. Figures come from the ledger rows, never from re-counting marks. */
 class AbsenceCreditViewService {
@@ -40,15 +42,18 @@ class AbsenceCreditViewService {
    * One row per person per clan: everyone in it now, plus anyone who left with
    * charges. `from`/`to` (review dates) narrow absences, collected and waived;
    * what is owed is always what is owed now.
+   *
+   * `genderIn(clan)` says for which clans the viewer may see gender: those whose
+   * mentee records they can edit. Everywhere else it is not sent at all.
    */
-  async people(clans, { from = null, to = null } = {}) {
+  async people(clans, { from = null, to = null, genderIn = () => false } = {}) {
     if (!clans.length) return [];
     const clanIds = clans.map((c) => c.id);
     const [rules, members, charges] = await Promise.all([
       models.AbsenceCreditSetting.findAll({ where: { clanId: { [Op.in]: clanIds } } }),
       models.ClanMembership.findAll({
         where: { clanId: { [Op.in]: clanIds }, role: 'mentee', status: { [Op.in]: ['active', 'paused'] } },
-        attributes: ['clanId', 'userId', 'status'], include: [{ model: models.User, as: 'user', attributes: fullName }],
+        attributes: ['clanId', 'userId', 'status'], include: [{ model: models.User, as: 'user', attributes: [...face, 'gender'] }],
       }),
       models.AbsenceCharge.findAll({ where: { clanId: { [Op.in]: clanIds }, menteeId: { [Op.ne]: null } }, raw: true }),
     ]);
@@ -57,6 +62,10 @@ class AbsenceCreditViewService {
     const today = new Map();
     for (const clan of clans) today.set(clan.id, todayInZone(await settings.timezoneOf(clan)));
 
+    const users = new Map(members.filter((m) => m.user).map((m) => [m.userId, m.user]));
+    const gone = [...new Set(charges.map((c) => c.menteeId))].filter((id) => !users.has(id));
+    if (gone.length) (await models.User.findAll({ where: { id: { [Op.in]: gone } }, attributes: [...face, 'gender'] })).forEach((u) => users.set(u.id, u));
+
     const rows = new Map();
     const rowFor = (clanId, menteeId, name, inClan) => {
       const key = `${clanId}:${menteeId}`;
@@ -64,7 +73,9 @@ class AbsenceCreditViewService {
         const clan = clanOf.get(clanId);
         rows.set(key, {
           clanId, clanName: clan.name, programId: clan.programId, programName: clan.program?.name || null,
-          menteeId, name, inClan, absences: 0, unpaidFines: 0, used: 0, open: [], collected: [], waived: [],
+          menteeId, name, avatarUrl: users.get(menteeId)?.avatarThumbUrl || null,
+          ...(genderIn(clan) ? { gender: normGender(users.get(menteeId)?.gender) } : {}),
+          inClan, absences: 0, unpaidFines: 0, used: 0, open: [], collected: [], waived: [],
         });
       }
       return rows.get(key);
@@ -165,7 +176,7 @@ class AbsenceCreditViewService {
       currencies: Object.entries(config.CURRENCIES).map(([code, c]) => ({ code, name: c.name, defaultFineMinor: c.fine, limitMinor: limits[code] })),
       maxFreeCredits: config.MAX_FREE_CREDITS, correctionHours: config.CORRECTION_HOURS,
       currencyLocked: setting ? await models.AbsenceCharge.count({ where: { clanId, status: 'open' } }) > 0 : false,
-      people: setting ? await this.people([clan]) : [],
+      people: setting ? await this.people([clan], { genderIn: () => true }) : [],
       leave: setting ? await leave.waiting(clanId) : [],
     };
   }
@@ -223,14 +234,15 @@ class AbsenceCreditViewService {
     return clan;
   }
 
-  async forAdmin(programIds, { from, to }) {
+  /** `editable`: the programmes whose mentee records this admin may edit. Null = all. */
+  async forAdmin(programIds, { from, to }, editable = []) {
     const clans = await this._adminClans(programIds);
     const rules = await models.AbsenceCreditSetting.findAll({ where: { clanId: { [Op.in]: clans.map((c) => c.id) } } });
     const ruleOf = new Map(rules.map((r) => [r.clanId, r]));
     return {
       access: await access.status(),
       clans: clans.map((c) => ({ id: c.id, name: c.name, programId: c.programId, programName: c.program?.name || null, settings: this.settingJson(ruleOf.get(c.id)) })),
-      people: await this.people(clans, { from, to }),
+      people: await this.people(clans, { from, to, genderIn: (clan) => editable === null || editable.includes(clan.programId) }),
     };
   }
 

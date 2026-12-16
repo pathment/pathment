@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Avatar } from '@/components/shared/Avatar';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { SelectMenu } from '@/components/shared/SelectMenu';
 import { useConfirm } from '@/lib/context/ConfirmContext';
@@ -82,8 +83,9 @@ export function EarlierAbsences({ view, onAdded }: { view: MentorAbsenceView; on
           </div>
           <ul className="divide-y divide-border rounded-2xl border border-border">
             {data.people.map((p) => (
-              <li key={p.menteeId} className="flex items-start justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
+              <li key={p.menteeId} className="flex items-center gap-3 px-4 py-3">
+                <Avatar name={p.name} src={p.avatarUrl} size="md" className="shrink-0" />
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-foreground">{p.name}</p>
                   <p className="text-xs text-muted-foreground">{count(p.dates.length, 'absence')}: {p.dates.map(shortDay).join(', ')}</p>
                 </div>

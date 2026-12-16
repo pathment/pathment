@@ -31,6 +31,25 @@ test('currencies are listed side by side, never added together', () => {
   assert.equal(m.formatMoney(-450, 'USD'), '-USD 4.50');
 });
 
+test('people are narrowed by status, gender and name together', () => {
+  const { selectPeople, genderOptions } = load('lib/utils/absence-people.ts');
+  const p = (name, over) => ({ name, clanName: 'Harbor', inClan: true, absences: 0, unpaidFines: 0, creditsLeft: 2, owed: {}, ...over });
+  const people = [
+    p('Sara', { gender: 'female', absences: 1, unpaidFines: 1, owed: { PKR: 50000 } }),
+    p('Maya', { gender: 'female', absences: 5, unpaidFines: 5, owed: { PKR: 250000 } }),
+    p('Omar', { gender: 'male', absences: 3, unpaidFines: 3, owed: { PKR: 150000 } }),
+    p('Hina', { gender: null }),
+  ];
+  const names = (filters) => selectPeople(people, filters).map((x) => x.name);
+  assert.deepEqual(names({}), ['Maya', 'Omar', 'Sara', 'Hina']);
+  assert.deepEqual(names({ gender: 'female', status: 'owes', sort: 'name' }), ['Maya', 'Sara']);
+  assert.deepEqual(names({ gender: 'unknown' }), ['Hina']);
+  assert.deepEqual(names({ status: 'clear' }), ['Hina']);
+  assert.deepEqual(names({ search: ' OM' }), ['Omar']);
+  assert.deepEqual(genderOptions(people).map((o) => o.label), ['Any gender', 'Girls (2)', 'Boys (1)', 'Not stated (1)']);
+  assert.equal(genderOptions(people.map(({ gender, ...rest }) => rest)), null);
+});
+
 test('months back land on a real day', () => {
   assert.equal(m.monthsAgo(2, new Date(2026, 11, 16)), '2026-10-16');
   assert.equal(m.monthsAgo(1, new Date(2026, 11, 31)), '2026-11-30');

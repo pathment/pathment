@@ -55,7 +55,7 @@ const cancelLeave = catchAsync(async (req, res) => ok(res, 'Request withdrawn', 
 // analyst for the whole workspace who runs one programme collects only there.
 const scopeOf = (req, permission = PERMISSIONS.ANALYTICS_VIEW) => authzService.programsWhereCan(req.user, permission);
 
-const adminView = catchAsync(async (req, res) => ok(res, 'Absence credits', await view.forAdmin(await scopeOf(req), req.query)));
+const adminView = catchAsync(async (req, res) => ok(res, 'Absence credits', await view.forAdmin(await scopeOf(req), req.query, await scopeOf(req, PERMISSIONS.MENTEE_MANAGE))));
 const adminActivity = catchAsync(async (req, res) => ok(res, 'Activity', await view.activity(await scopeOf(req), req.query)));
 const adminLimits = catchAsync(async (req, res) => ok(res, 'Limits', { limits: await view.limits() }));
 const saveLimits = catchAsync(async (req, res) => {

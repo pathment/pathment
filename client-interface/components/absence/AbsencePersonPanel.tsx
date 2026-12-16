@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Avatar } from '@/components/shared/Avatar';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { SelectMenu } from '@/components/shared/SelectMenu';
 import { useConfirm } from '@/lib/context/ConfirmContext';
@@ -90,12 +91,15 @@ export function AbsencePersonPanel({ scope, clanId, menteeId, canManage = true, 
 
   return (
     <div className="space-y-7">
+      <div className="flex items-center gap-4">
+        <Avatar name={data.person.name} src={data.person.avatarUrl} size="lg" className="shrink-0" />
+        <p className="text-sm text-muted-foreground">New credits on {formatDay(data.renewsOn)}.<br />Counting since {formatDay(data.settings.startedOn)}.</p>
+      </div>
       <dl className="grid grid-cols-3 gap-3">
         <Fact label="Owed now" value={formatBalance(data.person.owed, 'to give back')} />
         <Fact label="Credits left" value={`${data.person.creditsLeft} of ${data.settings.freeCredits}`} />
         <Fact label="Collected" value={formatTotals(data.person.collected)} />
       </dl>
-      <p className="-mt-4 text-xs text-muted-foreground">New credits on {formatDay(data.renewsOn)}. Counting since {formatDay(data.settings.startedOn)}.</p>
 
       {data.reviews.length > 0 && (
         <section aria-label="Last reviews">

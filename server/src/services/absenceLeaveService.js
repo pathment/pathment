@@ -20,7 +20,7 @@ class AbsenceLeaveService {
   json(row) {
     return {
       id: row.id, clanId: row.clanId, clanName: row.clan?.name, menteeId: row.menteeId,
-      menteeName: row.mentee ? nameOf(row.mentee) : undefined,
+      menteeName: row.mentee ? nameOf(row.mentee) : undefined, menteeAvatarUrl: row.mentee?.avatarThumbUrl || null,
       sessionDate: row.sessionDate, reason: row.reason, status: row.status, decidedAt: row.decidedAt, createdAt: row.createdAt,
     };
   }
@@ -77,7 +77,7 @@ class AbsenceLeaveService {
   async waiting(clanId) {
     const rows = await models.AbsenceLeaveRequest.findAll({
       where: { clanId, status: 'pending' }, order: [['sessionDate', 'ASC'], ['created_at', 'ASC']],
-      include: [{ model: models.User, as: 'mentee', attributes: ['id', 'firstName', 'lastName'] }],
+      include: [{ model: models.User, as: 'mentee', attributes: ['id', 'firstName', 'lastName', 'profilePictureUrl'] }],
     });
     return rows.map((r) => this.json(r));
   }

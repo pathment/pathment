@@ -99,6 +99,22 @@ describe('admin routes', () => {
     expect(log.body.data.events[0].type).toBe('payment_undone');
   });
 
+  it('sends pictures, and gender only to someone who may edit the mentee', async () => {
+    await maya.update({ gender: 'Female', profilePictureUrl: 'https://example.com/maya.jpg' });
+    const { body: theirs } = await request(app).get(`/api/mentor/absence-credits?clanId=${clan.id}`).set(as(mentor));
+    expect(theirs.data.people[0]).toMatchObject({ avatarUrl: expect.stringContaining('maya.jpg'), gender: 'female' });
+    const { body: admins } = await request(app).get('/api/admin/absence-credits').set(as(admin));
+    expect(admins.data.people[0]).toMatchObject({ avatarUrl: expect.stringContaining('maya.jpg'), gender: 'female' });
+
+    const view = require('../../src/services/absenceCreditViewService');
+    const [reader] = (await view.forAdmin(null, {}, [])).people;
+    expect(reader.avatarUrl).toContain('maya.jpg');
+    expect(reader).not.toHaveProperty('gender');
+    // Somebody who left keeps their face beside what they owe.
+    await models.ClanMembership.update({ status: 'removed' }, { where: { userId: maya.id } }).catch(() => models.ClanMembership.destroy({ where: { userId: maya.id } }));
+    expect((await view.forAdmin(null, {}, null)).people[0]).toMatchObject({ inClan: false, avatarUrl: expect.stringContaining('maya.jpg') });
+  });
+
   it('a program admin sees their own program and nothing of another', async () => {
     const other = await seed.createProgram({ createdBy: admin.id, name: 'Elsewhere' });
     const inside = await programAdmin(program.id);

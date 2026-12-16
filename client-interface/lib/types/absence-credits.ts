@@ -24,6 +24,9 @@ export interface AbsencePerson {
   programName: string | null;
   menteeId: string;
   name: string;
+  avatarUrl: string | null;
+  /** Absent when the viewer may not edit this mentee, null when they never said. */
+  gender?: 'female' | 'male' | null;
   /** False for somebody who left the clan with a record behind them. */
   inClan: boolean;
   absences: number;
@@ -96,6 +99,7 @@ export interface AbsenceLeave {
   clanName?: string;
   menteeId: string;
   menteeName?: string;
+  menteeAvatarUrl?: string | null;
   sessionDate: string;
   reason: string;
   status: 'pending' | 'approved' | 'declined' | 'cancelled';
@@ -155,7 +159,7 @@ export interface EarlierAbsences {
   fineMinor: number;
   currency: string;
   totalMinor: number;
-  people: { menteeId: string; name: string; dates: string[]; amountMinor: number }[];
+  people: { menteeId: string; name: string; avatarUrl: string | null; dates: string[]; amountMinor: number }[];
 }
 
 export interface AbsenceWorkspace {
