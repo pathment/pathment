@@ -752,6 +752,13 @@ class AuthzService {
       });
       if (memberships.length === 1) out.clanId = memberships[0].clanId;
     }
+    // Work with no enrollment (a selection round, a standing clan) still sits
+    // in its clan's programme. Without this a programme admin covered none of
+    // it: approving an extension in the Open pool was refused with a 403.
+    if (!out.programId && out.clanId) {
+      const clan = await models.Clan.findByPk(out.clanId, { attributes: ['programId'] });
+      if (clan?.programId) out.programId = clan.programId;
+    }
     return out;
   }
 

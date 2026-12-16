@@ -124,6 +124,20 @@ describe('the round\'s mentor answering it', () => {
     expect(resolved.extensionStatus).toBe('rejected');
   });
 
+  it('is answerable by an admin of the round\'s programme, who is not on the round', async () => {
+    const { user, task } = await roundWithCandidate();
+    const progAdmin = await seed.createMentor({ email: 'progadmin@test.com' });
+    await models.RoleAssignment.create({ userId: progAdmin.id, role: 'program_admin', scopeType: 'program', scopeId: ctx.program.id });
+    const submission = await submissionService.requestExtension(task.id, user.id, { reason: 'Finals', days: 8 });
+
+    // Round work has no enrollment: the programme comes from the round's clan.
+    const authz = require('../../src/services/authzService');
+    expect(await authz.scopeOfSubmission(submission.id)).toMatchObject({ clanId: task.clanId, programId: ctx.program.id });
+
+    await submissionService.handleExtensionRequest(submission.id, progAdmin.id, true);
+    expect((await models.TaskSubmission.findByPk(submission.id)).extensionStatus).toBe('approved');
+  });
+
   it('is not answerable by someone with nothing to do with the round', async () => {
     const { user, task } = await roundWithCandidate();
     const stranger = await seed.createMentor({ email: 'stranger@test.com' });
