@@ -31,6 +31,16 @@ const HARD_MAX_MINOR = 10000000;
 const EARLIER_REASON = 'Before free absences started';
 /** How far back a mentor may add absences from before they turned it on. */
 const EARLIER_MAX_DAYS = 366;
+/** How many places a clan can list for its mentees to pay to. */
+const MAX_PAYMENT_ACCOUNTS = 3;
+const PROOF_MAX_BYTES = 8 * 1024 * 1024;
+/** A link to a payment screenshot stops working after this long. */
+const PROOF_LINK_SECONDS = 600;
+const PROOF_MESSAGES = Object.freeze({
+  type: 'Attach the payment screenshot as a PNG or JPG image.',
+  size: 'That screenshot is over 8 MB. Please attach a smaller one.',
+  failed: 'The screenshot could not be uploaded, so nothing was sent. Please try again.',
+});
 const METHODS = ['cash', 'bank_transfer', 'other'];
 
 /** '2026-12-16' → '2026-Q4'. Credits renew with the calendar quarter of the REVIEW's date. */
@@ -85,5 +95,6 @@ function currencyOfTimezone(timezone) {
 module.exports = {
   CURRENCIES, FEATURE, DEFAULT_CURRENCY, DEFAULT_FREE_CREDITS, MAX_FREE_CREDITS,
   CORRECTION_HOURS, HARD_MAX_MINOR, METHODS, EARLIER_REASON, EARLIER_MAX_DAYS,
+  MAX_PAYMENT_ACCOUNTS, PROOF_MAX_BYTES, PROOF_LINK_SECONDS, PROOF_MESSAGES,
   quarterOf, renewsOn, formatMoney, currencyOfCountry, currencyOfTimezone,
 };

@@ -9,6 +9,7 @@ const ledger = require('./absenceCreditLedgerService');
 const access = require('./absenceCreditAccessService');
 const settings = require('./absenceCreditSettingsService');
 const leave = require('./absenceLeaveService');
+const payments = require('./absencePaymentService');
 const { normGender } = require('./clanSuggest');
 
 const { nameOf, totalsOf } = ledger.helpers;
@@ -49,14 +50,16 @@ class AbsenceCreditViewService {
   async people(clans, { from = null, to = null, genderIn = () => false } = {}) {
     if (!clans.length) return [];
     const clanIds = clans.map((c) => c.id);
-    const [rules, members, charges] = await Promise.all([
+    const [rules, members, charges, sent] = await Promise.all([
       models.AbsenceCreditSetting.findAll({ where: { clanId: { [Op.in]: clanIds } } }),
       models.ClanMembership.findAll({
         where: { clanId: { [Op.in]: clanIds }, role: 'mentee', status: { [Op.in]: ['active', 'paused'] } },
         attributes: ['clanId', 'userId', 'status'], include: [{ model: models.User, as: 'user', attributes: [...face, 'gender'] }],
       }),
       models.AbsenceCharge.findAll({ where: { clanId: { [Op.in]: clanIds }, menteeId: { [Op.ne]: null } }, raw: true }),
+      models.AbsencePayment.findAll({ where: { clanId: { [Op.in]: clanIds }, status: 'waiting' }, attributes: ['clanId', 'menteeId'], raw: true }),
     ]);
+    const waiting = new Set(sent.map((p) => `${p.clanId}:${p.menteeId}`));
     const ruleOf = new Map(rules.map((r) => [r.clanId, r]));
     const clanOf = new Map(clans.map((c) => [c.id, c]));
     const today = new Map();
@@ -75,7 +78,7 @@ class AbsenceCreditViewService {
           clanId, clanName: clan.name, programId: clan.programId, programName: clan.program?.name || null,
           menteeId, name, avatarUrl: users.get(menteeId)?.avatarThumbUrl || null,
           ...(genderIn(clan) ? { gender: normGender(users.get(menteeId)?.gender) } : {}),
-          inClan, paused: !inClan && paused.has(key), absences: 0, unpaidFines: 0, used: 0, open: [], collected: [], waived: [],
+          inClan, paused: !inClan && paused.has(key), paymentWaiting: waiting.has(key), absences: 0, unpaidFines: 0, used: 0, open: [], collected: [], waived: [],
         });
       }
       return rows.get(key);
@@ -110,7 +113,7 @@ class AbsenceCreditViewService {
     const row = clan && (await this.people([clan])).find((p) => p.menteeId === menteeId);
     if (!row) throw new NotFoundError('That person has no absence record in this clan');
     const setting = await models.AbsenceCreditSetting.findOne({ where: { clanId } });
-    const [charges, settlements, events, reviews] = await Promise.all([
+    const [charges, settlements, events, reviews, sent] = await Promise.all([
       models.AbsenceCharge.findAll({ where: { clanId, menteeId }, order: [['session_date', 'DESC'], ['created_at', 'DESC']] }),
       models.AbsenceSettlement.findAll({ where: { clanId, menteeId }, order: [['created_at', 'DESC']] }),
       models.AbsenceEvent.findAll({ where: { clanId, menteeId }, order: [['created_at', 'DESC']], limit: 20 }),
@@ -119,6 +122,7 @@ class AbsenceCreditViewService {
         include: [{ model: models.CohortReviewEntry, as: 'entries', where: { menteeId }, required: true, attributes: ['attendance'] }],
         order: [['session_date', 'DESC']], limit: RECENT_REVIEWS,
       }),
+      payments.ofPerson(clanId, menteeId),
     ]);
     const settled = new Set(charges.filter((c) => c.kind === 'refund' && c.status === 'settled').map((c) => c.refundOfId));
     const people = await this._names(settlements.map((s) => s.recordedBy));
@@ -129,12 +133,14 @@ class AbsenceCreditViewService {
       settlements: settlements.map((s) => ({
         id: s.id, amountMinor: s.amountMinor, currency: s.currency, method: s.method, items: s.items, createdAt: s.createdAt, undoneAt: s.undoneAt,
         recordedBy: people.get(s.recordedBy) || 'Someone who left',
+        payment: sent.find((p) => p.settlementId === s.id) || null,
         canUndo: !s.undoneAt && !s.items.some((item) => byId.has(item.chargeId) && settled.has(item.chargeId)),
       })),
       reviews: reviews.reverse().map((r) => {
         const charge = charges.find((c) => c.sessionId === r.id && c.kind === 'absence' && c.active);
         return { sessionId: r.id, sessionDate: r.sessionDate, attendance: r.entries[0].attendance, charge: charge?.status || null };
       }),
+      waitingPayment: sent.find((p) => p.status === 'waiting') || null,
       activity: events.map((e) => this.eventJson(e)),
     };
   }
@@ -177,8 +183,10 @@ class AbsenceCreditViewService {
       currencies: Object.entries(config.CURRENCIES).map(([code, c]) => ({ code, name: c.name, defaultFineMinor: c.fine, limitMinor: limits[code] })),
       maxFreeCredits: config.MAX_FREE_CREDITS, correctionHours: config.CORRECTION_HOURS,
       currencyLocked: setting ? await models.AbsenceCharge.count({ where: { clanId, status: 'open' } }) > 0 : false,
-      people: setting ? (await this.people([clan], { genderIn: () => true })).filter((p) => p.inClan || Object.keys(p.owed).length) : [],
+      people: setting ? (await this.people([clan], { genderIn: () => true })).filter((p) => p.inClan || p.paymentWaiting || Object.keys(p.owed).length) : [],
       leave: setting ? await leave.waiting(clanId) : [],
+      payTo: setting ? payments.detailsJson(setting) : null, maxPaymentAccounts: config.MAX_PAYMENT_ACCOUNTS,
+      payments: setting ? await payments.waiting(clanId) : [],
     };
   }
 
@@ -201,10 +209,12 @@ class AbsenceCreditViewService {
       if (!row) continue;
       // Turned off with nothing to show: the clan is not part of this page.
       if (!(on && setting.enabled) && !row.absences && !Object.keys(row.owed).length && !Object.keys(row.collected).length) continue;
-      const [charges, requests] = await Promise.all([
+      const [charges, requests, sent] = await Promise.all([
         models.AbsenceCharge.findAll({ where: { clanId: clan.id, menteeId: user.id, status: { [Op.ne]: 'reversed' } }, order: [['session_date', 'DESC'], ['created_at', 'DESC']] }),
         models.AbsenceLeaveRequest.findAll({ where: { clanId: clan.id, menteeId: user.id, status: { [Op.ne]: 'cancelled' } }, order: [['sessionDate', 'DESC']], limit: 20 }),
+        payments.ofPerson(clan.id, user.id),
       ]);
+      const fined = charges.some((c) => c.kind === 'absence' && c.status === 'open');
       const counting = on && row.counting;
       const { today, dates } = counting ? await leave.upcomingDates(clan) : { today: todayInZone(await settings.timezoneOf(clan)), dates: [] };
       const asked = new Set(requests.map((r) => String(r.sessionDate)));
@@ -214,6 +224,9 @@ class AbsenceCreditViewService {
         charges: charges.map((c) => this.chargeJson(c)),
         leave: requests.map((r) => leave.json(r)),
         leaveDates: dates.filter((d) => !asked.has(d)),
+        // An account number is only for somebody who has something to pay.
+        payTo: fined ? payments.detailsJson(setting) : null,
+        payments: sent,
       });
     }
     return { clans: out };

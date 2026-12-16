@@ -23,6 +23,7 @@ export function MyAbsenceCard({ clanId }: { clanId?: string | null }) {
               {c.counting && <><span className="font-semibold">{c.creditsLeft}</span> of {c.settings.freeCredits} free absences left</>}
               {c.counting && owes && ' · '}
               {owes && <span className="font-semibold">{formatBalance(c.owed, 'to get back')}{Object.values(c.owed).some((n) => n > 0) && ' owed'}</span>}
+              {c.payments.some((p) => p.status === 'waiting') && ', payment waiting for confirmation'}
               {!c.counting && !owes && 'Absence record'}
             </p>
           );

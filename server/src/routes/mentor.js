@@ -101,6 +101,10 @@ router.post('/absence-credits/earlier', mentorOnly, validateBody(absenceSchema.a
 router.get('/absence-credits/people/:menteeId', mentorOnly, validateParams(absenceSchema.menteeParams), validateQuery(absenceSchema.clan), absence.mentorPerson);
 router.post('/absence-credits/people/:menteeId/settle', mentorOnly, validateParams(absenceSchema.menteeParams), validateBody(absenceSchema.settle), absence.mentorSettle);
 router.post('/absence-credits/people/:menteeId/waive', mentorOnly, validateParams(absenceSchema.menteeParams), validateBody(absenceSchema.waive), absence.mentorWaive);
+router.put('/absence-credits/payment-details', mentorOnly, validateBody(absenceSchema.paymentDetails), absence.savePaymentDetails);
+router.get('/absence-credits/payments/:id/proof', mentorOnly, validateParams(absenceSchema.idParams), validateQuery(absenceSchema.clan), absence.paymentProof);
+router.post('/absence-credits/payments/:id/confirm', mentorOnly, validateParams(absenceSchema.idParams), validateBody(absenceSchema.clan), absence.confirmPayment);
+router.post('/absence-credits/payments/:id/reject', mentorOnly, validateParams(absenceSchema.idParams), validateBody(absenceSchema.rejectPayment), absence.rejectPayment);
 router.post('/absence-credits/leave/:id/decide', mentorOnly, validateParams(absenceSchema.idParams), validateBody(absenceSchema.decideLeave), absence.decideLeave);
 
 // Dated, saved, editable cohort-review sessions (full history). `today` and the

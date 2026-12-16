@@ -4,6 +4,7 @@ import type { AbsencePerson } from '../types/absence-credits';
 export const STATUS_OPTIONS = [
   { value: '', label: 'Any status' },
   { value: 'owes', label: 'Owes money' },
+  { value: 'waiting', label: 'Payment to confirm' },
   { value: 'missed', label: 'Has absences' },
   { value: 'out', label: 'Out of credits' },
   { value: 'clear', label: 'Nothing owed' },
@@ -19,6 +20,7 @@ export const awayLabel = (p: AbsencePerson) => (p.paused ? 'Paused' : 'Left the 
 export const owes = (p: AbsencePerson) => Object.keys(p.owed).length > 0;
 const STATUS: Record<string, (p: AbsencePerson) => boolean> = {
   owes,
+  waiting: (p) => p.paymentWaiting,
   missed: (p) => p.absences > 0,
   out: (p) => p.inClan && p.creditsLeft === 0,
   clear: (p) => !owes(p),

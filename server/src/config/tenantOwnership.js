@@ -10,6 +10,7 @@ const WORKSPACE_MODELS = {
   AbsenceCreditSetting: 'absence_credit_settings',
   AbsenceCharge: 'absence_charges',
   AbsenceSettlement: 'absence_settlements',
+  AbsencePayment: 'absence_payments',
   AbsenceEvent: 'absence_events',
   AbsenceLeaveRequest: 'absence_leave_requests',
   AbsenceCreditLimit: 'absence_credit_limits',

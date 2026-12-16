@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { CalendarX2, Coins, Loader2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { ChargeStatus, fieldClass, LeaveStatus, primaryButton, RowsSkeleton } from '@/components/absence/AbsenceParts';
+import { PayFines } from '@/components/absence/PayFines';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { MetricTile } from '@/components/shared/MetricTile';
@@ -41,12 +42,13 @@ export default function MyAbsenceCreditsPage() {
 
 function ClanBalance({ clan }: { clan: MyAbsenceClan }) {
   const { settings } = clan;
+  const sent = new Set(clan.payments.find((p) => p.status === 'waiting')?.items.map((i) => i.chargeId));
   const absences = clan.charges.filter((c) => c.kind === 'absence' && c.active).length;
   return (
     <div className="space-y-8">
       <div className="grid gap-4 sm:grid-cols-3">
         <MetricTile label="Credits left" value={clan.creditsLeft} icon={Coins} tone={2} hint={clan.counting ? `${settings.freeCredits} each quarter. New ones on ${formatDay(clan.renewsOn)}` : 'Not counting in this clan now'} />
-        <MetricTile label="You owe" value={<span className="text-2xl">{formatBalance(clan.owed, 'to get back')}</span>} icon={Wallet} tone={1} hint="Pay your mentor. They mark it as collected" />
+        <MetricTile label="You owe" value={<span className="text-2xl">{formatBalance(clan.owed, 'to get back')}</span>} icon={Wallet} tone={1} hint={sent.size ? 'Until your payment is confirmed' : 'Your mentor confirms each payment'} />
         <MetricTile label="Absences counted" value={absences} icon={CalendarX2} tone={0} hint={`Since ${formatDay(settings.startedOn)}`} />
       </div>
       {clan.counting && (
@@ -54,6 +56,7 @@ function ClanBalance({ clan }: { clan: MyAbsenceClan }) {
           In {clan.clanName}, {settings.freeCredits === 0 ? 'there are no free absences' : `${settings.freeCredits} missed ${settings.freeCredits === 1 ? 'review is' : 'reviews are'} free each quarter`}. After that each one adds {formatMoney(settings.fineMinor, settings.currency)}. Approved leave is always free.
         </p>
       )}
+      <PayFines clan={clan} />
       <div className="grid gap-8 lg:grid-cols-2">
         <section>
           <h2 className="mb-3 font-semibold text-foreground">Your absences</h2>
@@ -66,7 +69,7 @@ function ClanBalance({ clan }: { clan: MyAbsenceClan }) {
                     {c.reason && <p className="break-words text-xs text-muted-foreground">{c.reason}</p>}
                   </div>
                   {c.amountMinor !== 0 && <span className="font-medium text-foreground tabular-nums">{formatMoney(c.amountMinor, c.currency)}</span>}
-                  <ChargeStatus charge={c} />
+                  <ChargeStatus charge={c} sent={sent.has(c.id)} />
                 </li>
               ))}
             </ul>

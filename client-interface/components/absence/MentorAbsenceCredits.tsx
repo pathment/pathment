@@ -18,6 +18,7 @@ import type { MentorAbsenceView } from '@/lib/types/absence-credits';
 import { addTotals, amountText, formatDay, formatBalance, formatMoney, parseAmount } from '@/lib/utils/absence-credits';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { awayLabel, genderOptions, owes, selectPeople, SORT_OPTIONS, STATUS_OPTIONS } from '@/lib/utils/absence-people';
+import { PaymentsTab } from './AbsencePayments';
 import { AbsencePersonPanel } from './AbsencePersonPanel';
 import { EarlierAbsences } from './EarlierAbsences';
 import { fieldClass, Pill, primaryButton, quietButton } from './AbsenceParts';
@@ -59,7 +60,7 @@ export function MentorAbsenceButton({ clanId, readOnly, onExcused }: { clanId: s
   const onClick = settings
     ? openDrawer
     : () => act(async () => { await absenceCreditsApi.mentor.enable(clanId); void refreshWorkspace(); }, `Absence credits are on for ${data.clan.name}`, () => setOpen(true));
-  const waitingLeave = data.leave.length;
+  const waiting = data.leave.length + data.payments.length;
   const blocked = busy || (readOnly && !settings);
 
   const button = (
@@ -71,7 +72,7 @@ export function MentorAbsenceButton({ clanId, readOnly, onExcused }: { clanId: s
     >
       {busy ? <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" /> : <HandCoins className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
       <span>{label}</span>
-      {waitingLeave > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold text-white" aria-label={`${waitingLeave} leave requests`}>{waitingLeave}</span>}
+      {waiting > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold text-white" aria-label={`${waiting} waiting for you`}>{waiting}</span>}
     </button>
   );
 
@@ -107,14 +108,16 @@ function AbsenceDrawer({ open, onClose, view, readOnly, onExcused }: {
       subtitle={person ? `${view.clan.name}${person.inClan ? '' : ` · ${awayLabel(person)}`}` : view.clan.name}
       headerMeta={person || earlier
         ? <button type="button" onClick={() => { setMenteeId(null); setEarlier(false); }} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline"><ArrowLeft className="h-4 w-4" />Everyone</button>
-        : <TabBar tabs={[{ id: 'people', label: 'People' }, { id: 'settings', label: 'Settings' }]} activeTab={tab} onChange={setTab} variant="pill" />}
+        : <TabBar tabs={[{ id: 'people', label: 'People' }, { id: 'payments', label: view.payments.length ? `Payments (${view.payments.length})` : 'Payments' }, { id: 'settings', label: 'Settings' }]} activeTab={tab} onChange={setTab} variant="pill" />}
     >
       {person ? (
         <AbsencePersonPanel scope="mentor" clanId={view.clan.id} menteeId={person.menteeId} onExcused={onExcused} />
       ) : earlier ? (
-        <EarlierAbsences view={view} onAdded={() => setEarlier(false)} />
+        <EarlierAbsences view={view} onAdded={() => setEarlier(false)} onAddDetails={() => { setEarlier(false); setTab('payments'); }} />
       ) : tab === 'people' ? (
         <PeopleTab view={view} onOpen={setMenteeId} onEarlier={readOnly ? undefined : () => setEarlier(true)} />
+      ) : tab === 'payments' ? (
+        <PaymentsTab view={view} readOnly={readOnly} />
       ) : (
         <SettingsTab key={`${view.clan.id}:${view.settings?.enabled}`} view={view} readOnly={readOnly} />
       )}
@@ -177,6 +180,7 @@ function PeopleTab({ view, onOpen, onEarlier }: { view: MentorAbsenceView; onOpe
                   className="flex-1" size="md" person={p}
                   secondary={p.inClan ? `${p.creditsLeft} ${p.creditsLeft === 1 ? 'credit' : 'credits'} left · ${p.absences} ${p.absences === 1 ? 'absence' : 'absences'}` : awayLabel(p)}
                 />
+                {p.paymentWaiting && <Pill tone="warn">Payment sent</Pill>}
                 {owes(p) ? <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">{formatBalance(p.owed, 'to give back')}</span>
                   : p.inClan && p.creditsLeft === 0 && settings.freeCredits > 0 ? <Pill tone="warn">No credits left</Pill> : null}
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

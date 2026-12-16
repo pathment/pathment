@@ -64,6 +64,7 @@ EXTENSION_HANDLED: 'extension_handled',
   REVIEW_SCHEDULED: 'review_scheduled',
   REVIEW_REMINDER: 'review_reminder',
   ABSENCE_CREDITS_UPDATE: 'absence_credits_update',
+  ABSENCE_PAYMENT_SENT: 'absence_payment_sent',
   ABSENCE_LEAVE_REQUESTED: 'absence_leave_requested',
   ABSENCE_LEAVE_DECIDED: 'absence_leave_decided',
   ABSENCE_CREDITS_ACCESS: 'absence_credits_access',
@@ -589,6 +590,13 @@ const NOTIFICATION_MATRIX = {
     preferenceKey: 'absence_credits_update',
     channels: { inApp: true, email: true, chat: false }
   },
+  // A mentee says they paid, or where they pay changed: for whoever handles the clan's money.
+  [NOTIFICATION_EVENTS.ABSENCE_PAYMENT_SENT]: {
+    type: 'system',
+    audience: 'mentor',
+    preferenceKey: 'absence_payment_sent',
+    channels: { inApp: true, email: true, chat: false }
+  },
   [NOTIFICATION_EVENTS.ABSENCE_LEAVE_REQUESTED]: {
     type: 'system',
     audience: 'mentor',
@@ -696,6 +704,7 @@ const EMAIL_PREFERENCE_CATEGORIES = [
   { group: 'Program', key: 'standing_clan_request_created', label: 'A mentor requests a standing clan (admins)' },
   { group: 'Absence credits', key: 'absence_credits_update', label: 'An absence credit, fine or payment of mine changes' },
   { group: 'Absence credits', key: 'absence_leave_decided', label: 'My leave request is answered' },
+  { group: 'Absence credits', key: 'absence_payment_sent', label: 'A mentee sends a payment, or payment details change' },
   { group: 'Absence credits', key: 'absence_leave_requested', label: 'A mentee asks for leave' },
   { group: 'Absence credits', key: 'absence_credits_access', label: 'Absence credits are requested or ready' },
   { group: 'Milestones', key: 'completion_ready_for_signoff', label: 'Completion is ready for sign-off' },

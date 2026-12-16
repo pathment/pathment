@@ -39,6 +39,7 @@ async function cleanDb() {
   const tableOrder = [
     'clan_moves',
     'absence_events',
+    'absence_payments',
     'absence_settlements',
     'absence_charges',
     'absence_leave_requests',

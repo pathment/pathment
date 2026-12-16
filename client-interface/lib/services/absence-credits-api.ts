@@ -1,7 +1,7 @@
 import { apiClient } from './api-client';
 import type {
   AbsenceAccess, AbsenceEvent, AbsenceLimit, AbsencePersonDetail, AbsenceWorkspace,
-  AdminAbsenceView, EarlierAbsences, MentorAbsenceView, MyAbsenceClan, SettleInput,
+  AdminAbsenceView, EarlierAbsences, MentorAbsenceView, MyAbsenceClan, PaymentDetails, SendPaymentInput, SettleInput,
 } from '@/lib/types/absence-credits';
 
 type Envelope<T> = { data: T };
@@ -29,6 +29,12 @@ export const absenceCreditsApi = {
       apiClient.post(`${mentor}/people/${menteeId}/settle`, { clanId, ...input }),
     waive: (clanId: string, menteeId: string, input: { chargeIds: string[]; reason: string }) =>
       apiClient.post(`${mentor}/people/${menteeId}/waive`, { clanId, ...input }),
+    savePaymentDetails: (clanId: string, details: PaymentDetails) => apiClient.put(`${mentor}/payment-details`, { clanId, ...details }),
+    // The person is in the address only on the admin side; here the clan is enough.
+    paymentProof: (clanId: string, _menteeId: string, id: string) =>
+      apiClient.get<Envelope<{ url: string }>>(`${mentor}/payments/${id}/proof`, { params: { clanId } }).then((r) => r.data.url),
+    confirmPayment: (clanId: string, _menteeId: string, id: string) => apiClient.post(`${mentor}/payments/${id}/confirm`, { clanId }),
+    rejectPayment: (clanId: string, _menteeId: string, id: string, reason: string) => apiClient.post(`${mentor}/payments/${id}/reject`, { clanId, reason }),
     decideLeave: (clanId: string, id: string, approved: boolean) =>
       apiClient.post(`${mentor}/leave/${id}/decide`, { clanId, approved }),
   },
@@ -36,6 +42,15 @@ export const absenceCreditsApi = {
     view: () => apiClient.get<Envelope<{ clans: MyAbsenceClan[] }>>('/mentee/absence-credits').then((r) => r.data.clans),
     requestLeave: (input: { clanId: string; sessionDate: string; reason: string }) =>
       apiClient.post('/mentee/absence-credits/leave', input),
+    sendPayment: ({ screenshot, chargeIds, ...rest }: SendPaymentInput) => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries(rest)) form.append(key, String(value));
+      for (const id of chargeIds) form.append('chargeIds', id);
+      form.append('screenshot', screenshot);
+      return apiClient.post('/mentee/absence-credits/payments', form);
+    },
+    withdrawPayment: (id: string) => apiClient.delete(`/mentee/absence-credits/payments/${id}`),
+    paymentProof: (id: string) => apiClient.get<Envelope<{ url: string }>>(`/mentee/absence-credits/payments/${id}/proof`).then((r) => r.data.url),
     cancelLeave: (id: string) => apiClient.delete(`/mentee/absence-credits/leave/${id}`),
   },
   admin: {
@@ -51,6 +66,11 @@ export const absenceCreditsApi = {
       apiClient.post(`${adminPerson(clanId, menteeId)}/settle`, input),
     waive: (clanId: string, menteeId: string, input: { chargeIds: string[]; reason: string }) =>
       apiClient.post(`${adminPerson(clanId, menteeId)}/waive`, input),
+    paymentProof: (clanId: string, menteeId: string, id: string) =>
+      apiClient.get<Envelope<{ url: string }>>(`${adminPerson(clanId, menteeId)}/payments/${id}/proof`).then((r) => r.data.url),
+    confirmPayment: (clanId: string, menteeId: string, id: string) => apiClient.post(`${adminPerson(clanId, menteeId)}/payments/${id}/confirm`),
+    rejectPayment: (clanId: string, menteeId: string, id: string, reason: string) =>
+      apiClient.post(`${adminPerson(clanId, menteeId)}/payments/${id}/reject`, { reason }),
     undo: (clanId: string, menteeId: string, settlementId: string) =>
       apiClient.post(`${adminPerson(clanId, menteeId)}/settlements/${settlementId}/undo`),
   },

@@ -75,6 +75,14 @@ class ClanDeletionService {
         text: `${unpaid} absence fine(s) or refund(s) are still open in this clan. The record is kept, but they can no longer be collected or given back. Settle or waive them first.`,
       });
     }
+    const sent = await models.AbsencePayment.count({ where: { clanId: clan.id, status: 'waiting' } });
+    if (sent) {
+      blockers.push({
+        key: 'absence_payments',
+        count: sent,
+        text: `${sent} payment(s) a mentee sent are waiting for confirmation in this clan. Confirm or reject them first, or nobody can answer them.`,
+      });
+    }
     const history = approvals + reviewSessions + nominations + badges;
     if (history) {
       blockers.push({

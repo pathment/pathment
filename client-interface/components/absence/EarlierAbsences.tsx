@@ -25,7 +25,7 @@ const shortDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateStrin
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Fine the reviews missed before the clan turned this on: pick a period, see who owes what, then add it. */
-export function EarlierAbsences({ view, onAdded }: { view: MentorAbsenceView; onAdded: () => void }) {
+export function EarlierAbsences({ view, onAdded, onAddDetails }: { view: MentorAbsenceView; onAdded: () => void; onAddDetails: () => void }) {
   const confirm = useConfirm();
   const invalidate = useInvalidate();
   const [period, setPeriod] = useState('2');
@@ -93,6 +93,11 @@ export function EarlierAbsences({ view, onAdded }: { view: MentorAbsenceView; on
               </li>
             ))}
           </ul>
+          {!view.payTo?.accounts.length && (
+            <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+              You have not said where mentees should pay. <button type="button" onClick={onAddDetails} className="font-medium underline">Add payment details</button> first, so the email can point them to it.
+            </p>
+          )}
           <div className="sticky bottom-0 -mx-1 bg-card px-1 py-3">
             <button type="button" onClick={add} disabled={busy} className={`${primaryButton} w-full`}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Add {formatMoney(data.totalMinor, data.currency)} in fines</button>
           </div>

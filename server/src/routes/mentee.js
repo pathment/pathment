@@ -8,6 +8,8 @@ const reviewMeetingController = require('../controllers/reviewMeetingController'
 const { authenticate, authorize } = require('../middlewares/auth');
 const absence = require('../controllers/absenceCreditController');
 const absenceSchema = require('../validations/absenceCreditValidation');
+const { PROOF_MAX_BYTES, PROOF_MESSAGES } = require('../config/absenceCredits');
+const upload = require('../middlewares/upload');
 const { validateBody, validateParams } = require('../middlewares/validate');
 
 /**
@@ -41,6 +43,11 @@ router.post('/review/:id/leave', authenticate, reviewMeetingController.leave);
 // Absence credits: my own balance per clan, and asking to miss a review.
 router.get('/absence-credits', authenticate, absence.menteeView);
 router.post('/absence-credits/leave', authenticate, validateBody(absenceSchema.leave), absence.requestLeave);
+// Proof of a payment made outside Pathment, for a mentor to confirm.
+const paymentScreenshot = upload.singleSafeImage('screenshot', { maxBytes: PROOF_MAX_BYTES, typeMessage: PROOF_MESSAGES.type, sizeMessage: PROOF_MESSAGES.size });
+router.post('/absence-credits/payments', authenticate, paymentScreenshot, validateBody(absenceSchema.payment), absence.sendPayment);
+router.delete('/absence-credits/payments/:id', authenticate, validateParams(absenceSchema.idParams), absence.withdrawPayment);
+router.get('/absence-credits/payments/:id/proof', authenticate, validateParams(absenceSchema.idParams), absence.myPaymentProof);
 router.delete('/absence-credits/leave/:id', authenticate, validateParams(absenceSchema.idParams), absence.cancelLeave);
 
 module.exports = router;

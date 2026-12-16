@@ -30,6 +30,9 @@ module.exports = (sequelize, DataTypes) => {
     /** When it was last turned on, and that day in the clan's own timezone: a review before either is never charged. */
     activeSince: { type: DataTypes.DATE, allowNull: false, field: 'active_since' },
     activeFromDate: { type: DataTypes.DATEONLY, allowNull: false, field: 'active_from_date' },
+    /** Where mentees send the money: [{ id, label, accountName, accountNumber }]. Only shown to somebody who owes. */
+    paymentAccounts: { type: DataTypes.JSONB, allowNull: false, defaultValue: [], field: 'payment_accounts' },
+    paymentNote: { type: DataTypes.STRING(300), allowNull: true, field: 'payment_note' },
     updatedBy: user('updated_by'),
   }, base('absence_credit_settings', [
     { unique: true, fields: ['clan_id'], name: 'absence_credit_settings_org_clan_uniq' },
@@ -89,6 +92,43 @@ module.exports = (sequelize, DataTypes) => {
     { fields: ['organization_id', 'clan_id', 'mentee_id'], name: 'absence_settlements_org_clan_person' },
   ]));
 
+  /**
+   * A transfer a mentee says they made, with its transaction ID and screenshot
+   * (migration 174). It settles nothing until somebody confirms it; then
+   * `settlementId` is the payment it became.
+   */
+  const AbsencePayment = sequelize.define('AbsencePayment', {
+    id,
+    clanId: clan(),
+    clanName: { type: DataTypes.STRING(150), allowNull: false, field: 'clan_name' },
+    menteeId: user('mentee_id'),
+    menteeName: { type: DataTypes.STRING(200), allowNull: false, field: 'mentee_name' },
+    amountMinor: { type: DataTypes.INTEGER, allowNull: false, field: 'amount_minor' },
+    currency: currency(),
+    /** The fines it pays, as they stood when it was sent: same shape as AbsenceSettlement.items. */
+    items: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    /** 'JazzCash ending 4567'. Kept as text, so later changes to the details do not rewrite it. */
+    paidTo: { type: DataTypes.STRING(80), allowNull: true, field: 'paid_to' },
+    reference: { type: DataTypes.STRING(60), allowNull: false },
+    /** The reference in capitals without spaces or dashes, so it is recognised however it is typed. */
+    referenceKey: { type: DataTypes.STRING(60), allowNull: false, field: 'reference_key' },
+    proofPublicId: { type: DataTypes.STRING(255), allowNull: true, field: 'proof_public_id' },
+    proofFormat: { type: DataTypes.STRING(10), allowNull: true, field: 'proof_format' },
+    proofHash: { type: DataTypes.STRING(64), allowNull: false, field: 'proof_hash' },
+    /** undone: it was confirmed, and an admin took that back. */
+    status: { type: DataTypes.STRING(10), allowNull: false, defaultValue: 'waiting', validate: { isIn: [['waiting', 'confirmed', 'rejected', 'withdrawn', 'undone']] } },
+    reason: { type: DataTypes.STRING(300), allowNull: true },
+    settlementId: { type: DataTypes.UUID, allowNull: true, field: 'settlement_id' },
+    requestKey: { type: DataTypes.STRING(64), allowNull: false, field: 'request_key' },
+    decidedBy: user('decided_by'),
+    decidedAt: { type: DataTypes.DATE, allowNull: true, field: 'decided_at' },
+  }, base('absence_payments', [
+    { unique: true, fields: ['reference_key'], where: { status: ['waiting', 'confirmed'] }, name: 'absence_payments_one_per_reference' },
+    { unique: true, fields: ['clan_id', 'mentee_id'], where: { status: 'waiting' }, name: 'absence_payments_one_waiting' },
+    { unique: true, fields: ['request_key'], name: 'absence_payments_org_request_uniq' },
+    { fields: ['organization_id', 'clan_id', 'status'], name: 'absence_payments_org_clan_status' },
+  ]));
+
   /** The activity log. Append only. `actorId` null means Pathment did it. */
   const AbsenceEvent = sequelize.define('AbsenceEvent', {
     id,
@@ -146,7 +186,7 @@ module.exports = (sequelize, DataTypes) => {
     { unique: true, fields: ['organization_id'], name: 'absence_credit_requests_org_uniq' },
   ]));
 
-  for (const model of [AbsenceCreditSetting, AbsenceCharge, AbsenceLeaveRequest]) {
+  for (const model of [AbsenceCreditSetting, AbsenceCharge, AbsencePayment, AbsenceLeaveRequest]) {
     model.associate = (models) => {
       model.belongsTo(models.Clan, { foreignKey: 'clanId', as: 'clan' });
       if (model.rawAttributes.menteeId) model.belongsTo(models.User, { foreignKey: 'menteeId', as: 'mentee' });
@@ -157,5 +197,5 @@ module.exports = (sequelize, DataTypes) => {
     AbsenceCreditRequest.belongsTo(models.Organization, { foreignKey: 'organizationId', as: 'organization' });
   };
 
-  return [AbsenceCreditSetting, AbsenceCharge, AbsenceSettlement, AbsenceEvent, AbsenceLeaveRequest, AbsenceCreditLimit, AbsenceCreditRequest];
+  return [AbsenceCreditSetting, AbsenceCharge, AbsenceSettlement, AbsencePayment, AbsenceEvent, AbsenceLeaveRequest, AbsenceCreditLimit, AbsenceCreditRequest];
 };

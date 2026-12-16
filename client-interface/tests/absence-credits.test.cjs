@@ -31,6 +31,16 @@ test('currencies are listed side by side, never added together', () => {
   assert.equal(m.formatMoney(-450, 'USD'), '-USD 4.50');
 });
 
+test('a mentee pays fines in one currency, never money owed back to them', () => {
+  const c = (id, over) => ({ id, kind: 'absence', status: 'open', currency: 'PKR', amountMinor: 50000, sessionDate: '2026-11-01', ...over });
+  const charges = [c('late', { sessionDate: '2026-11-08' }), c('early'), c('paid', { status: 'settled' }), c('back', { kind: 'refund', amountMinor: -50000 }), c('usd', { currency: 'USD', amountMinor: 500 })];
+  const ids = (wanted) => m.payableFines(charges, wanted).fines.map((f) => f.id);
+  assert.deepEqual(ids(), ['early', 'late']);
+  assert.deepEqual(ids('USD'), ['usd']);
+  assert.deepEqual(ids('EUR'), ['early', 'late']);
+  assert.deepEqual(m.payableFines([]), { currencies: [], currency: '', fines: [] });
+});
+
 test('people are narrowed by status, gender and name together', () => {
   const { selectPeople, genderOptions } = load('lib/utils/absence-people.ts');
   const p = (name, over) => ({ name, clanName: 'Harbor', inClan: true, absences: 0, unpaidFines: 0, creditsLeft: 2, owed: {}, ...over });

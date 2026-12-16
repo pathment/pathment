@@ -4,10 +4,16 @@
 
 const { sequelize, models } = require('../../src/db');
 const { cleanDb, createAdmin } = require('../helpers/seed');
-const migration = require('../../scripts/migrations/173_absence_credits');
+const created = require('../../scripts/migrations/173_absence_credits');
+const payments = require('../../scripts/migrations/174_absence_payments');
 
-const NAMES = ['AbsenceCreditSetting', 'AbsenceCharge', 'AbsenceSettlement', 'AbsenceEvent', 'AbsenceLeaveRequest', 'AbsenceCreditLimit', 'AbsenceCreditRequest'];
+const NAMES = ['AbsenceCreditSetting', 'AbsenceCharge', 'AbsenceSettlement', 'AbsencePayment', 'AbsenceEvent', 'AbsenceLeaveRequest', 'AbsenceCreditLimit', 'AbsenceCreditRequest'];
 const db = sequelize;
+// 174 adds to one of these tables and one beside them, so they go up and down together.
+const migration = {
+  up: async (o) => { await created.up(o); await payments.up(o); },
+  down: async (o) => { await created.down(o); await payments.down(o); },
+};
 const tables = async () => (await sequelize.getQueryInterface().showAllTables()).filter((t) => t.startsWith('absence_')).sort();
 
 beforeEach(async () => {

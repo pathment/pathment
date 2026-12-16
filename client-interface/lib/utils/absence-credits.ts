@@ -1,4 +1,4 @@
-import type { AbsenceTotals } from '../types/absence-credits';
+import type { AbsenceCharge, AbsenceTotals } from '../types/absence-credits';
 
 const MINOR_PER_MAJOR = 100;
 
@@ -75,6 +75,14 @@ export function monthsAgo(months: number, now = new Date()): string {
   const last = new Date(now.getFullYear(), now.getMonth() - months + 1, 0);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(Math.min(now.getDate(), last.getDate()))}`;
+}
+
+/** The fines a mentee can pay now, one currency at a time. Money owed back to them is not a fine. */
+export function payableFines(charges: AbsenceCharge[], wanted = ''): { currencies: string[]; currency: string; fines: AbsenceCharge[] } {
+  const open = charges.filter((c) => c.kind === 'absence' && c.status === 'open');
+  const currencies = [...new Set(open.map((c) => c.currency))];
+  const currency = currencies.includes(wanted) ? wanted : currencies[0] || '';
+  return { currencies, currency, fines: open.filter((c) => c.currency === currency).sort((a, b) => a.sessionDate.localeCompare(b.sessionDate)) };
 }
 
 export const METHOD_LABELS = { cash: 'Cash', bank_transfer: 'Bank transfer', other: 'Other' } as const;

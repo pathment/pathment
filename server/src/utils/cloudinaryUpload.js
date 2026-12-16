@@ -48,16 +48,26 @@ const uploadToCloudinary = (fileBuffer, folder = 'pathment/submissions', resourc
  * @param {string} resourceType - Type of resource (image, video, raw)
  * @returns {Promise<Object>} Cloudinary deletion result
  */
-const deleteFromCloudinary = async (publicId, resourceType = 'image') => {
+const deleteFromCloudinary = async (publicId, resourceType = 'image', extra = {}) => {
   try {
     const result = await cloudinary.uploader.destroy(publicId, {
-      resource_type: resourceType
+      resource_type: resourceType,
+      ...extra,
     });
     return result;
   } catch (error) {
     throw error;
   }
 };
+
+/**
+ * A link to an image uploaded with `{ type: 'authenticated' }`, which has no
+ * public address. It works for anyone holding it, so it is short-lived and only
+ * handed out after checking who asks.
+ */
+const privateImageUrl = (publicId, format, seconds) => cloudinary.utils.private_download_url(publicId, format, {
+  resource_type: 'image', type: 'authenticated', expires_at: Math.floor(Date.now() / 1000) + seconds,
+});
 
 /**
  * Extract the public ID from a Cloudinary URL.
@@ -110,5 +120,6 @@ const extractPublicId = (url) => {
 module.exports = {
   uploadToCloudinary,
   deleteFromCloudinary,
+  privateImageUrl,
   extractPublicId
 };

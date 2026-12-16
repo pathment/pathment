@@ -5,6 +5,7 @@ const ledger = require('../services/absenceCreditLedgerService');
 const settings = require('../services/absenceCreditSettingsService');
 const access = require('../services/absenceCreditAccessService');
 const leave = require('../services/absenceLeaveService');
+const payments = require('../services/absencePaymentService');
 const authzService = require('../services/authzService');
 const { PERMISSIONS } = require('../config/permissions');
 
@@ -44,11 +45,25 @@ const mentorWaive = inClan(async (req, res, clanId) => {
 const decideLeave = inClan(async (req, res, clanId) => {
   ok(res, 'Leave answered', { leave: await leave.decide(req.user, { clanId, id: req.params.id, approved: req.body.approved }) });
 });
+const savePaymentDetails = inClan(async (req, res, clanId) => {
+  await payments.saveDetails(clanId, req.body, req.user);
+  ok(res, 'Payment details saved', await view.forMentor(req.user, clanId));
+});
+const paymentProof = inClan(async (req, res, clanId) => ok(res, 'Screenshot', await payments.proofUrl({ id: req.params.id, clanId })));
+const confirmPayment = inClan(async (req, res, clanId) => {
+  ok(res, 'Payment confirmed', { payment: await payments.confirm({ clanId, paymentId: req.params.id }, req.user) });
+});
+const rejectPayment = inClan(async (req, res, clanId) => {
+  ok(res, 'Payment rejected', { payment: await payments.reject({ clanId, paymentId: req.params.id }, req.body.reason, req.user) });
+});
 
 // ── mentee ──────────────────────────────────────────────────────────────────
 const menteeView = catchAsync(async (req, res) => ok(res, 'Absence credits', await view.forMentee(req.user)));
 const requestLeave = catchAsync(async (req, res) => ok(res, 'Leave requested', { leave: await leave.request(req.user, req.body) }, 201));
 const cancelLeave = catchAsync(async (req, res) => ok(res, 'Request withdrawn', await leave.cancel(req.user, req.params.id)));
+const sendPayment = catchAsync(async (req, res) => ok(res, 'Payment sent', { payment: await payments.send(req.user, req.body, req.file) }, 201));
+const withdrawPayment = catchAsync(async (req, res) => ok(res, 'Payment withdrawn', await payments.withdraw(req.user, req.params.id)));
+const myPaymentProof = catchAsync(async (req, res) => ok(res, 'Screenshot', await payments.proofUrl({ id: req.params.id, menteeId: req.user.id })));
 
 // ── admin ───────────────────────────────────────────────────────────────────
 // Where they hold THAT permission, not where they are some kind of admin: an
@@ -72,12 +87,23 @@ const adminPerson = adminClan(async () => {});
 const adminSettle = adminClan((req) => ledger.settle({ ...req.body, ...req.params }, req.user), PERMISSIONS.MENTEE_MANAGE);
 const adminWaive = adminClan((req) => ledger.waive({ ...req.body, ...req.params }, req.user), PERMISSIONS.MENTEE_MANAGE);
 const adminUndo = adminClan((req) => ledger.undoSettlement(req.params, req.user), PERMISSIONS.MENTEE_MANAGE);
+const adminConfirmPayment = adminClan((req) => payments.confirm(req.params, req.user), PERMISSIONS.MENTEE_MANAGE);
+const adminRejectPayment = adminClan((req) => payments.reject(req.params, req.body.reason, req.user), PERMISSIONS.MENTEE_MANAGE);
+/** A picture of somebody's bank app: for those who handle the money, not for everyone who reads the figures. */
+const adminPaymentProof = catchAsync(async (req, res) => {
+  const { clanId, menteeId, paymentId } = req.params;
+  await view.assertAdminClan(clanId, await scopeOf(req, PERMISSIONS.MENTEE_MANAGE));
+  ok(res, 'Screenshot', await payments.proofUrl({ id: paymentId, clanId, menteeId }));
+});
 
 const accessStatus = catchAsync(async (req, res) => ok(res, 'Absence credits access', { access: await access.status() }));
 const workspacesInUse = catchAsync(async (req, res) => ok(res, 'Workspaces using absence credits', { workspaces: await access.inUse() }));
 
 module.exports = {
   mentorView, enable, disable, updateSettings, previewEarlier, addEarlier, mentorPerson, mentorSettle, mentorWaive, decideLeave,
+  savePaymentDetails, paymentProof, confirmPayment, rejectPayment,
+  sendPayment, withdrawPayment, myPaymentProof,
+  adminConfirmPayment, adminRejectPayment, adminPaymentProof,
   menteeView, requestLeave, cancelLeave,
   adminView, adminActivity, adminLimits, saveLimits, adminPerson, adminSettle, adminWaive, adminUndo,
   accessStatus, workspacesInUse,

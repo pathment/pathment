@@ -3,7 +3,7 @@
 **What it is:** an optional extra that a mentor turns on for their own clan, with one click. Each clan that
 enables it gives its mentees a number of free absences per calendar quarter. Once those are used,
 each weekly clan review missed without being excused adds a fine. The mentor collects the money
-themselves and records that they did. Pathment never takes or holds a payment.
+themselves themselves, directly into their own account, and confirms it here. Pathment never takes or holds a payment. or holds a payment.
 
 **Why it exists:** a few clients run programs where missing a review has a price. They were keeping
 that in a spreadsheet, where a payment was easy to count twice and a correction easy to lose.
@@ -35,13 +35,14 @@ that in a spreadsheet, where a payment was easy to count twice and a correction 
 
 ## Data model
 
-`models/scheduling/AbsenceCredits.js`, migration 173.
+`models/scheduling/AbsenceCredits.js`, migrations 173 and 174 (payments).
 
 | Table | One row is |
 | --- | --- |
-| `absence_credit_settings` | A clan's rules, and since when they count. **The lock for every money change in that clan.** |
+| `absence_credit_settings` | A clan's rules, and since when they count. Also where mentees pay: `payment_accounts`, `payment_note`. **The lock for every money change in that clan.** |
 | `absence_charges` | One absence or refund: `covered`, `open`, `settled`, `waived` or `reversed` |
 | `absence_settlements` | One payment recorded, with the items it covered. Unique `request_key` |
+| `absence_payments` | A transfer a mentee says they made: `waiting`, `confirmed`, `rejected`, `withdrawn` or `undone` |
 | `absence_leave_requests` | A mentee asking to miss one coming review |
 | `absence_events` | The activity log. Only ever added to |
 | `absence_credit_limits` | The highest fine an admin allows, per currency |
@@ -62,6 +63,32 @@ repeated `requestKey` returns the first payment instead of recording a second.
 
 Notifications go out after the commit. A failed email never undoes a payment.
 
+## Paying a fine
+
+`absencePaymentService.js`. There is no payment provider: the bank does not tell Pathment anything, so
+a person always checks that the money arrived.
+
+1. The mentor adds up to 3 accounts and a note, once per clan (drawer, **Payments**). Only mentees who
+   owe a fine in that clan are sent them. Every change is logged with the last four characters of the
+   number, and the clan's other handlers are told, because a changed account number is how money
+   gets stolen.
+2. The mentee sends the money in their own app, then sends the fines it was for, the transaction ID and
+   a screenshot. The fines **stay open**.
+3. Whoever handles the clan's money gets one notice, compares the two, and confirms or rejects.
+   Confirming records an ordinary settlement in the same transaction. Rejecting needs a reason, and
+   the mentee can send it again with the same transaction ID.
+
+- One payment per person per clan waits at a time, for fines in one currency.
+- A transaction ID works once in a workspace. Spaces, dashes and case are ignored. A rejected or
+  withdrawn payment frees it.
+- While a payment waits, its fines cannot be collected or waived by hand (`ABSENCE_PAYMENT_WAITING`).
+- If one of its absences is excused while it waits, confirming still records everything that was paid
+  and posts a refund for that one.
+- Undoing the settlement marks the payment `undone` and reopens the fines.
+- The screenshot is a **private** image. It is opened through a link that works for 10 minutes, made
+  only for that mentee and the people who may confirm it. Never store or log that link.
+- Cash still works: the mentor records it by hand, as before.
+
 ## Turning it on
 
 A mentor presses **Enable credits** on Clan Review. That is all: nobody approves it. It turns on for
@@ -80,10 +107,13 @@ it to *on*. Open amounts stay and can still be settled.
 
 - **Mentor** `/api/mentor/absence-credits`: view, `enable`, `disable`, `settings`,
   `earlier` (GET previews, POST adds),
-  `people/:menteeId` (+ `settle`, `waive`), `leave/:id/decide`.
-- **Mentee** `/api/mentee/absence-credits`: view, `leave`, `leave/:id`.
+  `people/:menteeId` (+ `settle`, `waive`), `leave/:id/decide`, `payment-details`,
+  `payments/:id/` (`proof`, `confirm`, `reject`).
+- **Mentee** `/api/mentee/absence-credits`: view, `leave`, `leave/:id`, `payments` (multipart, `screenshot`),
+  `payments/:id`, `payments/:id/proof`.
 - **Admin** `/api/admin/absence-credits`: view, `activity`, `limits`,
-  `clans/:clanId/people/:menteeId` (+ `settle`, `waive`, `settlements/:id/undo`). Reading needs
+  `clans/:clanId/people/:menteeId` (+ `settle`, `waive`, `settlements/:id/undo`,
+  `payments/:id/proof`, `confirm`, `reject`). Reading needs
   `analytics.view`, money needs `mentee.manage` in that program, limits need workspace admin. Both are
   asked with `programsWhereCan(permission)`, never with "is some kind of admin there".
 - **Workspace** `/api/organizations/current/absence-credits`: status.
@@ -92,10 +122,12 @@ it to *on*. Open amounts stay and can still be settled.
 ## Frontend
 
 - **Mentor:** Clan Review. `components/absence/MentorAbsenceCredits.tsx` holds the button, the
-  drawer (People, Settings) and the leave requests panel.
+  drawer (People, Payments, Settings) and the leave requests panel. `AbsencePayments.tsx` is the
+  Payments tab and the card used to confirm a payment, here and for admins.
 - **Admin:** Insights → Absence credits (`/admin/absence-credits`): People, Limits, Activity.
 - **Mentee:** My support → Absence credits (`/mentee/absence-credits`), and one line on the dashboard.
-- `AbsencePersonPanel.tsx` is the one place money is collected or waived, for mentors and admins.
+  `PayFines.tsx` shows where to pay and sends the proof.
+- `AbsencePersonPanel.tsx` is the one place money is collected by hand or waived, for mentors and admins.
 
 ## Edge cases
 
@@ -118,7 +150,7 @@ it to *on*. Open amounts stay and can still be settled.
 ## Tests
 
 ```bash
-cd server && npx jest tests/absence tests/migrations/173 --runInBand
+cd server && npx jest tests/absence tests/migrations/17 --runInBand
 cd client-interface && node --test tests/absence-credits.test.cjs
 ```
 

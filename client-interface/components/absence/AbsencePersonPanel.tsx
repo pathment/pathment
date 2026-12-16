@@ -15,6 +15,7 @@ import {
   formatBalance, formatDay, formatMoney, formatTotals, inRange, METHOD_LABELS, PERIOD_OPTIONS, periodRange, type AbsencePeriod,
 } from '@/lib/utils/absence-credits';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
+import { PaymentToConfirm, Screenshot } from './AbsencePayments';
 import { ChargeStatus, fieldClass, Pill, primaryButton, quietButton, RowsSkeleton } from './AbsenceParts';
 
 const MARK = {
@@ -118,6 +119,8 @@ export function AbsencePersonPanel({ scope, clanId, menteeId, canManage = true, 
         </section>
       )}
 
+      {data.waitingPayment && <PaymentToConfirm payment={data.waitingPayment} scope={scope} canManage={canManage} />}
+
       <OpenCharges
         key={menteeId} data={data} scope={scope} clanId={clanId} canManage={canManage} busy={busy} run={run} onExcuse={excuse}
       />
@@ -135,6 +138,7 @@ export function AbsencePersonPanel({ scope, clanId, menteeId, canManage = true, 
                   <p className="text-xs text-muted-foreground">
                     {new Date(s.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · {s.amountMinor !== 0 && `${METHOD_LABELS[s.method]} · `}{s.items.length} {s.items.length === 1 ? 'item' : 'items'} · {s.recordedBy}
                   </p>
+                  {s.payment && <p className="break-all text-xs text-muted-foreground">Transaction {s.payment.reference}{s.payment.paidTo && `, to ${s.payment.paidTo}`}</p>}
                 </div>
                 {s.undoneAt && <Pill tone="quiet">Undone</Pill>}
                 {scope === 'admin' && canManage && s.canUndo && (
@@ -142,6 +146,7 @@ export function AbsencePersonPanel({ scope, clanId, menteeId, canManage = true, 
                     {busy === s.id ? 'Undoing…' : 'Undo'}
                   </button>
                 )}
+                {s.payment && canManage && <div className="w-full"><Screenshot load={() => absenceCreditsApi[scope].paymentProof(clanId, menteeId, s.payment!.id)} /></div>}
               </li>
             ))}
           </ul>
@@ -227,7 +232,9 @@ function OpenCharges({ data, scope, clanId, canManage, busy, run, onExcuse }: {
   const currency = currencies.includes(wantedCurrency) ? wantedCurrency : currencies[0];
   const range = periodRange(period, custom);
   const shown = allOpen.filter((c) => c.currency === currency && inRange(c.sessionDate, range));
-  const selected = shown.filter((c) => !unticked.has(c.id));
+  // Money they already sent has to be answered first, so these cannot be settled by hand as well.
+  const sent = new Set(data.waitingPayment?.items.map((i) => i.chargeId));
+  const selected = shown.filter((c) => !unticked.has(c.id) && !sent.has(c.id));
   const total = selected.reduce((sum, c) => sum + c.amountMinor, 0);
   const hasRefund = selected.some((c) => c.kind === 'refund');
   const ids = selected.map((c) => c.id);
@@ -280,9 +287,10 @@ function OpenCharges({ data, scope, clanId, canManage, busy, run, onExcuse }: {
           {shown.map((c) => (
             <li key={c.id} className="flex items-center gap-3 px-4 py-3 text-sm">
               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                {canManage && <input type="checkbox" checked={!unticked.has(c.id)} onChange={() => toggle(c.id)} className="h-4 w-4 shrink-0 accent-brand-600" />}
+                {canManage && <input type="checkbox" checked={!unticked.has(c.id) && !sent.has(c.id)} disabled={sent.has(c.id)} onChange={() => toggle(c.id)} className="h-4 w-4 shrink-0 accent-brand-600" />}
                 <span className="min-w-0 flex-1">
                   <span className="block text-foreground">{formatDay(c.sessionDate)}</span>
+                  {sent.has(c.id) && <span className="block text-xs text-muted-foreground">In the payment they sent</span>}
                   {c.kind === 'refund' && <span className="block text-xs text-muted-foreground">Paid, then excused: money to give back</span>}
                 </span>
                 <span className="shrink-0 font-medium text-foreground tabular-nums">{formatMoney(c.amountMinor, c.currency)}</span>

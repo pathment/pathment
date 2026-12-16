@@ -30,6 +30,8 @@ export interface AbsencePerson {
   /** Active in the clan. False for somebody paused or gone who still has a record. */
   inClan: boolean;
   paused: boolean;
+  /** They sent a payment that nobody has answered yet. */
+  paymentWaiting: boolean;
   absences: number;
   unpaidFines: number;
   creditsLeft: number;
@@ -57,6 +59,35 @@ export interface AbsenceCharge {
 
 export type AbsenceMethod = 'cash' | 'bank_transfer' | 'other';
 
+export interface PaymentAccount {
+  id: string;
+  /** The bank or wallet: 'JazzCash'. */
+  label: string;
+  accountName: string;
+  accountNumber: string;
+}
+export interface PaymentDetails { accounts: PaymentAccount[]; note: string }
+
+/** A transfer a mentee says they made. It settles nothing until it is confirmed. */
+export interface AbsencePayment {
+  id: string;
+  clanId: string;
+  menteeId: string;
+  menteeName: string;
+  menteeAvatarUrl: string | null;
+  amountMinor: number;
+  currency: string;
+  items: { chargeId: string; sessionDate: string; kind: string; amountMinor: number }[];
+  paidTo: string | null;
+  reference: string;
+  /** `undone`: confirmed, then taken back by an admin. */
+  status: 'waiting' | 'confirmed' | 'rejected' | 'withdrawn' | 'undone';
+  reason: string | null;
+  settlementId: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
 export interface AbsenceSettlement {
   id: string;
   amountMinor: number;
@@ -67,6 +98,8 @@ export interface AbsenceSettlement {
   undoneAt: string | null;
   recordedBy: string;
   canUndo: boolean;
+  /** What the mentee sent, when this was recorded by confirming it. */
+  payment: AbsencePayment | null;
 }
 
 export interface AbsenceEvent {
@@ -85,6 +118,7 @@ export interface AbsencePersonDetail {
   renewsOn: string;
   charges: AbsenceCharge[];
   settlements: AbsenceSettlement[];
+  waitingPayment: AbsencePayment | null;
   reviews: {
     sessionId: string;
     sessionDate: string;
@@ -121,6 +155,9 @@ export interface MentorAbsenceView {
   currencyLocked: boolean;
   people: AbsencePerson[];
   leave: AbsenceLeave[];
+  payTo: PaymentDetails | null;
+  maxPaymentAccounts: number;
+  payments: AbsencePayment[];
 }
 
 export interface MyAbsenceClan {
@@ -134,6 +171,10 @@ export interface MyAbsenceClan {
   charges: AbsenceCharge[];
   leave: AbsenceLeave[];
   leaveDates: string[];
+  /** Null when there is no fine to pay. */
+  payTo: PaymentDetails | null;
+  /** Newest first. */
+  payments: AbsencePayment[];
 }
 
 export interface AdminAbsenceView {
@@ -168,6 +209,16 @@ export interface AbsenceWorkspace {
   /** Null when an operator turned it on rather than a mentor. */
   startedBy: string | null;
   startedAt: string;
+}
+
+export interface SendPaymentInput {
+  clanId: string;
+  chargeIds: string[];
+  expectedMinor: number;
+  reference: string;
+  accountId: string;
+  requestKey: string;
+  screenshot: File;
 }
 
 export interface SettleInput {

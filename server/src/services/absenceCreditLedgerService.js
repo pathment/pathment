@@ -67,13 +67,14 @@ class AbsenceCreditLedgerService {
   async _deliver(notices) {
     const orchestrator = require('./notificationOrchestrator');
     for (const notice of notices) {
-      if (!notice.menteeId) continue;
+      const userId = notice.userId || notice.menteeId;
+      if (!userId) continue;
       await orchestrator.dispatch({
-        eventKey: NOTIFICATION_EVENTS.ABSENCE_CREDITS_UPDATE,
-        recipients: [{ userId: notice.menteeId }],
+        eventKey: notice.eventKey || NOTIFICATION_EVENTS.ABSENCE_CREDITS_UPDATE,
+        recipients: [{ userId }],
         payload: {
           title: notice.title, message: notice.message, clanId: notice.clanId,
-          actionUrl: '/mentee/absence-credits', actionLabel: 'See absence credits',
+          actionUrl: notice.actionUrl || '/mentee/absence-credits', actionLabel: notice.actionLabel || 'See absence credits',
           relatedEntityType: 'absence_event', relatedEntityId: notice.eventId || null,
         },
       }).catch((error) => console.error('[absenceCredits] notice failed:', error.message));
@@ -98,6 +99,11 @@ class AbsenceCreditLedgerService {
    */
   _notify(ctx, person, title, message) {
     ctx.notices.push({ menteeId: person.id, title, message: `Hi ${firstName(person.name)}, ${message}`, clanId: ctx.clan.id, eventId: ctx.eventId });
+  }
+
+  /** Said with every new fine once the clan lists where to pay. Never the number itself: it can change, and an email is easy to fake. */
+  _howToPay({ setting }) {
+    return setting.paymentAccounts?.length ? ' Open absence credits to see where to pay and to send your payment.' : '';
   }
 
   async creditsLeft(ctx, menteeId, date) {
@@ -150,7 +156,7 @@ class AbsenceCreditLedgerService {
     }
     const fine = formatMoney(setting.fineMinor, setting.currency);
     await this._event(ctx, { type: 'fine_added', person, actor, charge, amountMinor: charge.amountMinor, currency: charge.currency, text: `Fine of ${fine} added for ${dayText(date)}` });
-    this._notify(ctx, person, `${clan.name}: ${fine} added for a missed review`, `you missed the ${clan.name} review on ${dayText(date)} and had no free credits left, so ${fine} was added. In this clan you now owe ${totalsText(await this._owed(ctx, person.id))}. If this looks wrong, tell your mentor.`);
+    this._notify(ctx, person, `${clan.name}: ${fine} added for a missed review`, `you missed the ${clan.name} review on ${dayText(date)} and had no free credits left, so ${fine} was added. In this clan you now owe ${totalsText(await this._owed(ctx, person.id))}.${this._howToPay(ctx)} If this looks wrong, tell your mentor.`);
   }
 
   /** The absence no longer counts. What was paid becomes a refund; a used credit goes back. */
@@ -371,7 +377,7 @@ class AbsenceCreditLedgerService {
         const missed = plural(sessions.length, 'missed review');
         await this._event(ctx, { type: 'earlier_added', person, actor, amountMinor, currency: setting.currency, text: `Fine of ${money} added for ${missed} since ${dayText(from)}` });
         this._notify(ctx, person, `${clan.name}: ${money} added for ${missed}`,
-          `${actor.name} added the ${clan.name} reviews you missed since ${dayText(from)}: ${sessions.map((s) => dayText(s.sessionDate)).join(', ')}. That is ${money}. In this clan you now owe ${totalsText(await this._owed(ctx, person.id))}. ${credits}, and these did not use any. If a date looks wrong, tell your mentor.`);
+          `${actor.name} added the ${clan.name} reviews you missed since ${dayText(from)}: ${sessions.map((s) => dayText(s.sessionDate)).join(', ')}. That is ${money}. In this clan you now owe ${totalsText(await this._owed(ctx, person.id))}.${this._howToPay(ctx)} ${credits}, and these did not use any. If a date looks wrong, tell your mentor.`);
       }
       return { added: items.length };
     });
@@ -491,6 +497,10 @@ class AbsenceCreditLedgerService {
       order: [['session_date', 'ASC']], transaction: ctx.transaction,
     });
     if (charges.length !== ids.length) throw fail('ABSENCE_CHARGES_CHANGED', 'Some of these were already settled or changed. Nothing was recorded. Check the list and try again.');
+    // They already sent money for these. Settling or waiving them now would lose track of it.
+    const sent = await models.AbsencePayment.findOne({ where: { clanId: ctx.clan.id, menteeId, status: 'waiting' }, transaction: ctx.transaction });
+    const paying = new Set((sent?.items || []).map((i) => i.chargeId));
+    if (charges.some((c) => paying.has(c.id))) throw fail('ABSENCE_PAYMENT_WAITING', 'They sent a payment for some of these. Confirm or reject it first.');
     return charges;
   }
 
@@ -550,6 +560,40 @@ class AbsenceCreditLedgerService {
     return result;
   }
 
+  /**
+   * A payment the mentee sent, now confirmed (absencePaymentService). The money
+   * was for the fines as they stood when it was sent, so each one ends up as if
+   * it had been recorded then: a fine excused while it waited becomes money to
+   * give back, and one that a returned credit covered gives that credit back.
+   */
+  async settlePayment(ctx, payment, actor) {
+    const { transaction, clan } = ctx;
+    const priceOf = new Map(payment.items.map((i) => [i.chargeId, i.amountMinor]));
+    const charges = await models.AbsenceCharge.findAll({ where: { id: { [Op.in]: [...priceOf.keys()] }, clanId: clan.id, menteeId: payment.menteeId }, transaction });
+    if (charges.length !== priceOf.size || charges.some((c) => !['open', 'covered', 'reversed'].includes(c.status))) {
+      throw fail('ABSENCE_CHARGES_CHANGED', 'These fines changed after the payment was sent, so it cannot be confirmed. Reject it, then record the money by hand.');
+    }
+    const { currency, amountMinor } = payment;
+    const person = { id: payment.menteeId, name: payment.menteeName };
+    const money = formatMoney(amountMinor, currency);
+    const settlement = await models.AbsenceSettlement.create({
+      clanId: clan.id, clanName: clan.name, menteeId: person.id, menteeName: person.name, amountMinor, currency,
+      method: 'bank_transfer', requestKey: `payment:${payment.id}`, recordedBy: actor.id, items: payment.items,
+    }, { transaction });
+    const excused = charges.filter((c) => c.status === 'reversed');
+    for (const charge of charges) {
+      await charge.update({ status: 'settled', amountMinor: priceOf.get(charge.id), settlementId: settlement.id, closedAt: new Date() }, { transaction });
+    }
+    await this._event(ctx, { type: 'collected', person, actor, settlement, amountMinor, currency, text: `Confirmed ${money} for ${plural(charges.length, 'fine')}, transaction ${payment.reference}` });
+    const confirmed = ctx.eventId;
+    for (const charge of excused) await this._reverse(ctx, charge, actor, 'Excused before the payment was confirmed');
+    ctx.eventId = confirmed;
+    const owed = await this._owed(ctx, person.id);
+    const rest = Object.keys(owed).length ? `Still open in this clan: ${totalsText(owed)}.` : 'Nothing is owed in this clan now.';
+    this._notify(ctx, person, `${clan.name}: payment of ${money} confirmed`, `${actor.name} confirmed your payment of ${money} (transaction ${payment.reference}). ${rest}`);
+    return settlement;
+  }
+
   async waive({ clanId, menteeId, chargeIds, reason }, user) {
     this.assertNotOwn(user, menteeId);
     const why = String(reason || '').trim().slice(0, 300);
@@ -605,6 +649,8 @@ class AbsenceCreditLedgerService {
         }
       }
       await settlement.update({ undoneAt: new Date(), undoneBy: actor.id }, { transaction });
+      // Its transaction ID can be sent again.
+      await models.AbsencePayment.update({ status: 'undone' }, { where: { settlementId, status: 'confirmed' }, transaction });
 
       const person = { id: settlement.menteeId, name: settlement.menteeName };
       const back = settlement.amountMinor < 0;

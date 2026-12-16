@@ -103,6 +103,7 @@ jest.mock('../src/utils/cloudinaryUpload', () => ({
     public_id: 'pathment/test/mock-file',
   }),
   deleteFromCloudinary: jest.fn().mockResolvedValue({ result: 'ok' }),
+  privateImageUrl: jest.fn((id, format) => `https://private.test/${id}.${format}`),
 }));
 
 // ─── Mock Video Metadata ──────────────────────────────────────────────────────

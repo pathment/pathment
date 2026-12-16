@@ -16,7 +16,8 @@ export function Pill({ tone, children }: { tone: PillTone; children: React.React
 }
 
 /** What became of one absence (or refund), in the words used on all three screens. */
-export function ChargeStatus({ charge }: { charge: AbsenceCharge }) {
+export function ChargeStatus({ charge, sent = false }: { charge: AbsenceCharge; sent?: boolean }) {
+  if (sent && charge.status === 'open') return <Pill tone="warn">Payment sent</Pill>;
   if (charge.kind === 'refund') {
     return charge.status === 'settled' ? <Pill tone="quiet">Given back</Pill> : <Pill tone="warn">To give back</Pill>;
   }

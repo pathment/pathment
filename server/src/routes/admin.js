@@ -221,6 +221,9 @@ router.put('/absence-credits/limits', authenticate, validateBody(absenceSchema.l
 router.get(absencePerson, absenceRead, validateParams(absenceSchema.clanPersonParams), absence.adminPerson);
 router.post(`${absencePerson}/settle`, absenceManage, validateParams(absenceSchema.clanPersonParams), validateBody(absenceSchema.settle), absence.adminSettle);
 router.post(`${absencePerson}/waive`, absenceManage, validateParams(absenceSchema.clanPersonParams), validateBody(absenceSchema.waive), absence.adminWaive);
+router.get(`${absencePerson}/payments/:paymentId/proof`, absenceManage, validateParams(absenceSchema.adminPaymentParams), absence.adminPaymentProof);
+router.post(`${absencePerson}/payments/:paymentId/confirm`, absenceManage, validateParams(absenceSchema.adminPaymentParams), absence.adminConfirmPayment);
+router.post(`${absencePerson}/payments/:paymentId/reject`, absenceManage, validateParams(absenceSchema.adminPaymentParams), validateBody(absenceSchema.rejectPayment), absence.adminRejectPayment);
 router.post(`${absencePerson}/settlements/:settlementId/undo`, absenceManage, validateParams(absenceSchema.undoParams), absence.adminUndo);
 
 // ── Admin-hosted live meetings ───────────────────────────────────────────────

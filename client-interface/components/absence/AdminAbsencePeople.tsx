@@ -110,7 +110,7 @@ export function AdminAbsencePeople() {
                   <td className="px-3 py-3 text-right tabular-nums">{p.absences}</td>
                   <td className="px-3 py-3 text-right tabular-nums">{!p.inClan ? '–' : p.counting ? p.creditsLeft : <Pill tone="quiet">Off</Pill>}</td>
                   <td className="px-3 py-3 text-right tabular-nums">{formatTotals(p.collected, '–')}</td>
-                  <td className="px-5 py-3 text-right font-semibold tabular-nums">{formatBalance(p.owed, 'to give back', '–')}</td>
+                  <td className="px-5 py-3 text-right font-semibold tabular-nums">{formatBalance(p.owed, 'to give back', '–')}{p.paymentWaiting && <span className="mt-1 block"><Pill tone="warn">Payment sent</Pill></span>}</td>
                 </tr>
               ))}
             </tbody>
