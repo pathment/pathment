@@ -27,8 +27,9 @@ export interface AbsencePerson {
   avatarUrl: string | null;
   /** Absent when the viewer may not edit this mentee, null when they never said. */
   gender?: 'female' | 'male' | null;
-  /** False for somebody who left the clan with a record behind them. */
+  /** Active in the clan. False for somebody paused or gone who still has a record. */
   inClan: boolean;
+  paused: boolean;
   absences: number;
   unpaidFines: number;
   creditsLeft: number;

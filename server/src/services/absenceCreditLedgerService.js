@@ -203,7 +203,8 @@ class AbsenceCreditLedgerService {
    * A charge is written only when ALL hold: the mark says absent (an empty mark
    * never does), no approved leave for that date, the review finished at least
    * CORRECTION_HOURS ago, it was held and finished after the clan last turned
-   * this on, and the person is still in the clan.
+   * this on, and the person is active in the clan. Paused people are not on Clan
+   * Review, so they are not charged.
    *
    * A charge is taken back when the mark is anything else. Automatic runs wait
    * until the review is finished and settled again: starting a call clears the
@@ -237,7 +238,7 @@ class AbsenceCreditLedgerService {
       where: { clanId: clan.id, status: 'approved', sessionDate: { [Op.in]: sessions.map((s) => String(s.sessionDate)) }, ...who }, transaction,
     });
     const members = await models.ClanMembership.findAll({
-      where: { clanId: clan.id, role: 'mentee', status: { [Op.in]: ['active', 'paused'] }, ...(menteeId ? { userId: menteeId } : {}) },
+      where: { clanId: clan.id, role: 'mentee', status: 'active', ...(menteeId ? { userId: menteeId } : {}) },
       attributes: ['userId'], transaction,
     });
     const key = (a, b) => `${a}:${b}`;
@@ -293,7 +294,7 @@ class AbsenceCreditLedgerService {
     });
     const charges = await models.AbsenceCharge.findAll({ where: { sessionId: { [Op.in]: ids }, kind: 'absence', active: true }, attributes: ['sessionId', 'menteeId'], transaction });
     const leaves = await models.AbsenceLeaveRequest.findAll({ where: { clanId: clan.id, status: 'approved', sessionDate: { [Op.gte]: from } }, attributes: ['sessionDate', 'menteeId'], transaction });
-    const members = await models.ClanMembership.findAll({ where: { clanId: clan.id, role: 'mentee', status: { [Op.in]: ['active', 'paused'] } }, attributes: ['userId'], transaction });
+    const members = await models.ClanMembership.findAll({ where: { clanId: clan.id, role: 'mentee', status: 'active' }, attributes: ['userId'], transaction });
     const inClan = new Set(members.map((m) => m.userId));
     const charged = new Set(charges.map((c) => `${c.sessionId}:${c.menteeId}`));
     const onLeave = new Set(leaves.map((l) => `${l.sessionDate}:${l.menteeId}`));

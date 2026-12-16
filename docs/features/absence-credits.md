@@ -110,7 +110,9 @@ it to *on*. Open amounts stay and can still be settled.
 - Every notice carries the id of the **event** it is about. The notifier drops a second notice with the
   same id, so using the charge's or payment's id would silence the follow-ups.
 - A clan with open amounts cannot be deleted.
-- Somebody who leaves keeps their record, shown as *Left the clan*.
+- The list holds the **active** mentees, the same people Clan Review shows. Somebody paused is not
+  charged and not listed. Anyone paused or gone who still owes stays listed, as *Paused* or *Left the
+  clan*, until it is settled. The admin page keeps everybody with a record.
 - Selection rounds cannot use it.
 
 ## Tests

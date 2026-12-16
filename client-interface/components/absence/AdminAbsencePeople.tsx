@@ -14,7 +14,7 @@ import { absenceCreditsApi } from '@/lib/services/absence-credits-api';
 import type { AbsencePerson } from '@/lib/types/absence-credits';
 import { addTotals, formatBalance, formatTotals, PERIOD_OPTIONS, periodRange, type AbsencePeriod } from '@/lib/utils/absence-credits';
 import { peopleCsv, saveCsv } from '@/lib/utils/absence-credits-csv';
-import { genderOptions, owes, selectPeople, SORT_OPTIONS, STATUS_OPTIONS } from '@/lib/utils/absence-people';
+import { awayLabel, genderOptions, owes, selectPeople, SORT_OPTIONS, STATUS_OPTIONS } from '@/lib/utils/absence-people';
 import { AbsencePersonPanel } from './AbsencePersonPanel';
 import { fieldClass, Pill, quietButton, RowsSkeleton } from './AbsenceParts';
 
@@ -103,7 +103,7 @@ export function AdminAbsencePeople() {
                 <tr key={`${p.clanId}:${p.menteeId}`} onClick={() => setOpen(p)} className="cursor-pointer hover:bg-muted/50">
                   <td className="px-5 py-3">
                     <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(p); }} className="w-full rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-                      <Person person={p} secondary={p.inClan ? p.programName : 'Left the clan'} />
+                      <Person person={p} secondary={p.inClan ? p.programName : awayLabel(p)} />
                     </button>
                   </td>
                   <td className="px-3 py-3 text-foreground">{p.clanName}</td>

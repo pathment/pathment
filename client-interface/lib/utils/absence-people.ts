@@ -14,6 +14,8 @@ export const SORT_OPTIONS = [
   { value: 'name', label: 'Name' },
 ];
 
+/** Why somebody who is not active in the clan is still listed. */
+export const awayLabel = (p: AbsencePerson) => (p.paused ? 'Paused' : 'Left the clan');
 export const owes = (p: AbsencePerson) => Object.keys(p.owed).length > 0;
 const STATUS: Record<string, (p: AbsencePerson) => boolean> = {
   owes,

@@ -139,6 +139,29 @@ describe('charging', () => {
     expect(await balance(maya, other)).toMatchObject({ owed: { EUR: 500 } });
   });
 
+  it('leaves out someone who is paused, and brings them back when they return', async () => {
+    await turnOn(clan, { freeCredits: 0 });
+    const seat = (status) => models.ClanMembership.update({ status }, { where: { clanId: clan.id, userId: maya.id } });
+    const listed = async () => (await view.forMentor(mentor, clan.id)).people.map((p) => p.menteeId);
+    await seat('paused');
+    await held('2026-10-10', [[maya, 'absent'], [omar, 'absent']]);
+    await ledger.tick(later('2026-10-10'));
+    expect(await shape(maya)).toEqual([]);
+    expect(await listed()).toEqual([omar.id]);
+    await seat('active');
+    expect((await listed()).sort()).toEqual([maya.id, omar.id].sort());
+  });
+
+  it('keeps a paused person listed only while they owe', async () => {
+    await turnOn(clan, { freeCredits: 0 });
+    await miss(maya, '2026-10-10');
+    await models.ClanMembership.update({ status: 'paused' }, { where: { clanId: clan.id, userId: maya.id } });
+    const row = async () => (await view.forMentor(mentor, clan.id)).people.find((p) => p.menteeId === maya.id);
+    expect(await row()).toMatchObject({ inClan: false, paused: true, owed: { PKR: 50000 } });
+    await collect(maya);
+    expect(await row()).toBeUndefined();
+  });
+
   it('does not charge someone who has left the clan', async () => {
     await turnOn(clan, { freeCredits: 0 });
     await held('2026-10-10', [[maya, 'absent']]);
@@ -593,6 +616,12 @@ describe('absences from before it was turned on', () => {
     // The next miss is the first to use a credit.
     await miss(maya, '2026-10-10');
     expect(await balance(maya)).toMatchObject({ creditsLeft: 1, owed: { PKR: 100000 } });
+  });
+
+  it('leave out someone who is paused', async () => {
+    await before();
+    await models.ClanMembership.update({ status: 'paused' }, { where: { clanId: clan.id, userId: maya.id } });
+    expect((await ledger.previewEarlier(clan.id, '2026-09-01')).people.map((p) => p.menteeId)).toEqual([omar.id]);
   });
 
   it('are added once, however often it is pressed', async () => {

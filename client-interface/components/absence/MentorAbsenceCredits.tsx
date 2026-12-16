@@ -17,7 +17,7 @@ import { absenceCreditsApi } from '@/lib/services/absence-credits-api';
 import type { MentorAbsenceView } from '@/lib/types/absence-credits';
 import { addTotals, amountText, formatDay, formatBalance, formatMoney, parseAmount } from '@/lib/utils/absence-credits';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
-import { genderOptions, owes, selectPeople, SORT_OPTIONS, STATUS_OPTIONS } from '@/lib/utils/absence-people';
+import { awayLabel, genderOptions, owes, selectPeople, SORT_OPTIONS, STATUS_OPTIONS } from '@/lib/utils/absence-people';
 import { AbsencePersonPanel } from './AbsencePersonPanel';
 import { EarlierAbsences } from './EarlierAbsences';
 import { fieldClass, Pill, primaryButton, quietButton } from './AbsenceParts';
@@ -104,7 +104,7 @@ function AbsenceDrawer({ open, onClose, view, readOnly, onExcused }: {
       width="lg"
       zClass="z-[70]" // over the phone header, which would hide the title and the close button
       title={person ? person.name : earlier ? 'Earlier absences' : 'Absence credits'}
-      subtitle={person ? `${view.clan.name}${person.inClan ? '' : ' · left the clan'}` : view.clan.name}
+      subtitle={person ? `${view.clan.name}${person.inClan ? '' : ` · ${awayLabel(person)}`}` : view.clan.name}
       headerMeta={person || earlier
         ? <button type="button" onClick={() => { setMenteeId(null); setEarlier(false); }} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline"><ArrowLeft className="h-4 w-4" />Everyone</button>
         : <TabBar tabs={[{ id: 'people', label: 'People' }, { id: 'settings', label: 'Settings' }]} activeTab={tab} onChange={setTab} variant="pill" />}
@@ -175,7 +175,7 @@ function PeopleTab({ view, onOpen, onEarlier }: { view: MentorAbsenceView; onOpe
               <button type="button" onClick={() => onOpen(p.menteeId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                 <Person
                   className="flex-1" size="md" person={p}
-                  secondary={p.inClan ? `${p.creditsLeft} ${p.creditsLeft === 1 ? 'credit' : 'credits'} left · ${p.absences} ${p.absences === 1 ? 'absence' : 'absences'}` : 'Left the clan'}
+                  secondary={p.inClan ? `${p.creditsLeft} ${p.creditsLeft === 1 ? 'credit' : 'credits'} left · ${p.absences} ${p.absences === 1 ? 'absence' : 'absences'}` : awayLabel(p)}
                 />
                 {owes(p) ? <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">{formatBalance(p.owed, 'to give back')}</span>
                   : p.inClan && p.creditsLeft === 0 && settings.freeCredits > 0 ? <Pill tone="warn">No credits left</Pill> : null}

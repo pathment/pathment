@@ -39,8 +39,8 @@ class AbsenceCreditViewService {
   }
 
   /**
-   * One row per person per clan: everyone in it now, plus anyone who left with
-   * charges. `from`/`to` (review dates) narrow absences, collected and waived;
+   * One row per person per clan: everyone active in it, the same people Clan
+   * Review shows, plus anyone paused or gone who has charges. `from`/`to` (review dates) narrow absences, collected and waived;
    * what is owed is always what is owed now.
    *
    * `genderIn(clan)` says for which clans the viewer may see gender: those whose
@@ -75,12 +75,13 @@ class AbsenceCreditViewService {
           clanId, clanName: clan.name, programId: clan.programId, programName: clan.program?.name || null,
           menteeId, name, avatarUrl: users.get(menteeId)?.avatarThumbUrl || null,
           ...(genderIn(clan) ? { gender: normGender(users.get(menteeId)?.gender) } : {}),
-          inClan, absences: 0, unpaidFines: 0, used: 0, open: [], collected: [], waived: [],
+          inClan, paused: !inClan && paused.has(key), absences: 0, unpaidFines: 0, used: 0, open: [], collected: [], waived: [],
         });
       }
       return rows.get(key);
     };
-    members.forEach((m) => m.user && ruleOf.has(m.clanId) && rowFor(m.clanId, m.userId, nameOf(m.user), true));
+    members.forEach((m) => m.user && m.status === 'active' && ruleOf.has(m.clanId) && rowFor(m.clanId, m.userId, nameOf(m.user), true));
+    const paused = new Set(members.filter((m) => m.status === 'paused').map((m) => `${m.clanId}:${m.userId}`));
 
     const inPeriod = (date) => (!from || date >= from) && (!to || date <= to);
     for (const c of charges) {
@@ -176,7 +177,7 @@ class AbsenceCreditViewService {
       currencies: Object.entries(config.CURRENCIES).map(([code, c]) => ({ code, name: c.name, defaultFineMinor: c.fine, limitMinor: limits[code] })),
       maxFreeCredits: config.MAX_FREE_CREDITS, correctionHours: config.CORRECTION_HOURS,
       currencyLocked: setting ? await models.AbsenceCharge.count({ where: { clanId, status: 'open' } }) > 0 : false,
-      people: setting ? await this.people([clan], { genderIn: () => true }) : [],
+      people: setting ? (await this.people([clan], { genderIn: () => true })).filter((p) => p.inClan || Object.keys(p.owed).length) : [],
       leave: setting ? await leave.waiting(clanId) : [],
     };
   }
