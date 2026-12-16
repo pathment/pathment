@@ -17,6 +17,7 @@ import type { AbsencePerson, MentorAbsenceView } from '@/lib/types/absence-credi
 import { addTotals, amountText, formatDay, formatBalance, formatMoney, parseAmount } from '@/lib/utils/absence-credits';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { AbsencePersonPanel } from './AbsencePersonPanel';
+import { EarlierAbsences } from './EarlierAbsences';
 import { fieldClass, Pill, primaryButton, quietButton } from './AbsenceParts';
 
 const headerButton = 'px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-200 text-slate-700 text-xs sm:text-sm hover:bg-slate-50 inline-flex items-center gap-1 disabled:opacity-50';
@@ -91,7 +92,8 @@ function AbsenceDrawer({ open, onClose, view, readOnly, onExcused }: {
   const [tab, setTab] = useState('people');
   const [menteeId, setMenteeId] = useState<string | null>(null);
   const person = view.people.find((p) => p.menteeId === menteeId) || null;
-  const close = () => { setMenteeId(null); setTab('people'); onClose(); };
+  const [earlier, setEarlier] = useState(false);
+  const close = () => { setMenteeId(null); setEarlier(false); setTab('people'); onClose(); };
 
   return (
     <Drawer
@@ -99,16 +101,18 @@ function AbsenceDrawer({ open, onClose, view, readOnly, onExcused }: {
       onClose={close}
       width="lg"
       zClass="z-[70]" // over the phone header, which would hide the title and the close button
-      title={person ? person.name : 'Absence credits'}
+      title={person ? person.name : earlier ? 'Earlier absences' : 'Absence credits'}
       subtitle={person ? `${view.clan.name}${person.inClan ? '' : ' · left the clan'}` : view.clan.name}
-      headerMeta={person
-        ? <button type="button" onClick={() => setMenteeId(null)} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline"><ArrowLeft className="h-4 w-4" />Everyone</button>
+      headerMeta={person || earlier
+        ? <button type="button" onClick={() => { setMenteeId(null); setEarlier(false); }} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline"><ArrowLeft className="h-4 w-4" />Everyone</button>
         : <TabBar tabs={[{ id: 'people', label: 'People' }, { id: 'settings', label: 'Settings' }]} activeTab={tab} onChange={setTab} variant="pill" />}
     >
       {person ? (
         <AbsencePersonPanel scope="mentor" clanId={view.clan.id} menteeId={person.menteeId} onExcused={onExcused} />
+      ) : earlier ? (
+        <EarlierAbsences view={view} onAdded={() => setEarlier(false)} />
       ) : tab === 'people' ? (
-        <PeopleTab view={view} onOpen={setMenteeId} />
+        <PeopleTab view={view} onOpen={setMenteeId} onEarlier={readOnly ? undefined : () => setEarlier(true)} />
       ) : (
         <SettingsTab key={`${view.clan.id}:${view.settings?.enabled}`} view={view} readOnly={readOnly} />
       )}
@@ -122,7 +126,7 @@ const FILTERS = [
   { value: 'out', label: 'Out of credits' },
 ];
 
-function PeopleTab({ view, onOpen }: { view: MentorAbsenceView; onOpen: (id: string) => void }) {
+function PeopleTab({ view, onOpen, onEarlier }: { view: MentorAbsenceView; onOpen: (id: string) => void; onEarlier?: () => void }) {
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
   const settings = view.settings!;
@@ -142,6 +146,16 @@ function PeopleTab({ view, onOpen }: { view: MentorAbsenceView; onOpen: (id: str
         <p className="text-sm text-muted-foreground">
           {settings.freeCredits === 0 ? 'No free absences' : `${settings.freeCredits} free ${settings.freeCredits === 1 ? 'absence' : 'absences'} a quarter`}, then {formatMoney(settings.fineMinor, settings.currency)} each. An absence counts {view.correctionHours} hours after the review is finished, so a wrong mark can be fixed first.
         </p>
+      )}
+      {settings.enabled && view.access.status === 'active' && onEarlier && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border px-4 py-3">
+          <p className="min-w-48 flex-1 text-sm text-muted-foreground">
+            {settings.startedOn < settings.creditsFrom
+              ? `Free absences began on ${formatDay(settings.creditsFrom)}. Earlier absences were added from ${formatDay(settings.startedOn)}.`
+              : `Reviews before ${formatDay(settings.creditsFrom)} are not counted yet.`}
+          </p>
+          <button type="button" onClick={onEarlier} className={quietButton}>Add earlier absences</button>
+        </div>
       )}
       <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-muted/50 px-4 py-3">
         <span className="text-sm text-muted-foreground">Owed in this clan</span>
@@ -200,7 +214,7 @@ function SettingsTab({ view, readOnly }: { view: MentorAbsenceView; readOnly: bo
   const turnOff = async () => {
     if (!await confirm({
       title: `Turn this off for ${view.clan.name}?`,
-      description: 'Reviews held while it is off are never counted, even if you turn it on again later. Amounts already open stay open until you settle them.',
+      description: 'Reviews held while it is off are not counted, even if you turn it on again later, unless you add them yourself. Amounts already open stay open until you settle them.',
       confirmLabel: 'Turn off', variant: 'danger',
     })) return;
     await run('toggle', () => absenceCreditsApi.mentor.disable(view.clan.id), 'Turned off');

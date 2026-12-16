@@ -555,6 +555,97 @@ describe('leave', () => {
   });
 });
 
+describe('absences from before it was turned on', () => {
+  const add = async (from, user = mentor) => {
+    const seen = await ledger.previewEarlier(clan.id, from);
+    return ledger.addEarlier(clan.id, { from, expectedCount: seen.count, expectedMinor: seen.totalMinor }, user);
+  };
+  const before = async () => {
+    const sessions = [
+      await held('2026-08-01', [[maya, 'absent']]),
+      await held('2026-09-20', [[maya, 'absent'], [omar, 'present']]),
+      await held('2026-10-02', [[maya, 'absent'], [omar, null]]),
+      await held('2026-10-03', [[maya, 'excused'], [omar, 'absent']]),
+    ];
+    await turnOn();
+    orchestrator.dispatch.mockClear();
+    return sessions;
+  };
+
+  beforeEach(() => { jest.spyOn(Date, 'now').mockReturnValue(at('2026-10-06').getTime()); });
+  afterEach(() => Date.now.mockRestore());
+
+  it('are shown first and written only when asked', async () => {
+    await before();
+    await ledger.tick(later('2026-10-06'));
+    const seen = await ledger.previewEarlier(clan.id, '2026-09-01');
+    expect(seen).toMatchObject({ reviews: 3, unmarked: 1, count: 3, totalMinor: 150000, currency: 'PKR' });
+    expect(seen.people.map((p) => p.dates)).toEqual([['2026-09-20', '2026-10-02'], ['2026-10-03']]);
+    expect(await models.AbsenceCharge.count()).toBe(0);
+  });
+
+  it('are all fined, and the free absences stay whole', async () => {
+    await before();
+    await add('2026-09-01');
+    expect(await shape(maya)).toEqual(['absence open 50000', 'absence open 50000']);
+    expect(await balance(maya)).toMatchObject({ creditsLeft: 2, absences: 2, owed: { PKR: 100000 } });
+    expect(orchestrator.dispatch).toHaveBeenCalledTimes(2); // one each, not one per review
+    // The next miss is the first to use a credit.
+    await miss(maya, '2026-10-10');
+    expect(await balance(maya)).toMatchObject({ creditsLeft: 1, owed: { PKR: 100000 } });
+  });
+
+  it('are added once, however often it is pressed', async () => {
+    await before();
+    const seen = await ledger.previewEarlier(clan.id, '2026-09-01');
+    const body = { from: '2026-09-01', expectedCount: seen.count, expectedMinor: seen.totalMinor };
+    const tries = await Promise.allSettled([1, 2, 3].map(() => ledger.addEarlier(clan.id, body, mentor)));
+    expect(tries.filter((t) => t.status === 'fulfilled')).toHaveLength(1);
+    expect(await models.AbsenceCharge.count()).toBe(3);
+    expect((await ledger.previewEarlier(clan.id, '2026-09-01')).count).toBe(0);
+    await add('2026-07-01'); // further back adds only the one that is new
+    expect(await models.AbsenceCharge.count()).toBe(4);
+  });
+
+  it('are refused when a mark or the fine changed after the list was opened', async () => {
+    const [, session] = await before();
+    const seen = await ledger.previewEarlier(clan.id, '2026-09-01');
+    const body = { from: '2026-09-01', expectedCount: seen.count, expectedMinor: seen.totalMinor };
+    await mark(session, maya, 'excused');
+    await expect(ledger.addEarlier(clan.id, body, mentor)).rejects.toMatchObject({ code: 'ABSENCE_CHARGES_CHANGED' });
+    await mark(session, maya, 'absent');
+    await models.AbsenceCreditSetting.update({ fineMinor: 70000 }, { where: {} });
+    await expect(ledger.addEarlier(clan.id, body, mentor)).rejects.toMatchObject({ code: 'ABSENCE_CHARGES_CHANGED' });
+    expect(await models.AbsenceCharge.count()).toBe(0);
+  });
+
+  it('can be excused afterwards, and a returned credit never pays for one', async () => {
+    const [, session] = await before();
+    await add('2026-09-01');
+    await mark(session, maya, 'excused');
+    expect((await balance(maya)).owed).toEqual({ PKR: 50000 });
+    const [october] = await miss(maya, '2026-10-10');
+    await mark(october, maya, 'present');
+    expect(await balance(maya)).toMatchObject({ creditsLeft: 2, owed: { PKR: 50000 } });
+  });
+
+  it('can be collected like any other, and the hourly pass leaves them alone', async () => {
+    await before();
+    await add('2026-09-01');
+    await ledger.tick(later('2026-10-06'));
+    expect((await collect(maya)).amountMinor).toBe(100000);
+    await ledger.tick(later('2026-10-07'));
+    expect((await balance(maya)).owed).toEqual({});
+  });
+
+  it('need it to be on, and a date in the last year', async () => {
+    await before();
+    await expect(ledger.previewEarlier(clan.id, '2025-01-01')).rejects.toMatchObject({ statusCode: 400 });
+    await settings.disable(clan.id, mentor);
+    await expect(add('2026-09-01')).rejects.toMatchObject({ code: 'ABSENCE_CREDITS_OFF' });
+  });
+});
+
 describe('an operator taking it away', () => {
   it('can refuse a workspace that never used it, from the console', async () => {
     const organizationId = (await models.Organization.findOne()).id;

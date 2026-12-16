@@ -54,7 +54,7 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 
 export type AbsencePeriod = 'start' | '4weeks' | 'quarter' | 'custom';
 export const PERIOD_OPTIONS: { value: AbsencePeriod; label: string }[] = [
-  { value: 'start', label: 'Since it was turned on' },
+  { value: 'start', label: 'All dates' },
   { value: '4weeks', label: 'Last 4 weeks' },
   { value: 'quarter', label: 'This quarter' },
   { value: 'custom', label: 'Choose dates' },
@@ -69,5 +69,12 @@ export function periodRange(period: AbsencePeriod, custom: { from: string; to: s
 
 export const inRange = (day: string, { from, to }: { from: string; to: string }) =>
   (!from || day.slice(0, 10) >= from) && (!to || day.slice(0, 10) <= to);
+
+/** The same day `months` ago, or that month's last day when it is shorter: 31 Dec − 1 → 30 Nov. */
+export function monthsAgo(months: number, now = new Date()): string {
+  const last = new Date(now.getFullYear(), now.getMonth() - months + 1, 0);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(Math.min(now.getDate(), last.getDate()))}`;
+}
 
 export const METHOD_LABELS = { cash: 'Cash', bank_transfer: 'Bank transfer', other: 'Other' } as const;

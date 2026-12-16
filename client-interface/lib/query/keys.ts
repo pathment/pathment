@@ -258,6 +258,7 @@ export const qk = {
     all: ['absence'] as const,
     mentor: (clanId: string) => ['absence', 'mentor', clanId] as const,
     person: (scope: 'mentor' | 'admin', clanId: string, menteeId: string) => ['absence', 'person', scope, clanId, menteeId] as const,
+    earlier: (clanId: string, from: string) => ['absence', 'earlier', clanId, from] as const,
     mine: (userId: string) => ['absence', 'mine', userId] as const,
     admin: (from: string, to: string) => ['absence', 'admin', from, to] as const,
     activity: ['absence', 'activity'] as const,

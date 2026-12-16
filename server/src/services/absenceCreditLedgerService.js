@@ -182,8 +182,12 @@ class AbsenceCreditLedgerService {
 
     if (was !== 'covered') return;
     // One credit came back, so it covers one fine: the oldest still open in that quarter.
+    // Not one from before the credits began: those never had a credit to use.
     const next = await models.AbsenceCharge.findOne({
-      where: { clanId: clan.id, menteeId: person.id, kind: 'absence', status: 'open', active: true, quarter: charge.quarter },
+      where: {
+        clanId: clan.id, menteeId: person.id, kind: 'absence', status: 'open', active: true, quarter: charge.quarter,
+        reason: { [Op.or]: [null, { [Op.ne]: config.EARLIER_REASON }] },
+      },
       order: [['session_date', 'ASC'], ['created_at', 'ASC']], transaction,
     });
     if (!next) return;
@@ -264,6 +268,114 @@ class AbsenceCreditLedgerService {
       }
     }
     return { posted, reversed };
+  }
+
+  // ── reviews held before it was turned on ──────────────────────────────────
+  /**
+   * Absences since `from` that the hourly pass will never charge, because the
+   * review was held or finished before the clan turned this on. Only a person
+   * asking for them adds them. Already charged ones are left out, so asking
+   * twice adds nothing.
+   */
+  async _earlier({ setting, clan, transaction }, from) {
+    const finished = await models.CohortReviewSession.findAll({
+      where: { clanId: clan.id, kind: 'review', status: 'finished', finishedAt: { [Op.ne]: null }, sessionDate: { [Op.gte]: from } },
+      order: [['session_date', 'ASC'], ['created_at', 'ASC']], transaction,
+    });
+    const sessions = finished.filter((s) => String(s.sessionDate) < String(setting.activeFromDate) || new Date(s.finishedAt) < new Date(setting.activeSince));
+    const ids = sessions.map((s) => s.id);
+    const result = { reviews: sessions.length, unmarked: 0, items: [] };
+    if (!ids.length) return result;
+
+    const entries = await models.CohortReviewEntry.findAll({
+      where: { sessionId: { [Op.in]: ids } }, attributes: ['sessionId', 'menteeId', 'attendance'],
+      include: [{ model: models.User, as: 'mentee', attributes: ['id', 'firstName', 'lastName'] }], transaction,
+    });
+    const charges = await models.AbsenceCharge.findAll({ where: { sessionId: { [Op.in]: ids }, kind: 'absence', active: true }, attributes: ['sessionId', 'menteeId'], transaction });
+    const leaves = await models.AbsenceLeaveRequest.findAll({ where: { clanId: clan.id, status: 'approved', sessionDate: { [Op.gte]: from } }, attributes: ['sessionDate', 'menteeId'], transaction });
+    const members = await models.ClanMembership.findAll({ where: { clanId: clan.id, role: 'mentee', status: { [Op.in]: ['active', 'paused'] } }, attributes: ['userId'], transaction });
+    const inClan = new Set(members.map((m) => m.userId));
+    const charged = new Set(charges.map((c) => `${c.sessionId}:${c.menteeId}`));
+    const onLeave = new Set(leaves.map((l) => `${l.sessionDate}:${l.menteeId}`));
+    const sessionOf = new Map(sessions.map((s) => [s.id, s]));
+    for (const entry of entries) {
+      if (!inClan.has(entry.menteeId)) continue;
+      const session = sessionOf.get(entry.sessionId);
+      if (!entry.attendance) result.unmarked += 1;
+      if (entry.attendance !== 'absent' || charged.has(`${session.id}:${entry.menteeId}`) || onLeave.has(`${session.sessionDate}:${entry.menteeId}`)) continue;
+      result.items.push({ session, person: { id: entry.menteeId, name: nameOf(entry.mentee) } });
+    }
+    result.items.sort((a, b) => String(a.session.sessionDate).localeCompare(String(b.session.sessionDate)));
+    return result;
+  }
+
+  _byPerson(items) {
+    const people = new Map();
+    for (const { session, person } of items) {
+      if (!people.has(person.id)) people.set(person.id, { person, sessions: [] });
+      people.get(person.id).sessions.push(session);
+    }
+    return [...people.values()].sort((a, b) => b.sessions.length - a.sessions.length || a.person.name.localeCompare(b.person.name));
+  }
+
+  _assertEarlierDate(from) {
+    const days = (Date.now() - new Date(`${from}T00:00:00Z`).getTime()) / (24 * HOUR);
+    if (!(days >= -1 && days <= config.EARLIER_MAX_DAYS)) throw new ValidationError('Choose a date in the last 12 months');
+  }
+
+  /** What adding the earlier absences would charge. Writes nothing. */
+  async previewEarlier(clanId, from) {
+    this._assertEarlierDate(from);
+    const setting = await models.AbsenceCreditSetting.findOne({ where: { clanId } });
+    if (!setting) throw new NotFoundError('This clan does not use absence credits');
+    const { reviews, unmarked, items } = await this._earlier({ setting, clan: { id: clanId } }, from);
+    return {
+      from, reviews, unmarked, count: items.length, fineMinor: setting.fineMinor, currency: setting.currency, totalMinor: items.length * setting.fineMinor,
+      people: this._byPerson(items).map(({ person, sessions }) => ({
+        menteeId: person.id, name: person.name, dates: sessions.map((s) => String(s.sessionDate)), amountMinor: sessions.length * setting.fineMinor,
+      })),
+    };
+  }
+
+  /**
+   * Fine every earlier absence since `from`. No free credit is used: those
+   * belong to the reviews after the clan turned this on. `expectedCount` and
+   * `expectedMinor` are what the mentor saw, so nothing is added if a mark or
+   * the fine changed in between, or if it was already added.
+   */
+  async addEarlier(clanId, { from, expectedCount, expectedMinor }, user) {
+    this._assertEarlierDate(from);
+    const actor = this.actor(user);
+    const entitled = await this._entitled();
+    const result = await this._withClan(clanId, async (ctx) => {
+      const { setting, clan, transaction } = ctx;
+      if (!entitled || !setting.enabled) throw fail('ABSENCE_CREDITS_OFF', 'Turn absence credits on for this clan first');
+      const { items } = await this._earlier(ctx, from);
+      const totalMinor = items.length * setting.fineMinor;
+      if (items.length !== expectedCount || totalMinor !== expectedMinor) {
+        throw fail('ABSENCE_CHARGES_CHANGED', 'These absences changed since you opened the list. Nothing was added. Check the list and try again.');
+      }
+      if (!items.length) return { added: 0 };
+      // The hourly pass has to look this far back too, to take back a corrected mark.
+      if (from < String(setting.startedOn)) await setting.update({ startedOn: from }, { transaction });
+      const credits = `From ${dayText(setting.activeFromDate)} you have ${plural(setting.freeCredits, 'free absence')} each quarter`;
+      for (const { person, sessions } of this._byPerson(items)) {
+        await models.AbsenceCharge.bulkCreate(sessions.map((s) => ({
+          clanId: clan.id, clanName: clan.name, menteeId: person.id, menteeName: person.name,
+          sessionId: s.id, sessionDate: String(s.sessionDate), quarter: quarterOf(s.sessionDate), kind: 'absence', status: 'open', active: true,
+          amountMinor: setting.fineMinor, priceMinor: setting.fineMinor, currency: setting.currency, reason: config.EARLIER_REASON,
+        })), { transaction });
+        const amountMinor = sessions.length * setting.fineMinor;
+        const money = formatMoney(amountMinor, setting.currency);
+        const missed = plural(sessions.length, 'missed review');
+        await this._event(ctx, { type: 'earlier_added', person, actor, amountMinor, currency: setting.currency, text: `Fine of ${money} added for ${missed} since ${dayText(from)}` });
+        this._notify(ctx, person, `${clan.name}: ${money} added for ${missed}`,
+          `${actor.name} added the ${clan.name} reviews you missed since ${dayText(from)}: ${sessions.map((s) => dayText(s.sessionDate)).join(', ')}. That is ${money}. In this clan you now owe ${totalsText(await this._owed(ctx, person.id))}. ${credits}, and these did not use any. If a date looks wrong, tell your mentor.`);
+      }
+      return { added: items.length };
+    });
+    if (!result) throw new NotFoundError('This clan does not use absence credits');
+    return result;
   }
 
   async _entitled() {

@@ -30,6 +30,8 @@ const updateSettings = inClan(async (req, res, clanId) => {
   await settings.update(clanId, req.body, req.user);
   ok(res, 'Settings saved', await view.forMentor(req.user, clanId));
 });
+const previewEarlier = inClan(async (req, res, clanId) => ok(res, 'Earlier absences', await ledger.previewEarlier(clanId, req.query.from)));
+const addEarlier = inClan(async (req, res, clanId) => ok(res, 'Earlier absences added', await ledger.addEarlier(clanId, req.body, req.user)));
 const mentorPerson = inClan(async (req, res, clanId) => ok(res, 'Absence record', await view.person(clanId, req.params.menteeId)));
 const mentorSettle = inClan(async (req, res, clanId) => {
   await ledger.settle({ ...req.body, clanId, menteeId: req.params.menteeId }, req.user);
@@ -75,7 +77,7 @@ const accessStatus = catchAsync(async (req, res) => ok(res, 'Absence credits acc
 const workspacesInUse = catchAsync(async (req, res) => ok(res, 'Workspaces using absence credits', { workspaces: await access.inUse() }));
 
 module.exports = {
-  mentorView, enable, disable, updateSettings, mentorPerson, mentorSettle, mentorWaive, decideLeave,
+  mentorView, enable, disable, updateSettings, previewEarlier, addEarlier, mentorPerson, mentorSettle, mentorWaive, decideLeave,
   menteeView, requestLeave, cancelLeave,
   adminView, adminActivity, adminLimits, saveLimits, adminPerson, adminSettle, adminWaive, adminUndo,
   accessStatus, workspacesInUse,

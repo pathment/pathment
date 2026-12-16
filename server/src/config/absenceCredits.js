@@ -27,6 +27,10 @@ const MINOR_PER_MAJOR = 100;
 const CORRECTION_HOURS = 24;
 /** An upper bound no admin limit may pass, so totals stay far inside an INTEGER column. */
 const HARD_MAX_MINOR = 10000000;
+/** Written on a fine for a review held before the clan's credits began. It never takes a credit, now or later. */
+const EARLIER_REASON = 'Before free absences started';
+/** How far back a mentor may add absences from before they turned it on. */
+const EARLIER_MAX_DAYS = 366;
 const METHODS = ['cash', 'bank_transfer', 'other'];
 
 /** '2026-12-16' → '2026-Q4'. Credits renew with the calendar quarter of the REVIEW's date. */
@@ -80,6 +84,6 @@ function currencyOfTimezone(timezone) {
 
 module.exports = {
   CURRENCIES, FEATURE, DEFAULT_CURRENCY, DEFAULT_FREE_CREDITS, MAX_FREE_CREDITS,
-  CORRECTION_HOURS, HARD_MAX_MINOR, METHODS,
+  CORRECTION_HOURS, HARD_MAX_MINOR, METHODS, EARLIER_REASON, EARLIER_MAX_DAYS,
   quarterOf, renewsOn, formatMoney, currencyOfCountry, currencyOfTimezone,
 };

@@ -31,6 +31,13 @@ test('currencies are listed side by side, never added together', () => {
   assert.equal(m.formatMoney(-450, 'USD'), '-USD 4.50');
 });
 
+test('months back land on a real day', () => {
+  assert.equal(m.monthsAgo(2, new Date(2026, 11, 16)), '2026-10-16');
+  assert.equal(m.monthsAgo(1, new Date(2026, 11, 31)), '2026-11-30');
+  assert.equal(m.monthsAgo(12, new Date(2028, 1, 29)), '2027-02-28');
+  assert.equal(m.monthsAgo(0, new Date(2026, 0, 5)), '2026-01-05');
+});
+
 test('periods include both ends and the quarter starts on its first day', () => {
   const now = new Date(2026, 11, 16);
   assert.deepEqual(m.periodRange('quarter', { from: '', to: '' }, now), { from: '2026-10-01', to: '' });

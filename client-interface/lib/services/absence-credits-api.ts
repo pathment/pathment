@@ -1,7 +1,7 @@
 import { apiClient } from './api-client';
 import type {
   AbsenceAccess, AbsenceEvent, AbsenceLimit, AbsencePersonDetail, AbsenceWorkspace,
-  AdminAbsenceView, MentorAbsenceView, MyAbsenceClan, SettleInput,
+  AdminAbsenceView, EarlierAbsences, MentorAbsenceView, MyAbsenceClan, SettleInput,
 } from '@/lib/types/absence-credits';
 
 type Envelope<T> = { data: T };
@@ -19,6 +19,10 @@ export const absenceCreditsApi = {
     disable: (clanId: string) => apiClient.post(`${mentor}/disable`, { clanId }),
     saveSettings: (clanId: string, input: { fineMinor: number; currency: string; freeCredits: number }) =>
       apiClient.put(`${mentor}/settings`, { clanId, ...input }),
+    earlier: (clanId: string, from: string) =>
+      apiClient.get<Envelope<EarlierAbsences>>(`${mentor}/earlier`, { params: { clanId, from } }).then(data),
+    addEarlier: (clanId: string, input: { from: string; expectedCount: number; expectedMinor: number }) =>
+      apiClient.post(`${mentor}/earlier`, { clanId, ...input }),
     person: (clanId: string, menteeId: string) =>
       apiClient.get<Envelope<AbsencePersonDetail>>(`${mentor}/people/${menteeId}`, { params: { clanId } }).then(data),
     settle: (clanId: string, menteeId: string, input: SettleInput) =>

@@ -13,6 +13,11 @@ that in a spreadsheet, where a payment was easy to count twice and a correction 
 - **Only an explicit `absent` counts.** Present, excused and *not marked* never do.
 - **It counts from the day a clan turns it on**, never before. Turning it off and on again starts a
   new period, so the reviews in between are never charged.
+- **Earlier absences are added by the mentor, never by themselves.** *Add earlier absences* lists every
+  finished review since a chosen date (up to 12 months back) that the clan's credits do not cover. Each
+  absent mark becomes one fine at today's amount, and no free credit is used for it, now or later.
+  Nothing is written until the mentor has seen each person's total and confirmed it. Each mentee gets
+  one email with their dates. Asking again adds only what is new.
 - **24 hours to correct.** Nothing is posted until a review has been finished for
   `CORRECTION_HOURS`, so a wrong mark can be fixed before anybody is told about it.
 - **2 free credits a quarter** by default (0 to 4). They belong to the quarter of the *review date*
@@ -74,6 +79,7 @@ it to *on*. Open amounts stay and can still be settled.
 ## API
 
 - **Mentor** `/api/mentor/absence-credits`: view, `enable`, `disable`, `settings`,
+  `earlier` (GET previews, POST adds),
   `people/:menteeId` (+ `settle`, `waive`), `leave/:id/decide`.
 - **Mentee** `/api/mentee/absence-credits`: view, `leave`, `leave/:id`.
 - **Admin** `/api/admin/absence-credits`: view, `activity`, `limits`,

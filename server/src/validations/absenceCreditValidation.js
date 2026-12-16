@@ -18,6 +18,8 @@ module.exports = {
     currency: Joi.string().valid(...Object.keys(CURRENCIES)).required(),
     freeCredits: Joi.number().integer().min(0).max(MAX_FREE_CREDITS).required(),
   }),
+  earlier: Joi.object({ clanId: id, from: date.required() }),
+  addEarlier: Joi.object({ clanId: id, from: date.required(), expectedCount: Joi.number().integer().min(1).required(), expectedMinor: minor.required() }),
   settle: Joi.object({
     clanId: id,
     chargeIds: Joi.array().items(id).min(1).max(500).required(),

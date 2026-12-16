@@ -25,7 +25,7 @@ module.exports = (sequelize, DataTypes) => {
     fineMinor: { type: DataTypes.INTEGER, allowNull: false, field: 'fine_minor' },
     currency: currency(),
     freeCredits: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 2, field: 'free_credits' },
-    /** First day it ever counted. Shown to people; never moves once set. */
+    /** First day anything counts from. Only moves back, when a mentor adds earlier absences. */
     startedOn: { type: DataTypes.DATEONLY, allowNull: false, field: 'started_on' },
     /** When it was last turned on, and that day in the clan's own timezone: a review before either is never charged. */
     activeSince: { type: DataTypes.DATE, allowNull: false, field: 'active_since' },

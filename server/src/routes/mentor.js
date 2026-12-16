@@ -96,6 +96,8 @@ router.get('/absence-credits', mentorOnly, validateQuery(absenceSchema.clan), ab
 router.post('/absence-credits/enable', mentorOnly, validateBody(absenceSchema.clan), absence.enable);
 router.post('/absence-credits/disable', mentorOnly, validateBody(absenceSchema.clan), absence.disable);
 router.put('/absence-credits/settings', mentorOnly, validateBody(absenceSchema.settings), absence.updateSettings);
+router.get('/absence-credits/earlier', mentorOnly, validateQuery(absenceSchema.earlier), absence.previewEarlier);
+router.post('/absence-credits/earlier', mentorOnly, validateBody(absenceSchema.addEarlier), absence.addEarlier);
 router.get('/absence-credits/people/:menteeId', mentorOnly, validateParams(absenceSchema.menteeParams), validateQuery(absenceSchema.clan), absence.mentorPerson);
 router.post('/absence-credits/people/:menteeId/settle', mentorOnly, validateParams(absenceSchema.menteeParams), validateBody(absenceSchema.settle), absence.mentorSettle);
 router.post('/absence-credits/people/:menteeId/waive', mentorOnly, validateParams(absenceSchema.menteeParams), validateBody(absenceSchema.waive), absence.mentorWaive);

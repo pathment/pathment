@@ -13,6 +13,8 @@ export interface AbsenceSettings {
   freeCredits: number;
   /** The day counting started in this clan, YYYY-MM-DD. */
   startedOn: string;
+  /** The day the free absences began. Earlier reviews count only if the mentor added them. */
+  creditsFrom: string;
 }
 
 export interface AbsencePerson {
@@ -141,6 +143,19 @@ export interface AbsenceLimit {
   limitMinor: number;
   clans: number;
   highestFineMinor: number;
+}
+
+/** What adding the absences from before `creditsFrom` would charge. */
+export interface EarlierAbsences {
+  from: string;
+  reviews: number;
+  /** Marks left empty in those reviews. They never count. */
+  unmarked: number;
+  count: number;
+  fineMinor: number;
+  currency: string;
+  totalMinor: number;
+  people: { menteeId: string; name: string; dates: string[]; amountMinor: number }[];
 }
 
 export interface AbsenceWorkspace {

@@ -51,6 +51,8 @@ describe('mentor routes', () => {
       request(app).get(`/api/mentor/absence-credits/people/${maya.id}?clanId=${clan.id}`),
       request(app).post(`/api/mentor/absence-credits/people/${maya.id}/settle`).send(settleBody()),
       request(app).post(`/api/mentor/absence-credits/people/${maya.id}/waive`).send({ clanId: clan.id, chargeIds: [charge.id], reason: 'x' }),
+      request(app).get(`/api/mentor/absence-credits/earlier?clanId=${clan.id}&from=2026-10-01`),
+      request(app).post('/api/mentor/absence-credits/earlier').send({ clanId: clan.id, from: '2026-10-01', expectedCount: 1, expectedMinor: 50000 }),
       request(app).post('/api/mentor/absence-credits/disable').send({ clanId: clan.id }),
       request(app).put('/api/mentor/absence-credits/settings').send({ clanId: clan.id, fineMinor: 100, currency: 'PKR', freeCredits: 4 }),
     ];

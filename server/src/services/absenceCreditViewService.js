@@ -19,7 +19,7 @@ const fullName = ['id', 'firstName', 'lastName'];
 class AbsenceCreditViewService {
   settingJson(s) {
     return s && {
-      enabled: s.enabled, fineMinor: s.fineMinor, currency: s.currency, freeCredits: s.freeCredits, startedOn: s.startedOn,
+      enabled: s.enabled, fineMinor: s.fineMinor, currency: s.currency, freeCredits: s.freeCredits, startedOn: s.startedOn, creditsFrom: s.activeFromDate,
     };
   }
 
