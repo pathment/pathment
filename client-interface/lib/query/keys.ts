@@ -279,7 +279,7 @@ export const qk = {
     organizationAudit: (id: string, page: number) => ['platform', 'organization', id, 'audit', page] as const,
     plans: ['platform', 'plans'] as const,
     billingRequests: ['platform', 'billing-requests'] as const,
-    absenceRequests: ['platform', 'absence-requests'] as const,
+    absenceWorkspaces: ['platform', 'absence-workspaces'] as const,
     overridesReport: ['platform', 'overrides-report'] as const,
     leads: (params: Record<string, unknown>) => ['platform', 'leads', params] as const,
     feedback: (params: Record<string, unknown>) => ['platform', 'feedback', params] as const,

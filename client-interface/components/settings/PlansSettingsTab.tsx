@@ -203,7 +203,7 @@ export function PlansSettingsTab() {
           </article>
         ); })}
       </div>
-      <AbsenceExtraCard canManage={canManage} />
+      <AbsenceExtraCard />
     </div>
   );
 }

@@ -71,22 +71,21 @@ it('tells the mentee, in the app and by email, about a payment, its undoing and 
   expect(new Set(keys).size).toBe(keys.length);
 });
 
-it('tells the mentor every step of the paid request, also after a no', async () => {
-  const organization = await models.Organization.findOne();
-  const organizationId = organization.id;
-  await organization.update({ slug: 'acme' });
-  await access.request(mentor);
-  await access.decide(admin, false);
-  await access.request(mentor);
-  await access.decide(admin, true);
-  await entitle(true);
-  await access.entitlementChanged(organizationId);
+it('tells the admins once, when the first clan in the workspace starts', async () => {
+  const other = await seed.createClan({ programId: clan.programId, createdBy: admin.id, leadMentor: mentor, name: 'Atlas' });
+  // Two clans at the same moment is still one start.
+  await Promise.all([settings.enable(clan.id, mentor), settings.enable(other.id, mentor)]);
+  expect(await titles(admin)).toEqual(['Absence credits are in use']);
+  expect(await titles(mentor)).toEqual([]);
+});
 
+it('links to the workspace an operator turned it on for', async () => {
+  const organization = await models.Organization.findOne();
+  await organization.update({ slug: 'acme' });
+  await entitle(true);
   // The platform console has no workspace of its own, so the link has to name this one.
-  const slug = (await models.Organization.findByPk(organizationId)).slug;
-  expect(emailService.enqueue.mock.calls.at(-1)[0].html).toContain(`/w/${slug}/admin/absence-credits`);
-  expect(await titles(mentor)).toEqual(['Absence credits: your admin said no', 'Absence credits: your admin said yes', 'Absence credits are ready']);
-  expect(await titles(admin)).toEqual(['Absence credits requested', 'Absence credits requested', 'Absence credits are ready']);
+  await access.entitlementChanged(organization.id);
+  expect(emailService.enqueue.mock.calls.at(-1)[0].html).toContain('/w/acme/admin/absence-credits');
 });
 
 it('writes the date a payment was made where the clan is, not in UTC', async () => {

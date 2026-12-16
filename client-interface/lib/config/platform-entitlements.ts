@@ -18,7 +18,7 @@ export const SHIPPED_FEATURES = new Set([
   'aiEvaluation',
   'advancedAnalytics',
   'programCompletionStanding',
-  // A paid extra in no plan: turned on for one workspace with a feature override.
+  // In no plan: the first mentor to use it sets this workspace's feature override.
   'absenceCredits',
   // Enforced for workspace logo/brand-color editing, though not advertised publicly.
   'customBranding',

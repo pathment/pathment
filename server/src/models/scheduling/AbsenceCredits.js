@@ -134,7 +134,7 @@ module.exports = (sequelize, DataTypes) => {
     { unique: true, fields: ['currency'], name: 'absence_credit_limits_org_currency_uniq' },
   ]));
 
-  /** The workspace asking for this paid extra. One row per workspace; access itself is the plan entitlement. */
+  /** Who started using this in the workspace, or that an operator ended it. One row per workspace; access itself is the plan entitlement. */
   const AbsenceCreditRequest = sequelize.define('AbsenceCreditRequest', {
     id,
     status: { type: DataTypes.STRING(10), allowNull: false, validate: { isIn: [['requested', 'confirmed', 'declined', 'active', 'ended']] } },

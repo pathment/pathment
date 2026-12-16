@@ -18,7 +18,6 @@ const inClan = (action) => catchAsync(async (req, res) => {
 });
 
 const mentorView = catchAsync(async (req, res) => ok(res, 'Absence credits', await view.forMentor(req.user, req.query.clanId)));
-const requestAccess = catchAsync(async (req, res) => ok(res, 'Request sent', { access: await access.request(req.user) }));
 const enable = inClan(async (req, res, clanId) => {
   await settings.enable(clanId, req.user);
   ok(res, 'Absence credits turned on', await view.forMentor(req.user, clanId));
@@ -73,12 +72,11 @@ const adminWaive = adminClan((req) => ledger.waive({ ...req.body, ...req.params 
 const adminUndo = adminClan((req) => ledger.undoSettlement(req.params, req.user), PERMISSIONS.MENTEE_MANAGE);
 
 const accessStatus = catchAsync(async (req, res) => ok(res, 'Absence credits access', { access: await access.status() }));
-const decideAccess = catchAsync(async (req, res) => ok(res, 'Saved', { access: await access.decide(req.user, req.body.confirmed) }));
-const waitingWorkspaces = catchAsync(async (req, res) => ok(res, 'Waiting workspaces', { requests: await access.waiting() }));
+const workspacesInUse = catchAsync(async (req, res) => ok(res, 'Workspaces using absence credits', { workspaces: await access.inUse() }));
 
 module.exports = {
-  mentorView, requestAccess, enable, disable, updateSettings, mentorPerson, mentorSettle, mentorWaive, decideLeave,
+  mentorView, enable, disable, updateSettings, mentorPerson, mentorSettle, mentorWaive, decideLeave,
   menteeView, requestLeave, cancelLeave,
   adminView, adminActivity, adminLimits, saveLimits, adminPerson, adminSettle, adminWaive, adminUndo,
-  accessStatus, decideAccess, waitingWorkspaces,
+  accessStatus, workspacesInUse,
 };

@@ -2,11 +2,8 @@
 export type AbsenceTotals = Record<string, number>;
 
 export interface AbsenceAccess {
-  status: 'active' | 'none' | 'requested' | 'confirmed';
-  declined?: boolean;
-  requestedBy?: string | null;
-  requestedAt?: string | null;
-  confirmedAt?: string | null;
+  /** In use, free for a mentor to turn on, or taken away by Pathment. */
+  status: 'active' | 'available' | 'off';
 }
 
 export interface AbsenceSettings {
@@ -146,11 +143,11 @@ export interface AbsenceLimit {
   highestFineMinor: number;
 }
 
-export interface AbsenceWaitingWorkspace {
+export interface AbsenceWorkspace {
   organization: { id: string; name: string; slug: string; status: string };
-  status: 'requested' | 'confirmed';
-  requestedAt: string;
-  confirmedAt: string | null;
+  /** Null when an operator turned it on rather than a mentor. */
+  startedBy: string | null;
+  startedAt: string;
 }
 
 export interface SettleInput {

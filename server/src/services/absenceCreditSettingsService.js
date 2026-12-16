@@ -51,10 +51,10 @@ class AbsenceCreditSettingsService {
   }
 
   async enable(clanId, user) {
-    await access.assertEntitled();
     await require('./clanLifecycleService').assertClanWritable(clanId);
     const clan = await models.Clan.findByPk(clanId);
     if (isPoolClan(clan)) throw fail('ABSENCE_POOL_CLAN', 'Absence credits are not available for a selection round', 400);
+    await access.start(user, clan);
     const today = todayInZone(await this.timezoneOf(clan));
     const actor = ledger.actor(user);
 

@@ -33,7 +33,6 @@ module.exports = {
   decideLeave: Joi.object({ clanId: id, approved: Joi.boolean().required() }),
   leave: Joi.object({ clanId: id.required(), sessionDate: date.required(), reason: Joi.string().trim().min(1).max(500).required() }),
   limits: Joi.object({ limits: Joi.object().pattern(Joi.string().valid(...Object.keys(CURRENCIES)), minor.min(1).max(HARD_MAX_MINOR)).min(1).required() }),
-  decideAccess: Joi.object({ confirmed: Joi.boolean().required() }),
   period: Joi.object({ from: date.allow(''), to: date.allow('') }),
   activity: Joi.object({ before: Joi.date().iso() }),
 };

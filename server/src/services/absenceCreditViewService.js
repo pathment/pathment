@@ -156,13 +156,12 @@ class AbsenceCreditViewService {
     const [clan, setting, status] = await Promise.all([
       models.Clan.findByPk(clanId), models.AbsenceCreditSetting.findOne({ where: { clanId } }), access.status(),
     ]);
-    const on = status.status === 'active';
     const limits = await settings.limits();
     return {
       canManage: true, access: status, clan: { id: clan.id, name: clan.name, kind: clan.kind },
       settings: this.settingJson(setting),
       // What one click on "Enable" would start with.
-      defaults: on && !setting ? await settings.defaultsFor(clan) : null,
+      defaults: status.status !== 'off' && !setting ? await settings.defaultsFor(clan) : null,
       currencies: Object.entries(config.CURRENCIES).map(([code, c]) => ({ code, name: c.name, defaultFineMinor: c.fine, limitMinor: limits[code] })),
       maxFreeCredits: config.MAX_FREE_CREDITS, correctionHours: config.CORRECTION_HOURS,
       currencyLocked: setting ? await models.AbsenceCharge.count({ where: { clanId, status: 'open' } }) > 0 : false,

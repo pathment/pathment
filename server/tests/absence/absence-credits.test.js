@@ -428,9 +428,31 @@ describe('turning it off and on', () => {
     expect((await collect(maya)).amountMinor).toBe(50000);
   });
 
-  it('is refused without the paid extra', async () => {
-    await entitle(false);
-    await expect(settings.enable(clan.id, mentor)).rejects.toMatchObject({ code: 'ABSENCE_CREDITS_NOT_ENABLED', statusCode: 403 });
+  it('a mentor turns it on without asking, and the workspace comes on with it', async () => {
+    await (await models.OrganizationSubscription.findOne()).update({ overrides: { limits: { members: 900 } } });
+    expect(await access.status()).toEqual({ status: 'available' });
+    await settings.enable(clan.id, mentor);
+    expect((await models.AbsenceCreditSetting.findOne()).enabled).toBe(true);
+    expect(await access.status()).toEqual({ status: 'active' });
+    // What was agreed for this workspace before is untouched.
+    expect((await models.OrganizationSubscription.findOne()).overrides).toEqual({ limits: { members: 900 }, features: { absenceCredits: true } });
+    expect(await access.inUse()).toMatchObject([{ startedBy: expect.any(String) }]);
+  });
+
+  it('a request left over from when admins had to agree does not get in the way', async () => {
+    await (await models.OrganizationSubscription.findOne()).update({ overrides: {} });
+    await models.AbsenceCreditRequest.create({ status: 'requested', requestedBy: mentor.id, requestedAt: new Date() });
+    await settings.enable(clan.id, mentor);
+    expect(await access.status()).toEqual({ status: 'active' });
+    expect(await models.AbsenceCreditRequest.count()).toBe(1);
+  });
+
+  it('a mentor can turn it off and on again alone', async () => {
+    await settings.enable(clan.id, mentor);
+    await settings.disable(clan.id, mentor);
+    expect((await models.AbsenceCreditSetting.findOne()).enabled).toBe(false);
+    await settings.enable(clan.id, mentor);
+    expect((await models.AbsenceCreditSetting.findOne()).enabled).toBe(true);
   });
 
   it('enabling twice at once makes one setting and tells each mentee once', async () => {
@@ -533,23 +555,35 @@ describe('leave', () => {
   });
 });
 
-describe('asking for the paid extra', () => {
-  it('mentor asks, admin confirms, operator turns on', async () => {
-    await entitle(false);
+describe('an operator taking it away', () => {
+  it('can refuse a workspace that never used it, from the console', async () => {
     const organizationId = (await models.Organization.findOne()).id;
-    expect(await access.status()).toMatchObject({ status: 'none' });
-    await Promise.all([access.request(mentor), access.request(mentor)]);
-    expect(await models.AbsenceCreditRequest.count()).toBe(1);
-    expect(await access.status()).toMatchObject({ status: 'requested' });
-    await expect(access.decide(mentor, true)).rejects.toMatchObject({ statusCode: 403 });
-    await access.decide(admin, true);
-    expect(await access.status()).toMatchObject({ status: 'confirmed' });
-    expect(await access.waiting()).toHaveLength(1);
-    await entitle(true);
-    await access.entitlementChanged(organizationId);
+    const billing = require('../../src/services/platformBillingService');
+    await (await models.OrganizationSubscription.findOne()).update({ overrides: {} });
+    await billing.setOverrides(admin, organizationId, { features: { absenceCredits: false }, reason: 'Not for them' });
+    expect(await access.status()).toEqual({ status: 'off' });
+    await expect(settings.enable(clan.id, mentor)).rejects.toMatchObject({ code: 'ABSENCE_CREDITS_OFF' });
+    await billing.setOverrides(admin, organizationId, { features: { absenceCredits: true }, reason: 'Agreed' });
+    await settings.enable(clan.id, mentor);
     expect(await access.status()).toEqual({ status: 'active' });
-    expect(await access.waiting()).toHaveLength(0);
-    // Having it changes nothing until a mentor turns a clan on.
-    expect(await models.AbsenceCreditSetting.count()).toBe(0);
+  });
+
+  it.each([['off', { features: { absenceCredits: false } }], ['inherit', {}]])('set to %s, clans stop and mentors cannot turn it back on', async (_, overrides) => {
+    const organizationId = (await models.Organization.findOne()).id;
+    const set = async (value) => {
+      await (await models.OrganizationSubscription.findOne()).update({ overrides: value });
+      await access.entitlementChanged(organizationId);
+    };
+    await (await models.OrganizationSubscription.findOne()).update({ overrides: {} });
+    await settings.enable(clan.id, mentor);
+    await set(overrides);
+    expect((await models.AbsenceCreditSetting.findOne()).enabled).toBe(false);
+    expect(await access.status()).toEqual({ status: 'off' });
+    await expect(settings.enable(clan.id, mentor)).rejects.toMatchObject({ code: 'ABSENCE_CREDITS_OFF', statusCode: 403 });
+    expect(await access.inUse()).toEqual([]);
+
+    await set({ features: { absenceCredits: true } });
+    await settings.enable(clan.id, mentor);
+    expect((await models.AbsenceCreditSetting.findOne()).enabled).toBe(true);
   });
 });

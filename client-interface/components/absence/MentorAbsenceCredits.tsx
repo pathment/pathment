@@ -9,6 +9,7 @@ import { SelectMenu } from '@/components/shared/SelectMenu';
 import { TabBar } from '@/components/admin/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useConfirm } from '@/lib/context/ConfirmContext';
+import { useOrganization } from '@/lib/context/OrganizationContext';
 import { useMentorAbsenceCredits } from '@/lib/hooks/useAbsenceCredits';
 import { qk, useInvalidate } from '@/lib/query';
 import { absenceCreditsApi } from '@/lib/services/absence-credits-api';
@@ -23,12 +24,13 @@ const headerButton = 'px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-sla
 /**
  * The absence credits button on Clan Review, and everything behind it.
  *
- * One button walks the whole way: ask for the paid extra, wait for the admin,
- * wait for Pathment, turn it on for this clan, then open the drawer. It always
- * says which of those it is, so nobody has to guess why it does nothing yet.
+ * One click turns it on for this clan, with nobody to ask. After that the same
+ * button opens the drawer, where it can be changed or turned off.
  */
 export function MentorAbsenceButton({ clanId, readOnly, onExcused }: { clanId: string | null; readOnly: boolean; onExcused: () => void }) {
   const { data } = useMentorAbsenceCredits(clanId);
+  // The first clan to use it also gives the workspace its admin page.
+  const { refresh: refreshWorkspace } = useOrganization();
   const invalidate = useInvalidate();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -44,39 +46,25 @@ export function MentorAbsenceButton({ clanId, readOnly, onExcused }: { clanId: s
   };
   const openDrawer = () => { void invalidate(qk.absence.all); setOpen(true); };
 
-  let label = 'Absence credits';
-  let tip = '';
-  let onClick: (() => void) | null = openDrawer;
-  if (!settings && access.status === 'active') {
-    label = 'Enable credits';
-    tip = defaults
-      ? `Turns this on for ${data.clan.name}: ${defaults.freeCredits} free absences each quarter, then ${formatMoney(defaults.fineMinor, defaults.currency)} for each missed review. It counts from today only, and your mentees are told. You can change the amounts afterwards.`
-      : '';
-    onClick = () => act(() => absenceCreditsApi.mentor.enable(clanId), `Absence credits are on for ${data.clan.name}`, () => setOpen(true));
-  } else if (!settings && access.status === 'requested') {
-    label = 'Waiting for admin';
-    tip = `${access.requestedBy || 'A mentor'} asked for absence credits. Your workspace admin has to confirm it first.`;
-    onClick = null;
-  } else if (!settings && access.status === 'confirmed') {
-    label = 'Waiting for Pathment';
-    tip = 'Your admin confirmed. Pathment will turn it on, and you will be told when you can use it.';
-    onClick = null;
-  } else if (!settings) {
-    label = 'Request absence credits';
-    tip = `Give mentees a few free absences each quarter, then add a fine for each review they miss. This is a paid extra, so your admin is asked first.${access.declined ? ' Your admin declined the last request.' : ''}`;
-    onClick = () => act(absenceCreditsApi.mentor.request, 'Your admin has been asked');
-  }
+  // Taken away before this clan ever used it: there is nothing to open or turn on.
+  if (!settings && access.status === 'off') return null;
+
+  const label = settings ? 'Absence credits' : 'Enable credits';
+  const tip = !settings && defaults
+    ? `Turns this on for ${data.clan.name}: ${defaults.freeCredits} free absences each quarter, then ${formatMoney(defaults.fineMinor, defaults.currency)} for each missed review. It counts from today only, and your mentees are told. You can change the amounts or turn it off afterwards.`
+    : '';
+  const onClick = settings
+    ? openDrawer
+    : () => act(async () => { await absenceCreditsApi.mentor.enable(clanId); void refreshWorkspace(); }, `Absence credits are on for ${data.clan.name}`, () => setOpen(true));
   const waitingLeave = data.leave.length;
-  const blocked = !onClick || busy || (readOnly && !settings);
+  const blocked = busy || (readOnly && !settings);
 
   const button = (
     <button
       type="button"
-      // aria-disabled, not disabled: a disabled button gets no hover, and the
-      // tooltip is the only place that says what is being waited for.
-      aria-disabled={blocked || undefined}
-      onClick={() => { if (!blocked) onClick?.(); else if (tip && !busy) toast.message(tip); }}
-      className={`${headerButton} ${blocked ? 'opacity-60' : ''}`}
+      disabled={blocked}
+      onClick={onClick}
+      className={headerButton}
     >
       {busy ? <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" /> : <HandCoins className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
       <span>{label}</span>
@@ -224,7 +212,7 @@ function SettingsTab({ view, readOnly }: { view: MentorAbsenceView; readOnly: bo
         <p className="text-sm text-muted-foreground">Counting is off for {view.clan.name}. Turning it on counts from that day, never the reviews in between.</p>
         {view.access.status === 'active'
           ? <button type="button" disabled={readOnly || busy !== null} onClick={() => run('toggle', () => absenceCreditsApi.mentor.enable(view.clan.id), 'Turned on')} className={primaryButton}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Turn on</button>
-          : <p className="text-sm text-muted-foreground">This workspace no longer has absence credits. Ask your admin.</p>}
+          : <p className="text-sm text-muted-foreground">Pathment turned absence credits off for this workspace.</p>}
       </div>
     );
   }

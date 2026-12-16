@@ -27,7 +27,7 @@ export function MenteeWorkspaceTabs() {
   const found = menteeWorkspaces.find((group) =>
     group.tabs.some((tab) => matchesMentorPath(pathname, tab.href)),
   );
-  // A paid extra few clans use, so the tab appears only for a mentee who has it.
+  // An extra few clans use, so the tab appears only for a mentee who has it.
   const offersAbsence = !!found?.tabs.some((tab) => tab.href === ABSENCE_TAB);
   const { data: absence } = useMyAbsenceCredits(offersAbsence && !inPool);
   const workspace = found && {

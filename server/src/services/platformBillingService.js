@@ -134,9 +134,8 @@ class PlatformBillingService {
       });
     });
 
-    // Absence credits tell the workspace they are ready, and stop counting the
-    // moment they are taken away. The override is saved either way.
-    await require('./absenceCreditAccessService').entitlementChanged(organizationId)
+    // Absence credits stop counting the moment they are taken away. The override is saved either way.
+    await require('./absenceCreditAccessService').entitlementChanged(organizationId, { refused: features.absenceCredits === false })
       .catch((error) => console.error('[absenceCredits] entitlement follow-up failed:', error.message));
 
     return this.subscriptionView(organizationId);

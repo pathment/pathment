@@ -48,7 +48,7 @@ export const EMAIL_PREFERENCE_CATEGORIES: EmailCategory[] = [
   { group: 'Absence credits', key: 'absence_credits_update', label: 'An absence credit, fine or payment of yours changes', roles: ['mentee'] },
   { group: 'Absence credits', key: 'absence_leave_decided', label: 'Your leave request is answered', roles: ['mentee'] },
   { group: 'Absence credits', key: 'absence_leave_requested', label: 'A mentee asks for leave', roles: ['mentor'] },
-  { group: 'Absence credits', key: 'absence_credits_access', label: 'Absence credits are requested or ready', roles: ['mentor', 'admin'] },
+  { group: 'Absence credits', key: 'absence_credits_access', label: 'A mentor starts using absence credits', roles: ['admin'] },
   // Milestones
   { group: 'Milestones', key: 'completion_ready_for_signoff', label: 'A mentee is ready for completion sign-off', roles: ['mentor', 'admin'] },
   { group: 'Milestones', key: 'program_completed', label: 'A program is completed', roles: ['mentee', 'mentor', 'admin'] },

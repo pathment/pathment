@@ -601,7 +601,7 @@ const NOTIFICATION_MATRIX = {
     preferenceKey: 'absence_leave_decided',
     channels: { inApp: true, email: true, chat: false }
   },
-  // Asking for the paid extra, and hearing that it is ready.
+  // The workspace starting to use absence credits.
   [NOTIFICATION_EVENTS.ABSENCE_CREDITS_ACCESS]: {
     type: 'system',
     audience: 'any',

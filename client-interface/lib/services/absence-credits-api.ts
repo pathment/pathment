@@ -1,6 +1,6 @@
 import { apiClient } from './api-client';
 import type {
-  AbsenceAccess, AbsenceEvent, AbsenceLimit, AbsencePersonDetail, AbsenceWaitingWorkspace,
+  AbsenceAccess, AbsenceEvent, AbsenceLimit, AbsencePersonDetail, AbsenceWorkspace,
   AdminAbsenceView, MentorAbsenceView, MyAbsenceClan, SettleInput,
 } from '@/lib/types/absence-credits';
 
@@ -15,7 +15,6 @@ const adminPerson = (clanId: string, menteeId: string) => `${admin}/clans/${clan
 export const absenceCreditsApi = {
   mentor: {
     view: (clanId: string) => apiClient.get<Envelope<MentorAbsenceView>>(mentor, { params: { clanId } }).then(data),
-    request: () => apiClient.post(`${mentor}/request`),
     enable: (clanId: string) => apiClient.post(`${mentor}/enable`, { clanId }),
     disable: (clanId: string) => apiClient.post(`${mentor}/disable`, { clanId }),
     saveSettings: (clanId: string, input: { fineMinor: number; currency: string; freeCredits: number }) =>
@@ -51,12 +50,11 @@ export const absenceCreditsApi = {
     undo: (clanId: string, menteeId: string, settlementId: string) =>
       apiClient.post(`${adminPerson(clanId, menteeId)}/settlements/${settlementId}/undo`),
   },
-  /** Where the workspace's request for the paid extra stands, and an admin's answer. */
+  /** Whether the workspace uses it, may, or had it taken away. */
   access: {
     status: () => apiClient.get<Envelope<{ access: AbsenceAccess }>>('/organizations/current/absence-credits').then((r) => r.data.access),
-    decide: (confirmed: boolean) => apiClient.post('/organizations/current/absence-credits', { confirmed }),
   },
   platform: {
-    waiting: () => apiClient.get<Envelope<{ requests: AbsenceWaitingWorkspace[] }>>('/platform/absence-credits/requests').then((r) => r.data.requests),
+    workspaces: () => apiClient.get<Envelope<{ workspaces: AbsenceWorkspace[] }>>('/platform/absence-credits/workspaces').then((r) => r.data.workspaces),
   },
 };

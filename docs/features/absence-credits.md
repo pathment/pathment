@@ -1,6 +1,6 @@
 # Absence credits
 
-**What it is:** a paid extra, off for every workspace until Pathment turns it on. Each clan that
+**What it is:** an optional extra that a mentor turns on for their own clan, with one click. Each clan that
 enables it gives its mentees a number of free absences per calendar quarter. Once those are used,
 each weekly clan review missed without being excused adds a fine. The mentor collects the money
 themselves and records that they did. Pathment never takes or holds a payment.
@@ -59,26 +59,29 @@ Notifications go out after the commit. A failed email never undoes a payment.
 
 ## Turning it on
 
-1. A mentor presses **Request absence credits** on Clan Review.
-2. A workspace admin confirms it in **Settings → Plans**.
-3. It appears under **Plan requests** in the platform console. An operator agrees the price, then
-   sets the **Absence credits** feature override to *on* for that workspace. The override is the
-   only thing that grants access.
-4. The mentor's button becomes **Enable credits**, for that clan only.
+A mentor presses **Enable credits** on Clan Review. That is all: nobody approves it. It turns on for
+that clan only, with the suggested amounts, and the drawer opens so they can change them. The same
+drawer (Settings) turns it off again.
 
-Removing the override switches every clan off. Open amounts stay and can still be settled.
+The first clan to do this also sets the workspace's `absenceCredits` feature override, which shows
+the admin page under Insights. Admins get one notice, and the platform console lists the workspace
+under **Plan requests → Using absence credits**.
+
+**An operator can take it away** by setting the override to *off* (or back to *inherit*). Every clan
+is switched off, and a mentor cannot turn it on again (`ABSENCE_CREDITS_OFF`) until an operator sets
+it to *on*. Open amounts stay and can still be settled.
 
 ## API
 
-- **Mentor** `/api/mentor/absence-credits`: view, `request`, `enable`, `disable`, `settings`,
+- **Mentor** `/api/mentor/absence-credits`: view, `enable`, `disable`, `settings`,
   `people/:menteeId` (+ `settle`, `waive`), `leave/:id/decide`.
 - **Mentee** `/api/mentee/absence-credits`: view, `leave`, `leave/:id`.
 - **Admin** `/api/admin/absence-credits`: view, `activity`, `limits`,
   `clans/:clanId/people/:menteeId` (+ `settle`, `waive`, `settlements/:id/undo`). Reading needs
   `analytics.view`, money needs `mentee.manage` in that program, limits need workspace admin. Both are
   asked with `programsWhereCan(permission)`, never with "is some kind of admin there".
-- **Workspace** `/api/organizations/current/absence-credits`: status, and the admin's answer.
-- **Platform** `/api/platform/absence-credits/requests`.
+- **Workspace** `/api/organizations/current/absence-credits`: status.
+- **Platform** `/api/platform/absence-credits/workspaces`: who uses it.
 
 ## Frontend
 
