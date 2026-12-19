@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+*.log
+
+*.tsbuildinfo
+.DS_Store
+
+*.tsbuildinfo
+.DS_Store
