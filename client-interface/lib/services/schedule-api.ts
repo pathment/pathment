@@ -97,6 +97,7 @@ export interface PlanSlot {
   id: string;
   label: string;
   time: string;
+  days?: 'everyday' | 'weekdays' | 'weekends';
   kind: 'roadmap' | 'recurring' | 'playlist' | 'empty';
   owner: 'mentor' | 'mentee';
   locked: boolean;
@@ -128,12 +129,17 @@ export interface RepeatRule {
   until?: string;
 }
 
-/** A day-shape an admin has published for mentees to take. */
+/**
+ * A day-shape that can be applied to this day. A mentee is offered what an
+ * admin published to mentees; a mentor gets their own (`mine`) and the
+ * workspace's.
+ */
 export interface SelectableTemplate {
   id: string;
   name: string;
   description: string | null;
-  blocks: { label: string; time: string }[];
+  source: 'mine' | 'workspace';
+  blocks: { label: string; time: string; days?: 'everyday' | 'weekdays' | 'weekends' }[];
 }
 
 /** How far through today's plan one mentee is. */
@@ -235,6 +241,6 @@ export const scheduleApi = {
     apiClient.get<{ data: { templates: SelectableTemplate[] } }>(
       `/schedules/board/${menteeId}/templates${clanId ? `?clanId=${clanId}` : ''}`),
   applySelectableTemplate: (menteeId: string, templateId: string, clanId?: string | null) =>
-    apiClient.post<{ data: { added: number; skipped: number } }>(
+    apiClient.post<{ data: { added: number; updated: number; skipped: number } }>(
       `/schedules/board/${menteeId}/apply-template`, { templateId, clanId }),
 };
