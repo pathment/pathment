@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  CalendarClock, Check, ChevronDown, EyeOff, LayoutTemplate, Loader2, Lock, MoreHorizontal,
+  CalendarClock, Check, ChevronDown, EyeOff, Loader2, Lock, MoreHorizontal,
   Play, Plus, Repeat, Route, Settings2, Trash2, Unlock,
 } from 'lucide-react';
 
 import {
   scheduleApi,
   type ChainRoadmapDetail, type PlanBoard, type PlanItem, type PlanSlot,
-  type RepeatRule, type SelectableTemplate,
+  type RepeatRule,
 } from '@/lib/services/schedule-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { Dropdown } from '@/components/shared/Dropdown';
@@ -20,6 +20,7 @@ import { TaskDrawerById } from '@/components/mentor/TaskDrawerById';
 import { AssignTaskDrawer } from '@/components/mentor/AssignTaskDrawer';
 import { taskApi } from '@/lib/services/task-api';
 import { useVideoPlayer } from '@/components/shared/VideoPlayerModal';
+import { DayTemplates } from '@/components/mentee/DayTemplates';
 
 /**
  * A day as blocks you can put things in.
@@ -59,8 +60,6 @@ export function DayPlanner({
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [addingBlock, setAddingBlock] = useState(false);
-  const [templates, setTemplates] = useState<SelectableTemplate[] | null>(null);
-  const [pickingTemplate, setPickingTemplate] = useState(false);
   /**
    * The item being read, in a drawer over the plan.
    *
@@ -97,16 +96,6 @@ export function DayPlanner({
   }, [menteeId, clanId]);
 
   useEffect(() => { void load(); }, [load]);
-
-  // What this workspace offers a mentee to choose from. Quiet on failure: a
-  // missing list just means no button, never an error on their day.
-  useEffect(() => {
-    let live = true;
-    scheduleApi.listSelectableTemplates(menteeId, clanId)
-      .then((r) => { if (live) setTemplates(r.data?.templates ?? []); })
-      .catch(() => { if (live) setTemplates([]); });
-    return () => { live = false; };
-  }, [menteeId, clanId]);
 
   const mark = (id: string, on: boolean) => setBusy((prev) => {
     const next = new Set(prev);
@@ -384,58 +373,15 @@ export function DayPlanner({
             {board.viewer.isOwnerMentee ? 'Add your own block' : 'Add a block'}
           </button>
 
-          {/* Only shown once we know something is on offer, so a workspace that
-              publishes no templates never grows a button that leads nowhere. */}
-          {board.viewer.isOwnerMentee && templates !== null && templates.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setPickingTemplate((v) => !v)}
-              aria-expanded={pickingTemplate}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-600 hover:border-brand-300 hover:text-brand-700 dark:border-slate-700 dark:text-slate-300"
-            >
-              <LayoutTemplate className="h-4 w-4" aria-hidden />
-              Start from a template
-            </button>
-          )}
+          <DayTemplates
+            menteeId={menteeId}
+            clanId={clanId}
+            slots={board.slots}
+            mine={board.viewer.isOwnerMentee}
+            canAssign={board.viewer.canAssign}
+            onApplied={async () => { await load(true); onChanged?.(); }}
+          />
         </div>
-      )}
-
-      {pickingTemplate && templates && templates.length > 0 && (
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {templates.map((t) => (
-            <li key={t.id}>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    const res = await scheduleApi.applySelectableTemplate(menteeId, t.id, clanId);
-                    const added = res.data?.added ?? 0;
-                    toast.success(added
-                      ? `Added ${added} block${added === 1 ? '' : 's'} to your day`
-                      : 'Your day already has those blocks');
-                    setPickingTemplate(false);
-                    await load(true);
-                    onChanged?.();
-                  } catch (e) {
-                    toast.error(extractApiErrorMessage(e, 'Could not add that template'));
-                  }
-                }}
-                className="w-full rounded-2xl border border-slate-200 bg-card p-3.5 text-left transition-colors hover:border-brand-300 dark:border-slate-800"
-              >
-                <p className="text-sm font-semibold text-foreground">{t.name}</p>
-                {t.description && <p className="mt-0.5 text-xs text-muted-foreground">{t.description}</p>}
-                <p className="mt-1.5 font-mono text-[11px] tabular-nums text-muted-foreground">
-                  {t.blocks.map((b) => `${b.time} ${b.label}`).join(' · ')}
-                </p>
-              </button>
-            </li>
-          ))}
-          {/* Says plainly what taking one does, because "apply template" reads
-              like it might replace the day. It never does. */}
-          <li className="sm:col-span-2 text-[11px] text-muted-foreground">
-            Blocks are added to your day. Nothing you or your mentor already set is changed.
-          </li>
-        </ul>
       )}
 
       {/* Work that exists but is not on the day yet. Hidden when there is none,

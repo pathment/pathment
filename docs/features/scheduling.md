@@ -39,6 +39,7 @@ A US-hosted server with PK/IN users means "2:00 PM" is meaningless without a zon
 
 ## Rules & edge cases
 - A block with `kind: 'playlist'` gives a talk with a meal each day: see [Talks](./talks.md).
+- **Templates in the day planner** (`components/mentee/DayTemplates.tsx`, `GET|POST /schedules/board/:menteeId/templates|apply-template`): a mentor planning a mentee's day sees their own templates and every org template, can apply one in a click, and can save the day as a template or update a template from it. Re-applying retimes the mentor's blocks with the same name in place, so work already in a block stays in it, and never touches a block the mentee owns or retimed. A mentee sees only org templates with `menteeSelectable`, and taking one only adds blocks. Tests: `server/tests/mentee/schedule-board.test.js`, `client-interface/tests/day-templates.test.cjs`.
 - A slot is single-use (`taken`/`takenBy`); booking marks it taken and creates a meeting.
 - Cancelling a meeting requires a reason, which is shown to the other party + emailed (see [Notifications](./notifications-and-email.md) - `meeting_cancelled`).
 - Availability slots are de-duplicated per (mentor, date, time).

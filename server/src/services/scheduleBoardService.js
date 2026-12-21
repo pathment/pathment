@@ -57,6 +57,11 @@ function normalizeSlot(slot, index) {
   };
 }
 
+/** A template block's days, read the way templates write them. */
+function templateDays(days) {
+  return ['everyday', 'weekdays', 'weekends'].includes(days) ? days : 'everyday';
+}
+
 /** What this actor may do to this slot, decided once and sent to the client. */
 function slotRights(slot, { isOwnerMentee, canAssign }) {
   const mentorSide = canAssign;
@@ -816,39 +821,58 @@ class ScheduleBoardService {
   }
 
   /**
-   * Day-shapes this mentee may take for themselves.
+   * Which templates this actor may put on this mentee's day, and whether they
+   * are doing it as the mentee or from the mentor's side.
    *
-   * Only org templates an admin has offered. A mentor's private templates and
-   * the programme's own shape stay out of it.
+   * A mentee gets only the org templates an admin offered them. A mentor gets
+   * their own templates and every org template, because they set up the same
+   * day for mentee after mentee. Another mentor's private templates stay out.
    */
-  async selectableTemplates(menteeId, actor, clanId = null) {
+  async _templateChoice(menteeId, actor, clanId) {
     await this._assertCanPlan(actor, menteeId, clanId);
+    const isOwnerMentee = String(actor.id) === String(menteeId);
+    const mentorSide = !isOwnerMentee && await this._canAssign(actor, clanId);
+    const where = mentorSide
+      ? { [Op.or]: [{ source: 'org' }, { source: 'mentor', ownerMentorId: actor.id }] }
+      : { source: 'org', menteeSelectable: true };
+    return { mentorSide, where };
+  }
+
+  /** Day-shapes this actor may apply to this mentee's day. Their own come first. */
+  async selectableTemplates(menteeId, actor, clanId = null) {
+    const { where } = await this._templateChoice(menteeId, actor, clanId);
     const rows = await models.ScheduleTemplate.findAll({
-      where: { source: 'org', menteeSelectable: true },
-      attributes: ['id', 'name', 'description', 'blocks'],
+      where,
+      attributes: ['id', 'name', 'description', 'blocks', 'source'],
       order: [['name', 'ASC']],
     });
-    return rows.map((t) => ({
-      id: t.id,
-      name: t.name,
-      description: t.description,
-      blocks: (Array.isArray(t.blocks) ? t.blocks : []).map((b) => ({ label: b.label, time: b.time })),
-    }));
+    return rows
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        source: t.source === 'mentor' ? 'mine' : 'workspace',
+        blocks: (Array.isArray(t.blocks) ? t.blocks : [])
+          .map((b) => ({ label: b.label, time: b.time, days: templateDays(b.days) })),
+      }))
+      .sort((a, b) => (a.source === b.source ? 0 : a.source === 'mine' ? -1 : 1));
   }
 
   /**
    * Take a template, without losing the day you already have.
    *
-   * This MERGES. A block already sitting at that time is left exactly as it is,
-   * so choosing a template can never overwrite something a mentor set — the
-   * worst it can do is add blocks the mentee then removes. Everything it adds
-   * is theirs, so a later "apply to all" from a mentor leaves it alone too.
+   * This MERGES. A mentee taking one only ever adds blocks, so it can never
+   * overwrite something a mentor set, and everything it adds is theirs.
+   *
+   * A mentor applies their own shape, so the blocks it adds are the mentor's,
+   * and applying it again after editing it brings the day back in line: a
+   * mentor-owned block with the same name is retimed in place (same id, so the
+   * work in it stays put) instead of a second copy being added. A block the
+   * mentee owns, or has retimed themselves, is never touched.
    */
   async applyTemplate(menteeId, templateId, actor, clanId = null) {
-    await this._assertCanPlan(actor, menteeId, clanId);
-    const template = await models.ScheduleTemplate.findOne({
-      where: { id: templateId, source: 'org', menteeSelectable: true },
-    });
+    const { mentorSide, where } = await this._templateChoice(menteeId, actor, clanId);
+    const template = await models.ScheduleTemplate.findOne({ where: { [Op.and]: [{ id: templateId }, where] } });
     if (!template) throw new NotFoundError('That template is not available to choose');
 
     let row = await this._scheduleRow(menteeId, clanId);
@@ -860,25 +884,45 @@ class ScheduleBoardService {
     if (row.clanId) await clanLifecycleService.assertClanWritable(row.clanId);
 
     const slots = (Array.isArray(row.schedule) ? row.schedule : []).map(normalizeSlot);
-    const taken = new Set(slots.map((s) => `${s.time}|${String(s.label || '').toLowerCase()}`));
-    const added = [];
-    for (const block of (Array.isArray(template.blocks) ? template.blocks : [])) {
+    const blocks = Array.isArray(template.blocks) ? template.blocks : [];
+    const nameOf = (label) => String(label || '').trim().toLowerCase();
+    const taken = new Set(slots.map((s) => `${s.time}|${nameOf(s.label)}`));
+    let added = 0;
+    let updated = 0;
+    for (const block of blocks) {
       const label = String(block.label || '').trim();
       const time = String(block.time || '').trim();
+      const days = templateDays(block.days);
       if (!label || !/^\d{2}:\d{2}$/.test(time)) continue;
-      if (taken.has(`${time}|${label.toLowerCase()}`)) continue;
-      const slot = {
+
+      if (mentorSide) {
+        const same = slots.filter((s) => nameOf(s.label) === nameOf(label));
+        if (same.length) {
+          const index = slots.findIndex((s) => nameOf(s.label) === nameOf(label)
+            && s.owner === 'mentor' && !s.editedByMentee);
+          const slot = slots[index];
+          if (slot && (slot.time !== time || (slot.days || 'everyday') !== days)) {
+            slots[index] = { ...slot, time, days };
+            updated += 1;
+          }
+          continue;
+        }
+      } else if (taken.has(`${time}|${nameOf(label)}`)) {
+        continue;
+      }
+
+      slots.push({
         id: `slot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        label, time, days: 'everyday', kind: 'empty',
-        owner: 'mentee', locked: false, editedByMentee: false, hiddenOn: null,
-      };
-      slots.push(slot);
-      taken.add(`${time}|${label.toLowerCase()}`);
-      added.push(slot);
+        label, time, days, kind: 'empty',
+        owner: mentorSide ? 'mentor' : 'mentee',
+        locked: false, editedByMentee: false, hiddenOn: null,
+      });
+      taken.add(`${time}|${nameOf(label)}`);
+      added += 1;
     }
     slots.sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
     await this._save(row, slots);
-    return { added: added.length, skipped: (template.blocks || []).length - added.length, templateId };
+    return { added, updated, skipped: blocks.length - added - updated, templateId };
   }
 
   /**

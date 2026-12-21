@@ -769,6 +769,117 @@ describe('the day planner', () => {
     });
   });
 
+  /**
+   * A mentor sets up the same day for mentee after mentee. Their own templates,
+   * and the workspace's, are one click away in the day drawer, and can be
+   * applied again after they change.
+   */
+  describe('a mentor applying a template', () => {
+    let mine, theirs, workspace;
+
+    beforeEach(async () => {
+      mine = await models.ScheduleTemplate.create({
+        name: 'Core team day', source: 'mentor', ownerMentorId: mentor.id, createdBy: mentor.id,
+        blocks: [
+          { label: 'Soft Skill Labs', time: '08:00', days: 'everyday' },
+          { label: 'Weekend Virality', time: '09:00', days: 'weekends' },
+        ],
+      });
+      theirs = await models.ScheduleTemplate.create({
+        name: 'Someone else’s day', source: 'mentor', ownerMentorId: outsiderMentor.id, createdBy: outsiderMentor.id,
+        blocks: [{ label: 'Private block', time: '07:00' }],
+      });
+      workspace = await models.ScheduleTemplate.create({
+        name: 'Programme shape', source: 'org', menteeSelectable: false, createdBy: admin.id,
+        blocks: [{ label: 'Cohort block', time: '12:00' }],
+      });
+    });
+
+    it('offers the mentor their own templates and the workspace’s, never another mentor’s', async () => {
+      const list = await board.selectableTemplates(mentee.id, mentor, clan.id);
+      expect(list.map((t) => t.name)).toEqual(['Core team day', 'Programme shape']);
+      expect(list.find((t) => t.id === mine.id).source).toBe('mine');
+      expect(list.find((t) => t.id === workspace.id).source).toBe('workspace');
+    });
+
+    it('still offers a mentee only what an admin published to them', async () => {
+      const list = await board.selectableTemplates(mentee.id, mentee, clan.id);
+      expect(list.map((t) => t.id)).not.toContain(mine.id);
+      expect(list.map((t) => t.id)).not.toContain(workspace.id);
+    });
+
+    it('adds the template’s blocks as the mentor’s, with their days', async () => {
+      const result = await board.applyTemplate(mentee.id, mine.id, mentor, clan.id);
+      expect(result.added).toBe(2);
+
+      const after = await board.board(mentee.id, { clanId: clan.id }, mentor);
+      const labs = after.slots.find((s) => s.label === 'Soft Skill Labs');
+      expect(labs.owner).toBe('mentor');
+      expect(labs.time).toBe('08:00');
+      expect(after.slots.find((s) => s.label === 'Weekend Virality').days).toBe('weekends');
+    });
+
+    it('lets the mentor apply a workspace template that is not offered to mentees', async () => {
+      const result = await board.applyTemplate(mentee.id, workspace.id, mentor, clan.id);
+      expect(result.added).toBe(1);
+    });
+
+    it('refuses another mentor’s private template', async () => {
+      await expect(board.applyTemplate(mentee.id, theirs.id, mentor, clan.id))
+        .rejects.toThrow(/not available to choose/i);
+    });
+
+    it('retimes the mentor’s blocks by name when an edited template is applied again', async () => {
+      await board.applyTemplate(mentee.id, mine.id, mentor, clan.id);
+      const firstLabs = (await board.board(mentee.id, { clanId: clan.id }, mentor))
+        .slots.find((s) => s.label === 'Soft Skill Labs');
+
+      await mine.update({
+        blocks: [
+          { label: 'Soft Skill Labs', time: '08:30', days: 'weekdays' },
+          { label: 'Weekend Virality', time: '09:00', days: 'weekends' },
+          { label: 'Evening reflection', time: '20:00', days: 'everyday' },
+        ],
+      });
+      const again = await board.applyTemplate(mentee.id, mine.id, mentor, clan.id);
+      expect(again).toMatchObject({ added: 1, updated: 1 });
+
+      const after = await board.board(mentee.id, { clanId: clan.id }, mentor);
+      const labs = after.slots.filter((s) => s.label === 'Soft Skill Labs');
+      expect(labs).toHaveLength(1);
+      // Same block, so the work already in it stays in it.
+      expect(labs[0].id).toBe(firstLabs.id);
+      expect(labs[0].time).toBe('08:30');
+      expect(labs[0].days).toBe('weekdays');
+    });
+
+    it('never retimes a block the mentee owns or moved', async () => {
+      await board.applyTemplate(mentee.id, mine.id, mentor, clan.id);
+      const labs = (await board.board(mentee.id, { clanId: clan.id }, mentor))
+        .slots.find((s) => s.label === 'Soft Skill Labs');
+      await board.updateSlot(mentee.id, labs.id, { time: '07:15' }, mentee, clan.id);
+      await board.addSlot(mentee.id, { label: 'Weekend Virality', time: '11:00' }, mentee, clan.id);
+
+      await mine.update({
+        blocks: [
+          { label: 'Soft Skill Labs', time: '08:30' },
+          { label: 'Weekend Virality', time: '10:00', days: 'weekends' },
+        ],
+      });
+      const again = await board.applyTemplate(mentee.id, mine.id, mentor, clan.id);
+      expect(again.updated).toBe(1);
+
+      const after = await board.board(mentee.id, { clanId: clan.id }, mentor);
+      expect(after.slots.find((s) => s.id === labs.id).time).toBe('07:15');
+      expect(after.slots.find((s) => s.label === 'Weekend Virality' && s.owner === 'mentee').time).toBe('11:00');
+    });
+
+    it('refuses a mentor outside the clan', async () => {
+      await expect(board.applyTemplate(mentee.id, workspace.id, outsiderMentor, clan.id))
+        .rejects.toThrow(/cannot change this plan/i);
+    });
+  });
+
   it('leaves a mentee with no schedule row with an empty, usable day', async () => {
     await schedule.destroy();
     const b = await board.board(mentee.id, { clanId: clan.id }, mentee);
