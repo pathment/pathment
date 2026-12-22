@@ -91,7 +91,10 @@ EXTENSION_HANDLED: 'extension_handled',
   POOL_ATTENTION: 'pool_attention',
   POOL_OUTCOME: 'pool_outcome',
   // Mentor: candidates were selected and are headed for your clan.
-  POOL_INCOMING_MENTEES: 'pool_incoming_mentees'
+  POOL_INCOMING_MENTEES: 'pool_incoming_mentees',
+  // A selection round's mentors and admins: a candidate finished a course on
+  // Edorax. Nobody hands it in, so without this nobody hears.
+  ROUND_COURSE_COMPLETED: 'round_course_completed'
 };
 
 // Which role's "hat" a notification concerns, so the bell + list can scope to the
@@ -344,6 +347,15 @@ const NOTIFICATION_MATRIX = {
   },
   // Mentor: selected candidates are suggested for their clan, so they can get
   // ready before the placement lands (which sends its own new-mentee notice).
+  // Once per course task, to the round's mentors (mentor bell) and the
+  // programme's round admins (admin bell). Governed by the same switch as
+  // "A mentee submits a task": finishing a course is the hand-in.
+  [NOTIFICATION_EVENTS.ROUND_COURSE_COMPLETED]: {
+    type: 'task',
+    audience: 'mentor',
+    preferenceKey: 'task_submitted',
+    channels: { inApp: true, email: true, chat: false }
+  },
   [NOTIFICATION_EVENTS.POOL_INCOMING_MENTEES]: {
     type: 'system',
     audience: 'mentor',

@@ -369,3 +369,39 @@ describe('a round that has moved is not two rounds', () => {
     expect((await poolCandidateService.myPools(user.id)).map((r) => r.pool.id)).toContain(pool.id);
   });
 });
+
+describe('a candidate finishing a course in the round', () => {
+  it('tells the round\'s mentors and the programme\'s admins, each in their own area, once', async () => {
+    const orchestrator = require('../../src/services/notificationOrchestrator');
+    const { NOTIFICATION_EVENTS } = require('../../src/config/notificationMatrix');
+    const courseService = require('../../src/services/courseService');
+    const { clan, user, task } = await roundWithCandidate();
+    const progAdmin = await seed.createMentor({ email: 'round-admin@test.com' });
+    await models.RoleAssignment.create({ userId: progAdmin.id, role: 'program_admin', scopeType: 'program', scopeId: ctx.program.id });
+    await task.update({ status: 'completed' });
+
+    orchestrator.dispatch.mockClear();
+    const row = { courseTitle: 'Code Foundations', totalLessons: 57, completedLessons: 57 };
+    await courseService._tellRound(row, task);
+    await courseService._tellRound(row, task); // a second sync: the dedupe key is the task
+
+    const told = orchestrator.dispatch.mock.calls.map(([n]) => n).filter((n) => n.eventKey === NOTIFICATION_EVENTS.ROUND_COURSE_COMPLETED);
+    const mentorCall = told.find((n) => n.payload.actionUrl.startsWith('/mentor/'));
+    const adminCall = told.find((n) => n.payload.actionUrl.startsWith('/admin/'));
+    expect(mentorCall.recipients.map((r) => r.userId)).toContain(ctx.mentor.id);
+    expect(mentorCall.payload.actionUrl).toBe(`/mentor/review?clan=${clan.id}&mentee=${user.id}`);
+    expect(adminCall.recipients.map((r) => r.userId)).toEqual(expect.arrayContaining([progAdmin.id]));
+    expect(adminCall.recipients.map((r) => r.userId)).not.toContain(ctx.mentor.id);
+    expect(mentorCall.payload.title).toMatch(/completed “Code Foundations”/);
+    expect(mentorCall.dedupe).toEqual({ relatedEntityType: 'round_course_completed', relatedEntityId: task.id });
+  });
+
+  it('says nothing while the finish has not landed on the task', async () => {
+    const orchestrator = require('../../src/services/notificationOrchestrator');
+    const courseService = require('../../src/services/courseService');
+    const { task } = await roundWithCandidate();
+    orchestrator.dispatch.mockClear();
+    await courseService._tellRound({ courseTitle: 'Code Foundations' }, task);
+    expect(orchestrator.dispatch).not.toHaveBeenCalled();
+  });
+});

@@ -10,7 +10,8 @@ const authzService = require('./authzService');
 const buildmentClient = require('./buildmentClient');
 const { resolveMenteeClanId } = require('./menteeClanScope');
 const { VISIBLE_MEMBERSHIP_STATUSES } = require('../config/membership');
-const { isProgrammeClan } = require('../config/clanKinds');
+const { isProgrammeClan, isPoolClan } = require('../config/clanKinds');
+const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 const { requireWorkspaceId } = require('../utils/workspaceExecution');
 const { PERMISSIONS } = require('../config/permissions');
 const {
@@ -878,6 +879,7 @@ class CourseService {
     if (finished && ['assigned', 'not_started', 'in_progress', 'revision_needed'].includes(task.status)) {
       await this._completeTask(row, task);
       await this._reflectOnPool(task);
+      await this._tellRound(row, task);
       return;
     }
     const started = row.overallProgress > 0 || row.progressStatus === 'IN_PROGRESS';
@@ -947,6 +949,71 @@ class CourseService {
     } catch (error) {
       logger.warn('Course task could not be auto-completed', { taskId: task.id, message: error.message });
       await task.reload().catch(() => {});
+    }
+  }
+
+  /**
+   * A candidate in a selection round finished a course. Nobody hands a course
+   * in, so without this the round's people never hear: its mentors (in the
+   * mentor area) and the programme's round admins (in the admin area) are
+   * told who finished what, and whether it completed or still needs an
+   * approval. Once per task. Never fatal: the task is already where it is.
+   */
+  async _tellRound(row, task) {
+    try {
+      // Only once the finish landed on the task: completed, or handed in for approval.
+      if (!task.clanId || !['completed', 'submitted'].includes(task.status)) return;
+      const clan = await models.Clan.findByPk(task.clanId, { attributes: ['id', 'name', 'kind', 'programId', 'createdBy'] });
+      if (!clan || !isPoolClan(clan)) return;
+
+      const mentorRows = await models.ClanMembership.findAll({
+        where: { clanId: clan.id, role: { [Op.in]: ['lead_mentor', 'co_mentor', 'core_team'] }, status: { [Op.in]: VISIBLE_MEMBERSHIP_STATUSES } },
+        attributes: ['userId'],
+      });
+      const mentors = new Set(mentorRows.map((m) => m.userId));
+      if (task.mentorId) mentors.add(task.mentorId);
+      mentors.delete(task.menteeId);
+      const { holdersOf } = require('./poolWorkEvents');
+      const admins = (await holdersOf({ programId: clan.programId, createdById: clan.createdBy }, PERMISSIONS.POOL_REVIEW))
+        .filter((id) => id && id !== task.menteeId && !mentors.has(id));
+      if (!mentors.size && !admins.length) return;
+
+      const mentee = await models.User.findByPk(task.menteeId, { attributes: ['firstName', 'lastName'] });
+      const who = mentee ? `${mentee.firstName || ''} ${mentee.lastName || ''}`.trim() || 'A candidate' : 'A candidate';
+      const course = row.courseTitle || 'a course';
+      const completed = task.status === 'completed';
+      const lessons = row.totalLessons ? ` (${row.completedLessons ?? row.totalLessons}/${row.totalLessons} lessons)` : '';
+      const payload = (actionUrl) => ({
+        title: `${who} completed “${course}”`,
+        message: completed
+          ? `${who} finished the course on Edorax${lessons} in ${clan.name}. The task is marked complete, so they are ready for your decision.`
+          : `${who} finished the course on Edorax${lessons} in ${clan.name}. The task is waiting for your approval.`,
+        actionUrl,
+        actionLabel: 'Open candidate',
+        relatedEntityType: 'assigned_task',
+        relatedEntityId: task.id,
+        emailSubject: `${who} completed “${course}” in ${clan.name}`,
+        clanId: clan.id,
+      });
+      const orchestrator = require('./notificationOrchestrator');
+      if (mentors.size) {
+        await orchestrator.dispatch({
+          eventKey: NOTIFICATION_EVENTS.ROUND_COURSE_COMPLETED,
+          recipients: [...mentors].map((userId) => ({ userId })),
+          payload: payload(`/mentor/review?clan=${clan.id}&mentee=${task.menteeId}`),
+          dedupe: { relatedEntityType: 'round_course_completed', relatedEntityId: task.id },
+        });
+      }
+      if (admins.length) {
+        await orchestrator.dispatch({
+          eventKey: NOTIFICATION_EVENTS.ROUND_COURSE_COMPLETED,
+          recipients: admins.map((userId) => ({ userId })),
+          payload: payload(`/admin/pools/rounds/${clan.id}?tab=candidates&mentee=${task.menteeId}`),
+          dedupe: { relatedEntityType: 'round_course_completed_admin', relatedEntityId: task.id },
+        });
+      }
+    } catch (error) {
+      logger.warn('Round not told about a finished course', { taskId: task.id, message: error.message });
     }
   }
 
