@@ -653,41 +653,6 @@
     },
     {
       "method": "POST",
-      "path": "/changelog",
-      "calledFrom": [
-        "src/features/admin-intake-extras/api.ts"
-      ]
-    },
-    {
-      "method": "DELETE",
-      "path": "/changelog/:param",
-      "calledFrom": [
-        "src/features/admin-intake-extras/api.ts"
-      ]
-    },
-    {
-      "method": "PATCH",
-      "path": "/changelog/:param",
-      "calledFrom": [
-        "src/features/admin-intake-extras/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/changelog/import",
-      "calledFrom": [
-        "src/features/admin-intake-extras/api.ts"
-      ]
-    },
-    {
-      "method": "GET",
-      "path": "/changelog/manage",
-      "calledFrom": [
-        "src/features/admin-intake-extras/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
       "path": "/changelog/seen",
       "calledFrom": [
         "src/features/admin-intake-extras/api.ts"
@@ -1338,13 +1303,6 @@
       "calledFrom": [
         "src/features/mentor-points/api.ts",
         "src/features/points/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/gamification/setup-badges",
-      "calledFrom": [
-        "src/features/admin-badges/api.ts"
       ]
     },
     {
