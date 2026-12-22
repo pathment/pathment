@@ -30,3 +30,21 @@ test('the header has one select-all box, half-ticked when some are picked', () =
 test('the bulk actions show once something is picked, not before', () => {
   assert.match(source, /pickedCount > 0 && \(\s*<BulkBar/);
 });
+
+test('the bulk actions float at the bottom of the screen, so they stay in reach while scrolling', () => {
+  const bar = source.slice(source.indexOf('function BulkBar'));
+  assert.match(bar, /createPortal\(/, 'the bar is portalled out of the list');
+  assert.match(bar, /document\.body/);
+  assert.match(bar, /fixed inset-x-0 bottom-20/, 'pinned to the bottom of the viewport');
+  assert.match(bar, /role="toolbar"/);
+});
+
+test('the floating bar can select everything, since the header box may be scrolled away', () => {
+  const bar = source.slice(source.indexOf('function BulkBar'));
+  assert.match(bar, /!allChosen && \(/);
+  assert.match(bar, /Select all \{total\}/);
+});
+
+test('the list keeps room at its end so the floating bar never hides the last row', () => {
+  assert.match(source, /pickedCount > 0 && <div className="h-20 max-lg:h-36" aria-hidden \/>/);
+});
