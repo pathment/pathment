@@ -35,6 +35,7 @@ import { OpenSourceOrgPicker } from '@/components/shared/OpenSourceOrgPicker';
 import type { OpenSourceOrg } from '@/lib/services/open-source-orgs-api';
 import { TalkPicker } from '@/components/shared/TalkPicker';
 import type { TalkItem } from '@/lib/services/talks-api';
+import { suggestTaskTitle, followSuggestedTitle } from '@/lib/tasks/suggested-title';
 import { useClan, ALL_CLANS, isHistoricalCohortClan } from '@/lib/context/ClanContext';
 import { useScrollLock } from '@/lib/hooks/useScrollLock';
 
@@ -249,6 +250,7 @@ export function AssignTaskDrawer({
   const [tracks, setTracks] = useState<Track[]>([]);
   const [openSourceOrgs, setOpenSourceOrgs] = useState<OpenSourceOrg[]>([]);
   const [talks, setTalks] = useState<TalkItem[]>([]);
+  const [talkPlaylist, setTalkPlaylist] = useState('');
 
   // Interview type: pick a kit + per-assignment options (retake / camera / AI).
   const [kits, setKits] = useState<InterviewKitSummary[]>([]);
@@ -346,6 +348,23 @@ export function AssignTaskDrawer({
   const invalidate = useInvalidate();
   const [courseId, setCourseId] = useState('');
   const selectedCourse = courses.find((c) => c.courseId === courseId) || null;
+  // The title follows what is picked (kit, quiz, course, group, talks, orgs)
+  // until the mentor writes their own; clearing it lets it follow again.
+  const suggestedTitle = suggestTaskTitle({
+    type,
+    interviewKit: selectedKit?.title,
+    quiz: selectedQuizKit?.title,
+    course: selectedCourse?.title,
+    discussion: linkedDiscussion?.scenarioTitle,
+    talks: talks.map((t) => t.title),
+    playlist: talkPlaylist,
+    openSourceOrgs: openSourceOrgs.map((o) => o.name),
+  });
+  const lastSuggestedTitle = useRef('');
+  useEffect(() => {
+    setTitle((current) => followSuggestedTitle(current, lastSuggestedTitle.current, suggestedTitle));
+    lastSuggestedTitle.current = suggestedTitle;
+  }, [suggestedTitle]);
   // Part of a course (a week's modules) instead of all of it, and whether it is
   // required. No modules picked = the whole course, exactly as before. A
   // level's work in a selection round always takes the whole course.
@@ -925,7 +944,6 @@ export function AssignTaskDrawer({
                         onChange={(e) => {
                           setDiscussionGroupId(e.target.value);
                           const picked = discussionOptions.find((option) => option.id === e.target.value);
-                          if (picked && !title.trim()) setTitle(`Discuss: ${picked.scenarioTitle}`);
                           setScenarioText(picked?.scenarioPrompt ?? '');
                           setScenarioPicked(picked?.scenarioPrompt ?? '');
                           // The deadline follows the group: its close, or a date moved
@@ -963,9 +981,8 @@ export function AssignTaskDrawer({
                     value={talks}
                     onChange={(selectedTalks, playlistTitle) => {
                       setTalks(selectedTalks || []);
-                      if (!title.trim() && Array.isArray(selectedTalks) && selectedTalks.length > 0) {
-                        setTitle(`Watch: ${playlistTitle || selectedTalks[0].title}`);
-                      }
+                      if (playlistTitle) setTalkPlaylist(playlistTitle);
+                      else if (!selectedTalks?.length) setTalkPlaylist('');
                     }}
                   />
                 </div>
@@ -1056,8 +1073,6 @@ export function AssignTaskDrawer({
                             if (picked.courseId !== courseId) setModuleKeys([]);
                             setCourseId(picked.courseId);
                             setCourseErrors({});
-                            // Title follows the course unless the mentor wrote their own.
-                            if (!title.trim() || courses.some((c) => c.title === title.trim())) setTitle(picked.title);
                           }}
                         />
                         {mode === 'bulk' && selectedCourse && selectedCourse.availableSeats !== null && selected.size > selectedCourse.availableSeats && (
