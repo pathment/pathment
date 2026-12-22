@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
-  CalendarClock, CheckCircle2, CheckSquare, ChevronDown, ChevronRight, ClipboardCheck, Loader2, Lock, Pencil, Plus, X,
+  CalendarClock, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Loader2, Lock, Pencil, Plus, X,
 } from 'lucide-react';
 import { scheduleApi, type PlanBoard, type PlanItem, type PlanSlot } from '@/lib/services/schedule-api';
 import { qk, useApiQuery } from '@/lib/query';
@@ -150,8 +150,8 @@ export function TodayTimeline<P extends Pending>({
 
   // ── Selecting several tasks at once ──────────────────────────────────────
   // Only open, mentor-given work can be picked: a submission waits for its
-  // review, finished work is history, and their own to-dos are theirs.
-  const [selecting, setSelecting] = useState(false);
+  // review, finished work is history, and their own to-dos are theirs. The
+  // tick boxes are always shown; the bulk actions appear once one is ticked.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const selectable = useMemo(
     () => (readOnly ? [] : openTasks.filter((t) => t.status !== 'cancelled' && !t.selfAssigned)),
@@ -166,17 +166,26 @@ export function TodayTimeline<P extends Pending>({
   const chosen = useMemo(() => [...picked].filter((id) => selectableIds.has(id)), [picked, selectableIds]);
   const chosenSubs = useMemo(() => approvable.filter((p) => picked.has(p.submissionId)), [picked, approvable]);
   const everything = selectable.length + approvable.length;
-  const allChosen = everything > 0 && chosen.length + chosenSubs.length === everything;
+  const pickedCount = chosen.length + chosenSubs.length;
+  const allChosen = everything > 0 && pickedCount === everything;
+  const toggleAll = () => setPicked(allChosen ? new Set() : new Set([
+    ...selectable.map((t) => t.id), ...approvable.map((p) => p.submissionId),
+  ]));
   const pick = (id: string) => setPicked((cur) => {
     const next = new Set(cur);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
-  const stopSelecting = () => { setSelecting(false); setPicked(new Set()); };
+  const clearPicked = () => setPicked(new Set());
+  // A row that cannot be picked keeps the tick box's space, so the list lines
+  // up, except under Completed, where nothing can be picked.
+  const unpickable = (key: string, row: ReactNode, className?: string) => (everything > 0 && filter !== 'done'
+    ? <div key={key} className={`flex items-center gap-2 ${className ?? ''}`}><span className="h-4 w-4 shrink-0" aria-hidden /><div className="min-w-0 flex-1">{row}</div></div>
+    : <div key={key} className={className}>{row}</div>);
 
-  /** A submission waiting for review, with a tick box while selecting. */
+  /** A submission waiting for review, with its tick box when it can be approved in bulk. */
   const pendingRow = (p: P, index: number, key: string) => {
-    if (!selecting || !approvableIds.has(p.submissionId)) return <div key={key}>{renderPending(p, index)}</div>;
+    if (!approvableIds.has(p.submissionId)) return unpickable(key, renderPending(p, index));
     const on = picked.has(p.submissionId);
     return (
       <div key={key} className="flex items-center gap-2">
@@ -190,9 +199,9 @@ export function TodayTimeline<P extends Pending>({
     );
   };
 
-  /** A task row, with a tick box in front of it while selecting. */
+  /** A task row, with its tick box when it can be picked. */
   const taskRow = (t: Task, className?: string) => {
-    if (!selecting || !selectableIds.has(t.id)) return <div key={t.id} className={className}>{renderTaskRow(t)}</div>;
+    if (!selectableIds.has(t.id)) return unpickable(t.id, renderTaskRow(t), className);
     const on = picked.has(t.id);
     return (
       <div key={t.id} className={`flex items-center gap-2 ${className ?? ''}`}>
@@ -219,13 +228,13 @@ export function TodayTimeline<P extends Pending>({
     if (t) return taskRow(t, done ? 'opacity-70' : undefined);
     // A plan item the review list does not carry (a personal to-do, or work
     // from another clan): a quiet row, enough to talk about it.
-    return (
-      <div key={item.id} className="flex items-center gap-2.5 rounded-xl border border-dashed border-slate-200 px-3 py-2.5 dark:border-slate-700">
+    return unpickable(item.id, (
+      <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-slate-200 px-3 py-2.5 dark:border-slate-700">
         {done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" /> : <span className="h-4 w-4 shrink-0 rounded-full border-2 border-slate-300" />}
         <span className={`min-w-0 flex-1 truncate text-sm ${done ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-slate-200'}`}>{item.title}</span>
         <span className="shrink-0 text-[11px] text-muted-foreground">{item.kind === 'personal' ? 'Their own to-do' : 'Plan item'}</span>
       </div>
-    );
+    ));
   };
 
   const toggle = (id: string) => setExpanded((cur) => {
@@ -255,14 +264,13 @@ export function TodayTimeline<P extends Pending>({
             )}
             <div className="ml-auto flex items-center gap-1">
               {everything > 0 && (
-                <button type="button" onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
-                  aria-pressed={selecting}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${selecting
-                    ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-brand-700 dark:text-slate-300 dark:hover:bg-white/5'}`}
-                  title="Pick several to approve, move, re-date, cancel or remove together">
-                  <CheckSquare className="h-3.5 w-3.5" />{selecting ? 'Done' : 'Select'}
-                </button>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-brand-700 dark:text-slate-300 dark:hover:bg-white/5"
+                  title="Pick all to approve, move, re-date, cancel or remove together">
+                  <input type="checkbox" checked={allChosen} onChange={toggleAll} aria-label="Select all work"
+                    ref={(el) => { if (el) el.indeterminate = !allChosen && pickedCount > 0; }}
+                    className="h-4 w-4 rounded border-slate-300 accent-brand-600" />
+                  All
+                </label>
               )}
               {!readOnly && !noPlan && (
                 <button type="button" onClick={() => setPlanOpen(true)}
@@ -319,22 +327,18 @@ export function TodayTimeline<P extends Pending>({
               <ActiveFilters parts={[typeLabel(kind)]} onClear={() => setKind('all')} />
             </div>
           )}
-          {selecting && (
+          {pickedCount > 0 && (
             <BulkBar
               count={chosen.length}
               total={everything}
-              allChosen={allChosen}
-              onToggleAll={() => setPicked(allChosen ? new Set() : new Set([
-                ...selectable.map((t) => t.id), ...approvable.map((p) => p.submissionId),
-              ]))}
               ids={chosen}
               subs={chosenSubs}
               titleOf={(id) => { const t = byId.get(id); return t?.roadmapTask?.title || t?.title || 'Task'; }}
               slots={slots}
               clanId={clanId}
               menteeFirst={first_}
-              onDone={async () => { stopSelecting(); await onChanged?.(); void refetch(); }}
-              onClose={stopSelecting}
+              onDone={async () => { clearPicked(); await onChanged?.(); void refetch(); }}
+              onClose={clearPicked}
             />
           )}
         </div>
@@ -510,8 +514,8 @@ const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
  * endpoint the row's own buttons use, so the rules (who may, which statuses)
  * stay the server's, and a task that refuses is counted, never hidden.
  */
-function BulkBar({ count, total, allChosen, onToggleAll, ids, subs, titleOf, slots, clanId, menteeFirst, onDone, onClose }: {
-  count: number; total: number; allChosen: boolean; onToggleAll: () => void;
+function BulkBar({ count, total, ids, subs, titleOf, slots, clanId, menteeFirst, onDone, onClose }: {
+  count: number; total: number;
   ids: string[]; subs: Pending[]; titleOf: (id: string) => string;
   slots: PlanSlot[]; clanId: string | null; menteeFirst: string;
   onDone: () => Promise<void>; onClose: () => void;
@@ -587,12 +591,7 @@ function BulkBar({ count, total, allChosen, onToggleAll, ids, subs, titleOf, slo
 
   return (
     <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2 dark:border-brand-500/30 dark:bg-brand-500/10">
-      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
-        <input type="checkbox" checked={allChosen} onChange={onToggleAll}
-          ref={(el) => { if (el) el.indeterminate = !allChosen && count > 0; }}
-          className="h-4 w-4 rounded border-slate-300 accent-brand-600" />
-        {picked === 0 ? `Select all ${total}` : `${picked} of ${total} selected`}
-      </label>
+      <span className="text-xs font-medium text-slate-700 dark:text-slate-200">{picked} of {total} selected</span>
 
       <div className="ml-auto flex flex-wrap items-center gap-1.5">
         {subs.length > 0 && (
@@ -648,7 +647,7 @@ function BulkBar({ count, total, allChosen, onToggleAll, ids, subs, titleOf, slo
         <button type="button" disabled={none || !!busy} onClick={remove} className={`${btn} bg-rose-600 text-white hover:bg-rose-700`}>
           {busy === 'remove' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Remove
         </button>
-        <button type="button" onClick={onClose} aria-label="Stop selecting" title="Stop selecting"
+        <button type="button" onClick={onClose} aria-label="Clear selection" title="Clear selection"
           className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 dark:hover:bg-white/10">
           <X className="h-3.5 w-3.5" />
         </button>
