@@ -197,7 +197,7 @@ export default function MentorCertificatesPage() {
       await downloadCertificateAsPng(cert.template, data, `${name}.png`, badge);
       toast.success('Certificate downloaded!');
     } catch {
-      toast.error('Download failed — please try again');
+      toast.error('Download failed. Please try again.');
     } finally {
       setDownloadingId(null);
     }
@@ -729,7 +729,7 @@ export default function MentorCertificatesPage() {
         const excluded = res.data?.skippedNoCertificate ?? 0;
         if (issued === 0 && !excluded) toast.info('Everyone selected already has this certificate.');
         else toast.success(skipped > 0
-          ? `Sent ${issued} certificate(s) — ${excluded} no certificate, ${skipped - excluded} already issued`
+          ? `Sent ${issued} certificate(s): ${excluded} no certificate, ${skipped - excluded} already issued`
           : `Sent ${issued} certificate(s)`);
         setSelectedIds(new Set());
         setRefreshKey(prev => prev + 1);
@@ -1346,7 +1346,7 @@ export default function MentorCertificatesPage() {
                       <span className="text-[11px] font-semibold text-foreground">
                         {pendingReviewCount > 0
                           ? `${pendingReviewCount} grade${pendingReviewCount === 1 ? '' : 's'} still need your sign-off.`
-                          : 'Signed off — waiting for an admin to approve.'}
+                          : 'Signed off. Waiting for an admin to approve.'}
                       </span>
                     </div>
                   )}
@@ -1393,7 +1393,7 @@ export default function MentorCertificatesPage() {
                         <div className="space-y-1">
                           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Keywords / Tech Stack</p>
                           {kws.length === 0 ? (
-                            <p className="text-[11px] text-amber-600 font-semibold italic">No keywords — AI uses hard constraints only.</p>
+                            <p className="text-[11px] text-amber-600 font-semibold italic">No keywords. AI uses hard constraints only.</p>
                           ) : (
                             <div className="flex flex-wrap gap-1">
                               {kws.map((kw: string) => (
@@ -1574,7 +1574,7 @@ function ReviewRoundBanner({
             : <Lock className="w-4 h-4 shrink-0 text-amber-500" />}
         <span className="text-xs font-bold text-foreground">
           {reviewing
-            ? 'Grades unlocked — change any badge below, then verify the ones you have checked'
+            ? 'Grades unlocked. Change any badge below, then verify the ones you have checked'
             : done
               ? `All ${total} grades signed off`
               : `${pending} of ${total} grades need your review`}
@@ -1630,7 +1630,7 @@ function ReviewRoundBanner({
             <div className="mt-2">
             {clan.canSend ? (
               <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2 py-0.5 font-bold text-emerald-600">
-                <CheckCircle2 className="w-2.5 h-2.5" /> Approved — you can send
+                <CheckCircle2 className="w-2.5 h-2.5" /> Approved, you can send
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-lg bg-muted px-2 py-0.5 font-semibold text-muted-foreground">

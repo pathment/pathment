@@ -111,7 +111,7 @@ function certificateAwardedEmail({ firstName, lastName, templateName, tier, tier
 
           <div style="padding: 32px 24px; text-align: center;">
             <div style="margin-bottom: 24px;">
-              <span style="font-size: 24px; font-weight: 800; color: #1e293b; display: block; margin-bottom: 8px;">Congratulations, ${escHtml(firstName)}! 🎉</span>
+              <span style="font-size: 24px; font-weight: 800; color: #1e293b; display: block; margin-bottom: 8px;">Congratulations, ${escHtml(firstName)}</span>
               <p style="font-size: 14px; color: #64748b; margin: 0; font-weight: 500;">You have successfully earned a new program credential.</p>
             </div>
 

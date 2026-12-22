@@ -129,7 +129,7 @@ export default function MenteeCertificatesPage() {
       toast.success("Certificate downloaded!");
     } catch (err: any) {
       console.error(err);
-      toast.error("Download failed — please try again");
+      toast.error("Download failed. Please try again.");
     } finally {
       setDownloading(null);
     }

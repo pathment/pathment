@@ -24,7 +24,7 @@ export default function MenteeDailyLog() {
     menteeClans.find((c) => c.id === menteeActiveClanId),
   );
   const HISTORICAL_TITLE = "Completed programs are read-only";
-  const CLOSED_TITLE = "That day is closed — you can only log today";
+  const CLOSED_TITLE = "That day is closed. You can only log today.";
   const { entries, loading, save } = useDailyLog();
   const { tasks } = useMenteeTasks();
 
@@ -155,7 +155,7 @@ export default function MenteeDailyLog() {
       <div className="mentee-page-heading">
         <h1 className="text-slate-900 mb-2">Daily log</h1>
         <p className="text-slate-600">
-          A quick end-of-day check-in. Earlier days are here to read — a day
+          A quick end-of-day check-in. Earlier days are here to read. A day
           closes when the day does, so the gaps mean something.
         </p>
       </div>
@@ -203,7 +203,7 @@ export default function MenteeDailyLog() {
           {!isToday && !historical && (
             <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
               {activeDayName} is closed. You can read what you logged, but only
-              today can be written — that is what makes the gaps worth anything.
+              today can be written. That is what makes the gaps worth anything.
             </p>
           )}
 

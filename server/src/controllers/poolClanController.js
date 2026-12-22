@@ -122,7 +122,7 @@ exports.extendEveryone = catchAsync(async (req, res) => {
   }, req.user);
   ok(res, out.moved
     ? `${out.moved} deadline${out.moved === 1 ? '' : 's'} moved by ${out.days} day${out.days === 1 ? '' : 's'}`
-    : 'Nothing to move — no open work with a deadline', out);
+    : 'Nothing to move: no open work with a deadline', out);
 });
 
 exports.mentors = catchAsync(async (req, res) => {
@@ -202,7 +202,7 @@ exports.listShortlists = catchAsync(async (req, res) => {
 
 exports.generateShortlist = catchAsync(async (req, res) => {
   const result = await selection.generate(req.params.id, req.user);
-  ok(res, result.reused ? 'Nothing changed — this is the latest shortlist' : 'Shortlist generated', result, result.reused ? 200 : 201);
+  ok(res, result.reused ? 'Nothing changed. This is the latest shortlist' : 'Shortlist generated', result, result.reused ? 200 : 201);
 });
 
 exports.getShortlist = catchAsync(async (req, res) => {

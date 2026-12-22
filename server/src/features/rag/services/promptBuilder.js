@@ -19,11 +19,11 @@ function buildPrompt({ chunks, styleProfile, recentTurns, query }) {
   // ── Build context sections ──────────────────────────────────────────────
   const allDocChunks = [...documentChunks, ...unknownChunks];
   const documentSection = allDocChunks.length
-    ? `KNOWLEDGE BASE (facts from mentor documents — use these as ground truth):\n${allDocChunks.map((c, i) => `[${i + 1}] ${c.content}`).join('\n\n')}`
+    ? `KNOWLEDGE BASE (facts from mentor documents; use these as ground truth):\n${allDocChunks.map((c, i) => `[${i + 1}] ${c.content}`).join('\n\n')}`
     : '';
 
   const qaSection = qaChunks.length
-    ? `HOW I HAVE REPLIED BEFORE (style reference ONLY — do NOT repeat specific facts/numbers blindly; adapt to the current question's specifics):\n${qaChunks.map((c, i) => `[Example ${i + 1}]\n${c.content}`).join('\n\n')}`
+    ? `HOW I HAVE REPLIED BEFORE (style reference ONLY; do NOT repeat specific facts/numbers blindly; adapt to the current question's specifics):\n${qaChunks.map((c, i) => `[Example ${i + 1}]\n${c.content}`).join('\n\n')}`
     : '';
 
   const contextSection = contextChunks.length

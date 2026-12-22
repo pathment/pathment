@@ -106,7 +106,7 @@ export default function HomePage() {
               </span>
               <h1 className="mt-5 text-3xl font-semibold tracking-tight text-white sm:text-5xl">
                 {organizations.length === 0
-                  ? 'You’re signed in — now join a workspace'
+                  ? 'You’re signed in. Now join a workspace'
                   : cachedUser?.firstName ? `Welcome back, ${cachedUser.firstName}` : 'Choose a workspace'}
               </h1>
               <p className="mt-3 text-base leading-7 text-brand-50/80">

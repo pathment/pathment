@@ -294,7 +294,7 @@ class QuizKitService {
     const kit = await models.QuizKit.findByPk(kitId, { transaction });
     if (!kit) throw new NotFoundError('Quiz not found');
     if (kit.status !== 'published') {
-      throw new ValidationError("This quiz isn't published yet — publish it before assigning.");
+      throw new ValidationError("This quiz isn't published yet. Publish it before assigning.");
     }
 
     const questionCount = await models.QuizQuestion.count({ where: { kitId }, transaction });

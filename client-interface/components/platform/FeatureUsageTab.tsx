@@ -217,7 +217,7 @@ export function FeatureUsageTab({ organizationId }: { organizationId: string }) 
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Which screens this workspace&apos;s people actually open — and which nobody has. Counts fold per page shape, so a hundred step pages read as one screen.
+          Which screens this workspace&apos;s people actually open, and which nobody has. Counts fold per page shape, so a hundred step pages read as one screen.
         </p>
         <div className="w-40 shrink-0">
           <SelectMenu value={days} onChange={setDays} options={WINDOWS} ariaLabel="Time window" />
@@ -229,7 +229,7 @@ export function FeatureUsageTab({ organizationId }: { organizationId: string }) 
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           <span>
             Recorded since {since.toLocaleDateString()}
-            {partial ? ' — less than this window, so a screen can read as unused simply because nobody opened it in the days we have' : ''}.
+            {partial ? ' (less than this window, so a screen can read as unused simply because nobody opened it in the days we have)' : ''}.
             Screens reached by direct link still count.
           </span>
         </p>

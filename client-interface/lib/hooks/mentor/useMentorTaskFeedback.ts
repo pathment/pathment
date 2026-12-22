@@ -184,7 +184,7 @@ export function useMentorTaskFeedback(taskId: string): UseMentorTaskFeedbackRetu
       // feedback are required.
       if (decision === 'revision') {
         if (!revisionNotes.trim()) {
-          setRevisionError('Revision notes are required — tell the mentee what to fix.');
+          setRevisionError('Revision notes are required. Tell the mentee what to fix.');
           hasError = true;
         }
       }

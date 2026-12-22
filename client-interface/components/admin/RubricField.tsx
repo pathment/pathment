@@ -99,7 +99,7 @@ export function RubricField({
       {open && (
         <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-card shadow-lg">
           {snippets.length === 0 ? (
-            <p className="px-3 py-3 text-xs text-slate-500">No saved snippets yet — write a rubric and hit &ldquo;Save for reuse&rdquo;.</p>
+            <p className="px-3 py-3 text-xs text-slate-500">No saved snippets yet. Write a rubric and hit &ldquo;Save for reuse&rdquo;.</p>
           ) : snippets.map((s) => (
             <div key={s.id} className="group flex items-start gap-2 px-3 py-2 hover:bg-slate-50">
               <button type="button" onClick={() => insert(s)} className="flex-1 text-left min-w-0">

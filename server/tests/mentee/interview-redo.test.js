@@ -31,7 +31,7 @@ describe('interview partial redo', () => {
     q2 = await models.InterviewQuestion.create({ kitId: kit.id, position: 1, kind: 'voice', prompt: 'Q2', points: 5 });
     // allowRetake FALSE on purpose — redo must still work.
     const assignment = await models.InterviewAssignment.create({ assignedTaskId: task.id, kitId: kit.id, allowRetake: false });
-    submission = await models.TaskSubmission.create({ assignedTaskId: task.id, version: 1, submissionText: 'Interview completed — 2 answers (attempt 1).', status: 'pending' });
+    submission = await models.TaskSubmission.create({ assignedTaskId: task.id, version: 1, submissionText: 'Interview completed: 2 answers (attempt 1).', status: 'pending' });
     session = await models.InterviewSession.create({
       assignedTaskId: task.id, interviewAssignmentId: assignment.id, menteeId: mentee.id,
       attemptNumber: 1, status: 'submitted', startedAt: new Date(), submittedAt: new Date(),

@@ -333,7 +333,7 @@ exports.listShortlists = catchAsync(async (req, res) => {
 
 exports.generateShortlist = catchAsync(async (req, res) => {
   const result = await poolScoringService.generate(req.params.id, req.user);
-  ok(res, result.reused ? 'Nothing changed — this is the latest shortlist' : 'Shortlist generated', result, result.reused ? 200 : 201);
+  ok(res, result.reused ? 'Nothing changed. This is the latest shortlist' : 'Shortlist generated', result, result.reused ? 200 : 201);
 });
 
 exports.getShortlist = catchAsync(async (req, res) => {

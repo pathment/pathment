@@ -128,7 +128,7 @@ export function DiscussionMeetingPanel({ groupId, groupName }: { groupId: string
       hostCall(join);
       await refetch();
       invalidate(qk.mentee.upcomingDiscussionMeetings);
-      toast.success('Meeting started — mentees can join now');
+      toast.success('Meeting started. Mentees can join now');
     } catch (error) {
       toast.error((error as { message?: string })?.message || 'Could not start the meeting');
     } finally {

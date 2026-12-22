@@ -713,7 +713,7 @@ Output as JSON:
 
     const pacing = weeks
       ? `Pace the work across about ${weeks} week(s): set each step's "dueOffsetDays" to roughly when it is due (days after the mentee starts), spread over ~${weeks * 7} days.`
-      : 'Do NOT organise by weeks — just a sensible ordered list. Leave "dueOffsetDays" as null unless an order clearly implies timing.';
+      : 'Do NOT organise by weeks; just a sensible ordered list. Leave "dueOffsetDays" as null unless an order clearly implies timing.';
 
     const prompt = `Design a focused, practical learning roadmap as an ORDERED LIST OF STEPS.
 

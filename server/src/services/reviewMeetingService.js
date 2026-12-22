@@ -188,7 +188,7 @@ class ReviewMeetingService {
         recipients: menteeIds.map((id) => ({ userId: id })),
         payload: {
           title: 'Review is live',
-          message: `Your mentor started the ${clanName} review — join now.`,
+          message: `Your mentor started the ${clanName} review. Join now.`,
           // ?join=review makes the dashboard open the call directly (see ReviewJoinBar).
           actionUrl: '/mentee/dashboard?join=review',
           actionLabel: 'Join review',

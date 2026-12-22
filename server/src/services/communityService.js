@@ -405,7 +405,7 @@ class CommunityService {
     if (resolvedType === 'kudos' && post.toId && post.toId !== user.id) {
       await this._awardPoints(post.toId, POINTS.KUDOS_RECEIVED, 'community_kudos', post.id, `Kudos from ${fullName(user)}`);
       await this._notify(NOTIFICATION_EVENTS.COMMUNITY_KUDOS, [post.toId], {
-        title: 'You got kudos 🎉',
+        title: 'You got kudos',
         message: `${fullName(user)} gave you a shout-out.`,
         actionUrl: '/mentee/community',
         actionLabel: 'View',
@@ -560,7 +560,7 @@ class CommunityService {
     if (comment.authorId !== user.id) {
       await this._awardPoints(comment.authorId, POINTS.ANSWER_ACCEPTED, 'community_answer', comment.id, 'Answer accepted');
       await this._notify(NOTIFICATION_EVENTS.COMMUNITY_ANSWER_ACCEPTED, [comment.authorId], {
-        title: 'Your answer was accepted ✅',
+        title: 'Your answer was accepted',
         message: post.title || post.body.slice(0, 140),
         actionUrl: '/mentee/community',
         actionLabel: 'View question',

@@ -138,7 +138,7 @@ export default function MentorTopPerformersPage() {
           <div>
             <h2 className="text-slate-900">How the record ranks your clan</h2>
             <p className="text-slate-500 text-xs mt-0.5">
-              A starting point, not a verdict. Nominate anyone — if you disagree with the order, say why and the admin will see both.
+              A starting point, not a verdict. Nominate anyone. If you disagree with the order, say why and the admin will see both.
             </p>
           </div>
 
@@ -160,7 +160,7 @@ export default function MentorTopPerformersPage() {
               <div>
                 <h3 className="text-slate-900 text-sm">Not ranked yet</h3>
                 <p className="text-slate-500 text-xs mt-0.5">
-                  Too little finished work for the score to place them. You can still nominate — say what the record cannot show.
+                  Too little finished work for the score to place them. You can still nominate. Say what the record cannot show.
                 </p>
               </div>
               {board.notRanked.map((row) => (
@@ -219,7 +219,7 @@ export default function MentorTopPerformersPage() {
                 Where the record places them
               </p>
               <p className="text-sm font-semibold text-foreground">
-                {candidate.rank ? `${candidate.rank} of ${board.rankedCount} in ${clan?.name ?? 'your clan'}` : `Not ranked yet — ${candidate.notRankedBecause ?? 'not enough finished work to place them'}`}
+                {candidate.rank ? `${candidate.rank} of ${board.rankedCount} in ${clan?.name ?? 'your clan'}` : `Not ranked yet: ${candidate.notRankedBecause ?? 'not enough finished work to place them'}`}
               </p>
               <SignalStrip signals={candidate.signals} />
             </div>

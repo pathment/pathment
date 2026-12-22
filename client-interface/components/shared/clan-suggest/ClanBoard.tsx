@@ -126,7 +126,7 @@ export function ClanBoard<T extends ClanCardData>({
           {unplaced > 0 && (
             <p className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-              {`${unplaced} ${unplaced === 1 ? 'person has' : 'people have'} no clan that fits with room — raise a clan's limit, mark a clan active, or choose by hand.`}
+              {`${unplaced} ${unplaced === 1 ? 'person has' : 'people have'} no clan that fits with room. Raise a clan's limit, mark a clan active, or choose by hand.`}
             </p>
           )}
           {clans.length > 4 && (

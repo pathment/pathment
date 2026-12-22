@@ -678,7 +678,7 @@ class InterviewSessionService {
     if (validIds.length === 0) throw new ValidationError('None of the selected questions are part of this interview.');
 
     const n = validIds.length;
-    const redoNote = note || `Please redo ${n} question${n === 1 ? '' : 's'} — the answer${n === 1 ? ' was' : 's were'} missing or unclear.`;
+    const redoNote = note || `Please redo ${n} question${n === 1 ? '' : 's'}. The answer${n === 1 ? ' was' : 's were'} missing or unclear.`;
     await session.update({ meta: { ...(session.meta || {}), redoQuestionIds: validIds, redoNote } });
 
     // Send the task back WITHOUT the shared review path — a redo has no star
@@ -757,11 +757,11 @@ class InterviewSessionService {
       system: [
         'You are a fair, experienced technical interviewer grading ONE answer.',
         `Score the candidate from 0 to 100 for this question (worth ${question.points} points), using the reference rubric if one is given.`,
-        'Calibrate honestly: 85–100 = clearly above bar, 60–84 = meets the bar, 40–59 = partial or shaky, below 40 = incorrect or a red flag. Give partial credit — a good-but-imperfect answer is not a low score.',
-        'The answer may be an automatic voice transcription, so overlook spelling, grammar and transcription noise — judge the underlying understanding, not the wording.',
+        'Calibrate honestly: 85–100 = clearly above bar, 60–84 = meets the bar, 40–59 = partial or shaky, below 40 = incorrect or a red flag. Give partial credit: a good-but-imperfect answer is not a low score.',
+        'The answer may be an automatic voice transcription, so overlook spelling, grammar and transcription noise, and judge the underlying understanding, not the wording.',
         'Reply with STRICT JSON only: {"score": <integer 0-100>, "note": "<one or two sentences: what was right and what was missing>"}. No text outside the JSON.',
       ].join(' '),
-      prompt: `Question:\n${question.prompt}\n\nReference answer / rubric:\n${question.referenceAnswer || '(none provided — judge on correctness and clarity)'}\n\nCandidate answer:\n${candidate}`,
+      prompt: `Question:\n${question.prompt}\n\nReference answer / rubric:\n${question.referenceAnswer || '(none provided; judge on correctness and clarity)'}\n\nCandidate answer:\n${candidate}`,
     });
 
     let parsed = { score: null, note: raw };
@@ -856,7 +856,7 @@ class InterviewSessionService {
       const body = batch.map((it, j) => (
         `[Q${i + j + 1}] id: ${it.q.id} · worth ${it.q.points} points\n` +
         `Question: ${it.q.prompt}\n` +
-        `Reference / rubric: ${it.q.referenceAnswer || '(none — judge on correctness and clarity)'}\n` +
+        `Reference / rubric: ${it.q.referenceAnswer || '(none; judge on correctness and clarity)'}\n` +
         `Candidate answer: ${it.candidate}`
       )).join('\n\n---\n\n');
       let raw;
@@ -868,7 +868,7 @@ class InterviewSessionService {
           maxTokens: Math.min(1800, 140 * batch.length + 120),
           system: [
             'You are a fair, experienced technical interviewer grading several interview answers at once.',
-            'Each block gives a question, its point value, an optional reference rubric, and the candidate answer (which may be an automatic voice transcription — overlook spelling, grammar and transcription noise and judge the underlying understanding).',
+            'Each block gives a question, its point value, an optional reference rubric, and the candidate answer (which may be an automatic voice transcription, so overlook spelling, grammar and transcription noise and judge the underlying understanding).',
             'Score EACH answer 0–100 against ITS OWN rubric. Calibrate honestly: 85–100 = clearly above bar, 60–84 = meets the bar, 40–59 = partial or shaky, below 40 = incorrect or a red flag. Give partial credit.',
             'Reply with STRICT JSON only: an array like [{"id":"<the exact id shown>","score":<integer 0-100>,"note":"<one or two sentences: what was right and what was missing>"}]. One object per question, no text outside the JSON.',
           ].join(' '),
@@ -937,7 +937,7 @@ class InterviewSessionService {
       decision: 'approved',
       isApproved: true,
       rating: Math.round((pct / 100) * 5 * 100) / 100, // 0–5, for the existing rating field
-      feedbackText: overallNote || `Interview reviewed — ${totalAwarded}/${totalPossible} points.`,
+      feedbackText: overallNote || `Interview reviewed: ${totalAwarded}/${totalPossible} points.`,
       pointsPercent: pct,
     });
 
@@ -975,8 +975,8 @@ class InterviewSessionService {
         assignedTaskId: task.id,
         version,
         submissionText: wasRedo
-          ? `Interview redo submitted — ${redoIds.length} question${redoIds.length === 1 ? '' : 's'} re-answered.`
-          : `Interview completed — ${answeredCount} answer${answeredCount === 1 ? '' : 's'} (attempt ${session.attemptNumber}).`,
+          ? `Interview redo submitted: ${redoIds.length} question${redoIds.length === 1 ? '' : 's'} re-answered.`
+          : `Interview completed: ${answeredCount} answer${answeredCount === 1 ? '' : 's'} (attempt ${session.attemptNumber}).`,
         submissionUrls: [],
         status: 'pending',
         submittedAt: new Date(),

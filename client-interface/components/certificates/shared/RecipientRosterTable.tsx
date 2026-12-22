@@ -308,7 +308,7 @@ function ReviewNote({
     if (reviewSelection(review) !== selectedTier) {
       return (
         <span className="flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-0.5">
-          <Edit3 className="w-2.5 h-2.5" /> Changed — verify to save
+          <Edit3 className="w-2.5 h-2.5" /> Changed, verify to save
         </span>
       );
     }
@@ -349,7 +349,7 @@ function ReviewNote({
   if (review?.status === 'pending') {
     return (
       <span className="flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-0.5">
-        <Clock className="w-2.5 h-2.5" /> {edited ? 'Changed — awaiting verify' : 'Awaiting your review'}
+        <Clock className="w-2.5 h-2.5" /> {edited ? 'Changed, awaiting verify' : 'Awaiting your review'}
       </span>
     );
   }

@@ -94,7 +94,7 @@ export function AiScoringPreflight({
       if (dirty) toast.success('Rubrics saved');
       onRun({ applyScores, recommendLevels });
     } catch {
-      toast.error('Could not save the rubrics — nothing was scored');
+      toast.error('Could not save the rubrics. Nothing was scored.');
     } finally {
       setSaving(false);
     }
@@ -128,7 +128,7 @@ export function AiScoringPreflight({
               <div className="mx-5 mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
-                  {missingRubrics} question{missingRubrics === 1 ? ' has' : 's have'} no rubric — {missingRubrics === 1 ? 'it' : 'they'} will be judged
+                  {missingRubrics} question{missingRubrics === 1 ? ' has' : 's have'} no rubric, so {missingRubrics === 1 ? 'it' : 'they'} will be judged
                   on general relevance and clarity only. Add one below for consistent, defensible scoring.
                 </span>
               </div>
@@ -149,7 +149,7 @@ export function AiScoringPreflight({
 
                   <div className="mt-3">
                     <RubricField
-                      label="Overall fit guide — what a strong candidate looks like"
+                      label="Overall fit guide: what a strong candidate looks like"
                       value={valueOf(hKey(a.id), a.aiRubric)}
                       onChange={(v) => setValue(hKey(a.id), v)}
                       placeholder="e.g. Strong: shipped a real project and can explain their choices. Weak: vague, no concrete work."
@@ -161,7 +161,7 @@ export function AiScoringPreflight({
 
                   <div className="mt-4 space-y-4">
                     {a.questions.length === 0 && (
-                      <p className="text-xs text-slate-500">No open-ended questions — nothing for the AI to read here.</p>
+                      <p className="text-xs text-slate-500">No open-ended questions, so nothing for the AI to read here.</p>
                     )}
                     {a.questions.map((q, i) => {
                       const v = valueOf(qKey(q.id), q.rubric);
@@ -179,7 +179,7 @@ export function AiScoringPreflight({
                               rows={2}
                             />
                           </div>
-                          {!v.trim() && <p className="mt-0.5 text-[11px] text-amber-600">No rubric — judged on general relevance only.</p>}
+                          {!v.trim() && <p className="mt-0.5 text-[11px] text-amber-600">No rubric. Judged on general relevance only.</p>}
                         </div>
                       );
                     })}
@@ -191,7 +191,7 @@ export function AiScoringPreflight({
             <div className="px-5 pb-1 pt-2 space-y-2 border-t border-slate-100">
               <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
                 <input type="checkbox" checked={applyScores} onChange={(e) => setApplyScores(e.target.checked)} className="mt-0.5" />
-                <span><strong>Set the score</strong> from the AI&apos;s marks — you can still change any score afterwards. Untick to only save suggestions.</span>
+                <span><strong>Set the score</strong> from the AI&apos;s marks. You can still change any score afterwards. Untick to only save suggestions.</span>
               </label>
               <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
                 <input type="checkbox" checked={recommendLevels} onChange={(e) => setRecommendLevels(e.target.checked)} className="mt-0.5" />

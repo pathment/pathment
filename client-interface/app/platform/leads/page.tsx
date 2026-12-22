@@ -155,7 +155,7 @@ function LeadCard({ lead }: { lead: BuyerLeadRow }) {
           </div>
         </div>
       ) : lead.notes ? (
-        <p className="mt-2.5 text-[11px] text-muted-foreground">📝 {lead.notes}</p>
+        <p className="mt-2.5 flex items-start gap-1.5 text-[11px] text-muted-foreground"><StickyNote className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />{lead.notes}</p>
       ) : null}
     </li>
   );

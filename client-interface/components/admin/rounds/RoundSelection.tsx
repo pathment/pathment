@@ -473,7 +473,7 @@ function MoveToClan({ roundId, people, onClose, onDone }: {
         )}
         <p className="text-xs text-muted-foreground">
           Each person gets an enrolment and a place in the clan, and the clan&apos;s mentors are told. A full clan, or one
-          with no lead mentor, fails that person only — they stay here and the reason is shown.
+          with no lead mentor, fails that person only. They stay here and the reason is shown.
         </p>
       </div>
     </Drawer>

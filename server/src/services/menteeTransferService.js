@@ -196,7 +196,7 @@ class MenteeTransferService {
       // A selection round is not a transfer destination: candidates are
       // invited into a trial, not moved into one.
       && (isStandingClan(toClan) || (isProgrammeClan(toClan) && !toClan.frozenAt && !toClan.program?.closedAt));
-    if (!takesPeople) throw new ValidationError('That clan has closed and isn’t taking people — its standing clan is usually the right place');
+    if (!takesPeople) throw new ValidationError('That clan has closed and isn’t taking people. Its standing clan is usually the right place');
 
     const current = await this._currentClanOf(menteeId);
     if (!current) throw new ValidationError('This mentee isn’t placed in a clan yet, so there’s nothing to move.');
@@ -419,7 +419,7 @@ class MenteeTransferService {
         payload: {
           title: accepted ? `${menteeName} moved to ${toClanName}` : `Move request declined`,
           message: accepted
-            ? `${by} accepted your request — ${menteeName} is now a mentee of ${toClanName}.`
+            ? `${by} accepted your request. ${menteeName} is now a mentee of ${toClanName}.`
             : `${by} declined your request to move ${menteeName} to ${toClanName}. Reason: ${request.resolutionNote || '—'}`,
           actionUrl: '/mentor/clan-team',
           actionLabel: 'Open Clan Team',

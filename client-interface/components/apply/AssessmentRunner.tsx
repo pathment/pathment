@@ -335,7 +335,7 @@ export function AssessmentRunner({
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         // A submit that just failed waits a little before the next one.
         if (Date.now() < autoRetryAt.current) return;
-        if (!timeUpToldRef.current) { timeUpToldRef.current = true; toast.message('Time is up — submitting what you have.'); }
+        if (!timeUpToldRef.current) { timeUpToldRef.current = true; toast.message('Time is up. Submitting what you have.'); }
         void submit({ auto: true });
       }
     };
@@ -416,7 +416,7 @@ export function AssessmentRunner({
     try {
       const res = await publicApi.startAssessment(token, browserCapabilities());
       if (res.serverNow) skewRef.current = Date.parse(res.serverNow) - Date.now();
-      if (res.status !== 'in_progress') { toast.message('Time is up — your saved answers were submitted.'); onChanged(); return false; }
+      if (res.status !== 'in_progress') { toast.message('Time is up. Your saved answers were submitted.'); onChanged(); return false; }
       setDeadlineAt(res.deadlineAt);
       setPhase('answering');
       requestAnimationFrame(() => rootRef.current?.scrollIntoView({ block: 'start' }));
@@ -460,7 +460,7 @@ export function AssessmentRunner({
       setCamStream(stream);
       if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play().catch(() => { }); }
     } catch {
-      toast.error('Still no camera access — enable it for this site in your browser, then retry.');
+      toast.error('Still no camera access. Enable it for this site in your browser, then retry.');
     }
   };
 
@@ -590,7 +590,7 @@ export function AssessmentRunner({
           )}
           {uploads.unsent > 0 && (
             <p className="mt-3 inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              <Loader2 className="w-4 h-4 animate-spin" />Still sending {uploads.unsent} video{uploads.unsent === 1 ? '' : 's'} — keep this page open a moment.
+              <Loader2 className="w-4 h-4 animate-spin" />Still sending {uploads.unsent} video{uploads.unsent === 1 ? '' : 's'}. Keep this page open a moment.
             </p>
           )}
           {canEdit && submitted && !oneSitting && phase !== 'done' && (

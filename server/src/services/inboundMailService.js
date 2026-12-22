@@ -87,7 +87,7 @@ function banner({ from, to, subject, attachments, rawUrl }) {
   // us is the original message with everything in it, which is both lossless
   // and far cheaper than round-tripping every file through our own queue.
   const files = attachments?.length
-    ? `<p style="margin:8px 0 0;color:#64748b">${attachments.length} attachment${attachments.length === 1 ? '' : 's'}: ${attachments.map((a) => escapeHtml(a.filename || 'file')).join(', ')}${rawUrl ? ` — <a href="${escapeHtml(rawUrl)}">download the original message</a>` : ''}</p>`
+    ? `<p style="margin:8px 0 0;color:#64748b">${attachments.length} attachment${attachments.length === 1 ? '' : 's'}: ${attachments.map((a) => escapeHtml(a.filename || 'file')).join(', ')}${rawUrl ? ` (<a href="${escapeHtml(rawUrl)}">download the original message</a>)` : ''}</p>`
     : '';
 
   return `<div style="border-left:3px solid #cbd5e1;padding:8px 0 8px 12px;margin-bottom:16px;font:13px/1.5 system-ui,sans-serif">

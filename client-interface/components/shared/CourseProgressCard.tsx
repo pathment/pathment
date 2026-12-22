@@ -18,7 +18,7 @@ const LIFECYCLE: Record<CourseLifecycle, {
 }> = {
   PENDING_ACCOUNT: {
     label: 'Waiting for sign-up', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400',
-    mentee: (e) => `You're enrolled. Register on Edorax with ${e.learnerEmail} to start — it has to be this email.`,
+    mentee: (e) => `You're enrolled. Register on Edorax with ${e.learnerEmail} to start. It has to be this email.`,
     mentor: (e) => `Enrolled. They still need to register on Edorax with ${e.learnerEmail}.`,
     action: 'Register on Edorax',
   },
@@ -230,14 +230,14 @@ export function CourseProgressCard({
       )}
       {carriedOver > 0 && (
         <p className="text-xs text-slate-500">
-          {carriedOver} module{carriedOver === 1 ? ' was' : 's were'} finished on Edorax before this task was assigned — {viewer === 'mentee' ? 'your' : 'their'} earlier progress carries over.
+          {carriedOver} module{carriedOver === 1 ? ' was' : 's were'} finished on Edorax before this task was assigned. {viewer === 'mentee' ? 'Your' : 'Their'} earlier progress carries over.
         </p>
       )}
 
       {enrollment.syncError && (
         <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
           <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-          Couldn&apos;t refresh from Edorax — showing the last known progress.
+          Couldn&apos;t refresh from Edorax. Showing the last known progress.
         </p>
       )}
 

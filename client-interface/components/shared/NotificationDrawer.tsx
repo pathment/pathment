@@ -457,7 +457,7 @@ export default function NotificationDrawer({
                         }}
                         className="w-full rounded-xl border border-dashed border-slate-300 px-3 py-2.5 text-sm text-slate-500 hover:border-brand-300 hover:text-brand-700 dark:border-slate-700"
                       >
-                        {olderCount} older notification{olderCount === 1 ? '' : 's'} — see them all
+                        {olderCount} older notification{olderCount === 1 ? '' : 's'}. See them all
                       </button>
                     )}
                   </div>

@@ -233,9 +233,9 @@ class ClanAssignmentService {
     if (status !== 'accepted') return null;
     if (!st.hasAccount) {
       if (st.invite === 'live') return 'Accepted · invite sent, not registered yet';
-      if (st.invite === 'expired') return 'Accepted · invite expired — assigning re-sends it';
-      if (st.invite === 'revoked') return 'Accepted · invite revoked — assigning re-sends it';
-      return 'Accepted · no invite found — assigning sends one';
+      if (st.invite === 'expired') return 'Accepted · invite expired (assigning re-sends it)';
+      if (st.invite === 'revoked') return 'Accepted · invite revoked (assigning re-sends it)';
+      return 'Accepted · no invite found (assigning sends one)';
     }
     return 'Accepted · registered but never placed in a clan';
   }

@@ -280,7 +280,7 @@ class FeedbackReportService {
      */
     if (scope !== 'platform' && (report.lane || 'product') === 'product') {
       throw new AuthorizationError(
-        'This is a Pathment bug report — the Pathment team owns it. You can read it and its status here.'
+        'This is a Pathment bug report. The Pathment team owns it. You can read it and its status here.'
       );
     }
     if (scope !== 'platform' && status && PLATFORM_ONLY_STATUSES.includes(status)) {
@@ -303,7 +303,7 @@ class FeedbackReportService {
     if (statusChanged && report.reporter) {
       try {
         const label = STATUS_LABELS[report.status];
-        const note = report.resolutionNote ? ` — "${report.resolutionNote}"` : '';
+        const note = report.resolutionNote ? `: "${report.resolutionNote}"` : '';
         await notificationOrchestrator.dispatch({
           eventKey: NOTIFICATION_EVENTS.FEEDBACK_STATUS_UPDATED,
           recipients: [{ userId: report.reporterId }],

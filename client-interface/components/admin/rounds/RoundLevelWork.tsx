@@ -171,7 +171,7 @@ export function RoundLevelWork({ data, onChange, canAssign }: {
                   <p className="text-xs text-muted-foreground">
                     {work.length
                       ? <>{work.length} piece{work.length === 1 ? '' : 's'} of work, worth {pts(total)} in total</>
-                      : 'No work — nobody at this level is given anything'}
+                      : 'No work. Nobody at this level is given anything'}
                   </p>
                 </div>
                 {canAssign && (

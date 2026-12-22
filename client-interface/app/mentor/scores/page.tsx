@@ -217,7 +217,7 @@ export default function MentorScores() {
                     <Avatar name={m.name} src={m.profilePictureUrl} initials={m.avatar} size="xs" className="shrink-0" />
                     <span className="text-slate-800">{m.name}</span>
                     <span className="min-w-0 truncate text-slate-400">
-                      — {m.notRankedBecause ?? 'not enough reviewed work yet'}
+                      · {m.notRankedBecause ?? 'not enough reviewed work yet'}
                     </span>
                   </div>
                 ))}

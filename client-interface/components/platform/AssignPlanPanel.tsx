@@ -133,7 +133,7 @@ export function AssignPlanPanel({ detail, organizationId, onChanged }: {
           </p>
           <label className="mt-2 flex items-center gap-2 text-xs font-medium">
             <input type="checkbox" checked={acknowledge} onChange={(event) => setAcknowledge(event.target.checked)} className="h-4 w-4 rounded border-border" />
-            I understand this plan is below current usage — proceed anyway
+            I understand this plan is below current usage. Proceed anyway
           </label>
         </div>
       ) : null}

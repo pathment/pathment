@@ -121,7 +121,7 @@ function MyRoadmapsSection() {
           <h2 className="text-slate-900">Your roadmaps</h2>
         </div>
         <p className="mt-2 text-sm text-slate-500">
-          No roadmap assigned yet — your mentor adds one when you start. Your tasks live
+          No roadmap assigned yet. Your mentor adds one when you start. Your tasks live
           in <Link href={workspacePath('/mentee/tasks')} className="font-medium text-brand-700 hover:underline">My learning</Link> in the meantime.
         </p>
       </div>
@@ -141,7 +141,7 @@ function MyRoadmapsSection() {
                 {!r.completed && r.currentStepTitle && (
                   <div className="text-sm text-slate-500 truncate">Next: {r.currentStepTitle}</div>
                 )}
-                {r.completed && <div className="text-sm text-green-600">Completed 🎉</div>}
+                {r.completed && <div className="text-sm text-green-600">Completed</div>}
               </div>
               <span className="text-xs text-slate-400 tabular-nums shrink-0">
                 {Math.min(r.currentStep, r.totalSteps)}/{r.totalSteps}
@@ -229,7 +229,7 @@ export default function MenteeProgress() {
               consistency?.inFlight
                 ? 'tasks open with you right now'
                 : consistency?.taskCount
-                  ? 'nothing open — all caught up'
+                  ? 'nothing open, all caught up'
                   : 'no work assigned yet'
             }
           />
@@ -270,7 +270,7 @@ export default function MenteeProgress() {
             <p className="mt-1 text-sm text-slate-500">
               If something starts to block you, log it from{' '}
               <Link href={workspacePath('/mentee/blockers')} className="font-medium text-brand-700 hover:underline">My support</Link>
-              {' '}— logged roadblocks and delays are counted in the fair measure above, so saying
+              . Logged roadblocks and delays are counted in the fair measure above, so saying
               so helps rather than hurts.
             </p>
           </div>

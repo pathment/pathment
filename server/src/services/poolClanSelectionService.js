@@ -53,8 +53,8 @@ class PoolClanSelectionService {
 
   /** A round still open to decisions. */
   assertActive(clan, what = 'change') {
-    if (clan.status === 'archived') throw new ValidationError(`This round is archived — you cannot ${what}`);
-    if (clan.frozenAt) throw new ValidationError(`This round is frozen — you cannot ${what}`);
+    if (clan.status === 'archived') throw new ValidationError(`This round is archived, so you cannot ${what}`);
+    if (clan.frozenAt) throw new ValidationError(`This round is frozen, so you cannot ${what}`);
   }
 
   async isSelectionConfirmed(clanId) {
@@ -498,14 +498,14 @@ class PoolClanSelectionService {
     this.assertActive(clan, 'confirm a selection');
     const shortlist = await this.getShortlist(clanId, shortlistId);
     if (shortlist.status === 'confirmed') throw new ValidationError('This shortlist is already confirmed');
-    if (shortlist.status === 'superseded') throw new ValidationError('A newer shortlist exists — confirm that one');
+    if (shortlist.status === 'superseded') throw new ValidationError('A newer shortlist exists. Confirm that one');
 
     const hard = (shortlist.blockers || []).filter((b) => b.severity === 'block' && HARD_BLOCKERS.includes(b.code));
     if (hard.length) throw new ValidationError(`Resolve these first, then generate the shortlist again: ${hard.map((b) => b.message).join('; ')}`);
 
     const current = await this._current(clanId);
     if (current.fingerprint !== shortlist.fingerprint) {
-      throw new ValidationError('Scores or candidates changed since this shortlist was generated — generate it again');
+      throw new ValidationError('Scores or candidates changed since this shortlist was generated. Generate it again');
     }
 
     const byMember = new Map();
@@ -551,7 +551,7 @@ class PoolClanSelectionService {
           rank: entry.rank,
           placement: finalOutcome === 'selected' ? { status: 'pending' } : {},
         }, { where: { id: entry.poolMemberId, decision: null }, transaction });
-        if (!n) throw new ValidationError('Someone was decided while this was being confirmed — generate the shortlist again');
+        if (!n) throw new ValidationError('Someone was decided while this was being confirmed. Generate the shortlist again');
       }
     });
 
@@ -661,7 +661,7 @@ class PoolClanSelectionService {
     const clan = await this.round(clanId);
     this.assertActive(clan, 'change decisions');
     if (!(await this.isSelectionConfirmed(clanId))) {
-      throw new ValidationError('Confirm a shortlist first — decisions come from it');
+      throw new ValidationError('Confirm a shortlist first. Decisions come from it');
     }
     const member = await models.PoolMember.findOne({ where: { id: memberId, clanId } });
     if (!member) throw new NotFoundError('Candidate not found in this round');
@@ -689,7 +689,7 @@ class PoolClanSelectionService {
     const crypto = require('crypto');
     const orchestrator = require('./notificationOrchestrator');
     const words = {
-      selected: { title: `You have been selected: ${clan.name}`, message: 'Congratulations — you were selected. You will be placed in a clan shortly.' },
+      selected: { title: `You have been selected: ${clan.name}`, message: 'Congratulations, you were selected. You will be placed in a clan shortly.' },
       waitlisted: { title: `You are on the waitlist: ${clan.name}`, message: 'You were placed on the waitlist. We will let you know if a place opens up.' },
       not_selected: { title: `${clan.name}: the outcome`, message: 'Thank you for taking part. You were not selected in this round.' },
     };

@@ -529,7 +529,7 @@ function SpaceSwitcher({ hub }: { hub: ReturnType<typeof useCommunityHub> }) {
             <div className="mt-1 space-y-1">
               {finished.map(row)}
               <p className="px-2.5 pt-1 pb-0.5 text-[11px] leading-relaxed text-slate-400">
-                The programme is closed, the conversation is not — you can still post here.
+                The programme is closed, the conversation is not. You can still post here.
               </p>
             </div>
           )}
@@ -868,9 +868,9 @@ export default function CommunityHub() {
             <div className="rounded-2xl border border-border bg-card py-12 text-center">
               <Users className="mx-auto mb-3 h-10 w-10 text-slate-300" aria-hidden />
               <p className="text-muted-foreground">
-                {unsolvedOnly ? 'No unanswered questions here — the clan is keeping up.'
+                {unsolvedOnly ? 'No unanswered questions here. The clan is keeping up.'
                   : hub.query || hub.typeFilter || hub.tagFilter ? 'Nothing matches these filters.'
-                    : `Nothing here yet — be the first to post in ${space?.name ?? 'this space'}.`}
+                    : `Nothing here yet. Be the first to post in ${space?.name ?? 'this space'}.`}
               </p>
             </div>
           ) : (

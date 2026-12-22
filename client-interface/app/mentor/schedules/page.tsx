@@ -352,7 +352,7 @@ function RoadmapSlotEditor({ slot, menteeId, roadmaps, onPatch, refreshTick }: {
           <p className="mt-0.5 opacity-90">
             {doneCount}/{steps.length} steps done{activeCount > 0 ? `, ${activeCount} in progress` : ''}
             {doneCount < steps.length && nextTitle ? ` · next: ${nextTitle}` : ''}.
-            Saving this slot won&apos;t re-assign or reset it — manage progress from the mentee&apos;s roadmap.
+            Saving this slot won&apos;t re-assign or reset it. Manage progress from the mentee&apos;s roadmap.
           </p>
         </div>
       ) : steps.length > 1 ? (
@@ -365,7 +365,7 @@ function RoadmapSlotEditor({ slot, menteeId, roadmaps, onPatch, refreshTick }: {
           >
             {steps.map((st, i) => <option key={st.id || i} value={i} disabled={isDone(i)}>{isDone(i) ? '✓ ' : ''}{i + 1}. {st.title}{isDone(i) ? ' (done)' : ''}</option>)}
           </select>
-          <p className="text-xs text-muted-foreground mt-1">Skip steps they already know — applies to the first roadmap in the chain. Saving starts it for this mentee.</p>
+          <p className="text-xs text-muted-foreground mt-1">Skip steps they already know. Applies to the first roadmap in the chain. Saving starts it for this mentee.</p>
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">Saving starts this roadmap for the mentee.</p>
@@ -463,7 +463,7 @@ function FillTab() {
          */
         if (skipped.length) {
           toast.success(`Applied "${slot.label}" to ${count} mentee${count === 1 ? '' : 's'}`, {
-            description: `Left unchanged for ${skipped.map((x) => x.name).join(', ')} — they had made this block their own.`,
+            description: `Left unchanged for ${skipped.map((x) => x.name).join(', ')}. They had made this block their own.`,
             duration: 8000,
           });
         } else {
@@ -835,7 +835,7 @@ function RecurringHoursEditor({ onSaved, reloadKey = 0 }: { onSaved: () => void;
     try {
       setSaving(true);
       await meetingsApi.saveRules(rules, getBrowserTimeZone());
-      toast.success(rules.length ? 'Weekly hours saved — mentees can book these every week' : 'Weekly hours cleared');
+      toast.success(rules.length ? 'Weekly hours saved. Mentees can book these every week.' : 'Weekly hours cleared');
       onSaved();
     } catch (e: any) { toast.error(e?.response?.data?.message || 'Could not save your weekly hours'); }
     finally { setSaving(false); }
@@ -850,7 +850,7 @@ function RecurringHoursEditor({ onSaved, reloadKey = 0 }: { onSaved: () => void;
             Weekly hours
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Set the hours you&apos;re free each week once — they recur, and mentees can book a slot any week.
+            Set the hours you&apos;re free each week once. They recur, and mentees can book a slot any week.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -979,7 +979,7 @@ function AvailabilityTab() {
           { weekday, startTime: start, endTime: end, slotMins: duration }],
         getBrowserTimeZone(),
       );
-      toast.success(`Every ${DAY_LABEL[weekday]} at ${time.trim()} — mentees can book it any week`);
+      toast.success(`Every ${DAY_LABEL[weekday]} at ${time.trim()}. Mentees can book it any week.`);
       setRulesVersion((n) => n + 1);
       refetch();
     } catch (e) {

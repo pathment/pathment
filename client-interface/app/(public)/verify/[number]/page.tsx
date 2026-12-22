@@ -116,7 +116,7 @@ function NotFoundCard({ number }: { number: string }) {
       <SearchX className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
       <h1 className="text-base font-bold text-foreground">No certificate found</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        We could not find a credential with the number below. Check it for typos — it is twelve
+        We could not find a credential with the number below. Check it for typos: it is twelve
         characters and contains no O, I or L.
       </p>
       <p className="mt-4 font-mono text-sm font-bold tracking-widest text-muted-foreground break-all">

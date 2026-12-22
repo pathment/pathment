@@ -317,7 +317,7 @@ export function IntakeScoreToolbar({
               This <strong>emails each selected applicant</strong> a magic link to join the program, marks them <strong>accepted</strong>, and <strong>cannot be undone</strong>.
             </p>
             <p className="mt-2 text-xs text-slate-500">
-              Anyone already accepted, already registered, or withdrawn is skipped automatically — so it's safe to run more than once.
+              Anyone already accepted, already registered, or withdrawn is skipped automatically, so it's safe to run more than once.
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setConfirmInvite(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-700">Cancel</button>
@@ -349,7 +349,7 @@ export function IntakeScoreToolbar({
             <p className="mt-3 text-sm text-slate-600">
               This marks each selected applicant <strong>rejected</strong> and <strong>emails them the decision + reason below</strong>. Already-decided or withdrawn applicants are skipped.
             </p>
-            <label className="block mt-4 text-xs font-medium text-slate-600 mb-1">Reason <span className="font-normal text-slate-400">— shared, shown to every rejected applicant</span></label>
+            <label className="block mt-4 text-xs font-medium text-slate-600 mb-1">Reason <span className="font-normal text-slate-400">(shared, shown to every rejected applicant)</span></label>
             <textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} rows={3}
               placeholder="e.g. The required assessment wasn't submitted before the deadline for this cohort."
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-rose-500" />
@@ -378,7 +378,7 @@ export function IntakeScoreToolbar({
             {rejectResult.skipped.length > 0 && (
               <div className="overflow-y-auto p-5 space-y-1 text-xs">
                 <p className="text-slate-500 mb-1">Skipped:</p>
-                {rejectResult.skipped.map((s, i) => <p key={i} className="text-slate-600">{s.id.slice(0, 8)}… — {s.reason}</p>)}
+                {rejectResult.skipped.map((s, i) => <p key={i} className="text-slate-600">{s.id.slice(0, 8)}…: {s.reason}</p>)}
               </div>
             )}
             <div className="px-5 py-4 border-t border-slate-100 flex justify-end">
@@ -410,7 +410,7 @@ export function IntakeScoreToolbar({
               <div className="overflow-y-auto p-5 space-y-1 text-xs">
                 <p className="text-slate-500 mb-1">Skipped:</p>
                 {inviteResult.skipped.slice(0, 40).map((s, i) => (
-                  <p key={i} className="text-slate-600">{s.email || s.id} — <span className="text-slate-400">{s.reason}</span></p>
+                  <p key={i} className="text-slate-600">{s.email || s.id}: <span className="text-slate-400">{s.reason}</span></p>
                 ))}
                 {inviteResult.skipped.length > 40 && <p className="text-slate-400">…and {inviteResult.skipped.length - 40} more</p>}
               </div>
@@ -439,7 +439,7 @@ export function IntakeScoreToolbar({
 
             <div className="overflow-y-auto p-5 space-y-2">
               {preview.changes.length === 0 && preview.errors.length === 0 && (
-                <p className="text-sm text-slate-500">Nothing to change — the sheet matches what's already saved.</p>
+                <p className="text-sm text-slate-500">Nothing to change. The sheet matches what's already saved.</p>
               )}
               {preview.changes.map((c) => (
                 <div key={c.applicationId} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">

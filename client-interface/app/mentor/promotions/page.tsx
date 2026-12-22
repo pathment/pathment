@@ -76,7 +76,7 @@ function InterviewModal({ candidate, onClose, onSaved }: { candidate: PromotionC
       const d = (r as any)?.data ?? r; // eslint-disable-line @typescript-eslint/no-explicit-any
       if (d?.motivation) setMotivation(d.motivation);
       if (d?.strengths) setStrengths(d.strengths);
-      toast.success('Drafted from this mentee\'s stats — edit as you like');
+      toast.success('Drafted from this mentee\'s stats. Edit as you like.');
     } catch { toast.error('Could not draft right now'); }
     finally { setDrafting(false); }
   };
@@ -95,7 +95,7 @@ function InterviewModal({ candidate, onClose, onSaved }: { candidate: PromotionC
         motivation, strengths, availability,
         ...(advance ? { stage: 'approved' } : {}),
       });
-      toast.success(advance ? 'Approved — sent to admin for final promotion' : 'Saved');
+      toast.success(advance ? 'Approved. Sent to admin for final promotion.' : 'Saved');
       onSaved(); onClose();
     } catch { toast.error('Could not save'); }
     finally { setSaving(false); }
@@ -153,7 +153,7 @@ function InterviewModal({ candidate, onClose, onSaved }: { candidate: PromotionC
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Strengths</label>
           <textarea value={strengths} onChange={(e) => setStrengths(e.target.value)} rows={3}
-            placeholder="Concrete strengths — reliability, communication, ownership…" className={`${field} resize-none`} />
+            placeholder="Concrete strengths: reliability, communication, ownership…" className={`${field} resize-none`} />
           {remaining.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2">
               {remaining.map((s) => (

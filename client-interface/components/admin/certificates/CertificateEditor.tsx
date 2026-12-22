@@ -1261,7 +1261,7 @@ export default function CertificateEditor({ templateId }: CertificateEditorProps
             <div className="space-y-3 w-full animate-fade-in">
               <div className="flex items-center justify-between border-b border-border pb-2">
                 <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                  Certificate artwork{activeTierName ? ` — ${activeTierName}` : ''}
+                  Certificate artwork{activeTierName ? `: ${activeTierName}` : ''}
                 </label>
                 <span className="text-[10px] font-semibold text-brand-600 bg-brand-500/10 px-2 py-0.5 rounded-full uppercase tracking-wider select-none">Design Setup</span>
               </div>
@@ -1319,7 +1319,7 @@ export default function CertificateEditor({ templateId }: CertificateEditorProps
               {!bgImageUrl && activeTierId && (
                 <p className="text-[10px] font-semibold text-amber-600 flex items-center gap-1.5">
                   <Info className="w-3.5 h-3.5 shrink-0" />
-                  No artwork yet — certificates of this type will render blank.
+                  No artwork yet. Certificates of this type will render blank.
                 </p>
               )}
             </div>
@@ -1972,7 +1972,7 @@ export default function CertificateEditor({ templateId }: CertificateEditorProps
                         <div className="space-y-1">
                           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Keywords / Tech Stack</p>
                           {kws.length === 0 ? (
-                            <p className="text-[11px] text-amber-600 font-semibold italic">No keywords set — AI will use hard constraints only.</p>
+                            <p className="text-[11px] text-amber-600 font-semibold italic">No keywords set. AI will use hard constraints only.</p>
                           ) : (
                             <div className="flex flex-wrap gap-1">
                               {kws.map(kw => (
@@ -2314,7 +2314,7 @@ function SendToClansDrawer({
             <li>{selectedCount === null ? 'Every relevant clan' : 'The selected mentees’ clans'}&apos; mentors and co-mentors are notified.</li>
             <li>They confirm each grade, or change it with a reason.</li>
             <li>You are notified as each clan finishes.</li>
-            <li>The deadline is a nudge — you can still issue at any time.</li>
+            <li>The deadline is a nudge. You can still issue at any time.</li>
           </ul>
         </div>
       </div>

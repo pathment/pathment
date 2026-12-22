@@ -75,7 +75,7 @@ class SubmissionService {
      * queue that fills with other people's private to-dos stops being read.
      */
     if (task.selfAssigned) {
-      throw new ValidationError('This is your own item — tick it off on your plan instead of submitting it.');
+      throw new ValidationError('This is your own item. Tick it off on your plan instead of submitting it.');
     }
 
     // Interview and quiz tasks are ONLY completed through their own runners
@@ -84,11 +84,11 @@ class SubmissionService {
     // lets a mentee pile generic text submissions onto an interview or quiz.
     const taskType = task.typeOverride || task.roadmapTask?.type;
     if (taskType === 'interview' || taskType === 'quiz') {
-      throw new ValidationError(`This is a ${taskType} task — complete it through the ${taskType}, not a work submission.`);
+      throw new ValidationError(`This is a ${taskType} task. Complete it through the ${taskType}, not a work submission.`);
     }
     // Course tasks complete themselves when the course is finished on the provider.
     if (taskType === 'course') {
-      throw new ValidationError('This is a course task — it completes automatically when you finish the course.');
+      throw new ValidationError('This is a course task. It completes automatically when you finish the course.');
     }
     // A mentor's own Video task is a video presentation: the work is the video,
     // an uploaded recording or a link to one. A roadmap 'video' step means
@@ -97,7 +97,7 @@ class SubmissionService {
     if (taskType === 'video' && task.isCustomTask && !toBoolean(submissionData.extensionRequested)) {
       const hasVideoFile = files.some((file) => String(file.mimetype || '').startsWith('video/'));
       if (!hasVideoFile && !toStringList(submissionData.submissionUrls).length) {
-        throw new ValidationError('Add your presentation video — upload the recording or paste a link to it.');
+        throw new ValidationError('Add your presentation video: upload the recording or paste a link to it.');
       }
     }
 
@@ -654,7 +654,7 @@ class SubmissionService {
       eventKey: NOTIFICATION_EVENTS.SUBMISSION_REVIEWED,
       recipients: [{ userId: task.menteeId }],
       payload: {
-        title: isApproved ? `“${reviewedTitle}” approved 🎉` : `Changes requested on “${reviewedTitle}”`,
+        title: isApproved ? `“${reviewedTitle}” approved` : `Changes requested on “${reviewedTitle}”`,
         message: isApproved
           ? `Your mentor approved “${reviewedTitle}”${ratingStr ? ` · ${ratingStr}` : ''}. Nice work - keep the momentum going.`
           : `Your mentor asked for another pass on “${reviewedTitle}”. Read their notes and resubmit when ready.`,
@@ -1441,7 +1441,7 @@ class SubmissionService {
         : 'Changes are being requested. Clearly and concretely state what needs to be fixed before resubmission.';
 
     const audience = n > 1
-      ? 'Write for the whole group in general terms (e.g. "the submissions", "this work") — never single anyone out.'
+      ? 'Write for the whole group in general terms (e.g. "the submissions", "this work"); never single anyone out.'
       : 'Write directly to the mentee.';
 
     const system =

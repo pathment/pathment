@@ -333,7 +333,7 @@ class PerformanceNominationService {
       `Mentee: ${name}`,
       placed.rank
         ? `Ranked ${placed.rank} of ${board.rankedCount} on the record`
-        : `Not yet ranked — ${placed.notRankedBecause}`,
+        : `Not yet ranked: ${placed.notRankedBecause}`,
       `Progress score: ${placed.score}/100 (${placed.band})`,
       `Tasks completed: ${s.tasksCompleted}`,
       `Through the programme: ${s.completionRate}%`,
@@ -364,7 +364,7 @@ class PerformanceNominationService {
       `${name.split(' ')[0]} scores ${placed.score}/100 (${placed.band}) with ` +
       `${s.tasksCompleted} tasks completed and ${s.onTimeRate}% delivered on time` +
       `${s.avgRating != null ? `, rated ${s.avgRating}/5 by their mentor` : ''}. ` +
-      `${placed.rank ? `The record places them ${placed.rank} of ${board.rankedCount}.` : `They are not ranked yet — ${placed.notRankedBecause}.`}`;
+      `${placed.rank ? `The record places them ${placed.rank} of ${board.rankedCount}.` : `They are not ranked yet: ${placed.notRankedBecause}.`}`;
     return { draft, signals: s, rank: placed.rank, outOf: board.rankedCount };
   }
 

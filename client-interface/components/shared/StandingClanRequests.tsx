@@ -373,7 +373,7 @@ export function StandingClanRequests({
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
               The completed programme and everything in it stays exactly as it is. Once an admin
               approves, your clan&rsquo;s active mentees come across with you and their unfinished
-              work follows — you can remove anyone afterwards.
+              work follows. You can remove anyone afterwards.
             </p>
           </div>
           <div>

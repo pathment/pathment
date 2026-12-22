@@ -42,7 +42,7 @@ export function FeedbackForm({ groupId, menteeId, menteeName, initial, onSaved, 
       setDirty(false);
       onSaved?.(saved);
       toast.success(saved.taskCompleted
-        ? `Feedback saved — ${menteeName}'s group discussion task is approved`
+        ? `Feedback saved. ${menteeName}'s group discussion task is approved`
         : `Feedback saved for ${menteeName}`);
     } catch (error) {
       toast.error((error as { message?: string })?.message || 'Could not save the feedback');

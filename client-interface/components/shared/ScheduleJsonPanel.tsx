@@ -28,11 +28,11 @@ export function ScheduleJsonPanel({ current, onLoad }: {
     setError(null);
     onLoad(res.data);
     setOpen(false);
-    toast.success(`Loaded ${res.data.blocks.length} block${res.data.blocks.length === 1 ? '' : 's'} from JSON — review & save`);
+    toast.success(`Loaded ${res.data.blocks.length} block${res.data.blocks.length === 1 ? '' : 's'} from JSON. Review & save`);
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(scheduleTemplateToJsonString(current)); toast.success('Schedule JSON copied'); }
-    catch { setText(scheduleTemplateToJsonString(current)); setOpen(true); toast.message('Copied into the box below — select & copy'); }
+    catch { setText(scheduleTemplateToJsonString(current)); setOpen(true); toast.message('Copied into the box below. Select & copy'); }
   };
   const download = () => {
     if (typeof window === 'undefined') return;

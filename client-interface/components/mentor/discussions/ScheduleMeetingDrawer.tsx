@@ -53,7 +53,7 @@ export function ScheduleMeetingDrawer({ groupId, groupName, meeting, onClose, on
         startsAt: start.toISOString(),
         endsAt: end ? end.toISOString() : null,
       });
-      toast.success(reuse ? 'Meeting moved — everyone was told' : 'Meeting scheduled — invites sent');
+      toast.success(reuse ? 'Meeting moved. Everyone was told' : 'Meeting scheduled. Invites sent');
       onSaved();
       onClose();
     } catch (err) {

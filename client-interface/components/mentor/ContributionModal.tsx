@@ -50,7 +50,7 @@ export function ContributionModal({ proposed, sessionId, onClose, onDone }: {
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={() => !busy && onClose()}>
       <div className="w-full max-w-md rounded-2xl bg-card p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="font-semibold text-slate-900 flex items-center gap-1.5"><Trophy className="w-5 h-5 text-amber-500" /> Contribution points</h3>
-        <p className="mt-1 text-sm text-slate-500">Award a point to whoever contributed. Speakers are pre-checked — tick anyone who helped in chat too.</p>
+        <p className="mt-1 text-sm text-slate-500">Award a point to whoever contributed. Speakers are pre-checked. Tick anyone who helped in chat too.</p>
         <div className="mt-3 space-y-1 max-h-64 overflow-y-auto">
           {proposed.length === 0 && <p className="text-sm text-slate-400">Nobody attended this session.</p>}
           {proposed.map((p) => (

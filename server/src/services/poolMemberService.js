@@ -234,7 +234,7 @@ class PoolMemberService {
           const { reused } = await this._ensureInvite(member, pool, actor.id);
           results.push({
             ...base, result: 'invited', memberId: member.id,
-            reason: reused ? 'Already holds an invitation — it will also activate this pool' : 'Invitation sent',
+            reason: reused ? 'Already holds an invitation. It will also activate this pool' : 'Invitation sent',
           });
         }
       } catch (error) {
@@ -318,7 +318,7 @@ class PoolMemberService {
     const pool = await poolService.getPool(poolId);
     const member = await this._member(poolId, memberId);
     if (member.placedAt) {
-      throw new ValidationError('This candidate is already placed in a clan — manage them from the clan instead');
+      throw new ValidationError('This candidate is already placed in a clan. Manage them from the clan instead');
     }
     const before = { decision: member.decision, status: member.status };
     const now = new Date();
@@ -409,7 +409,7 @@ class PoolMemberService {
       throw new ValidationError(`An adjustment must be a number between -${limit} and ${limit} points`);
     }
     const member = await this._member(poolId, memberId);
-    if (member.decision) throw new ValidationError('A decision has been made for this candidate — their scores are final');
+    if (member.decision) throw new ValidationError('A decision has been made for this candidate. Their scores are final');
     if (member.userId && member.userId === actor.id) throw new ValidationError('You cannot score yourself');
     const scores = { ...(member.manualScores || {}) };
     const before = scores[ADJUSTMENT_KEY] || null;

@@ -230,7 +230,7 @@ function ClanTeamCard({ clanId, myRole }: { clanId: string; myRole: string }) {
     if (!(await confirm({
       title: `Remove ${label} as ${asRole}?`,
       description: dualRole.has(m.user.id)
-        ? `They'll keep their other role in this clan — only ${asRole} is removed.`
+        ? `They'll keep their other role in this clan. Only ${asRole} is removed.`
         : "They'll be unassigned from this clan and can be placed again.",
       variant: 'danger',
       confirmLabel: 'Remove',
@@ -1302,7 +1302,7 @@ function AddMenteesDrawer({ clanId, clanName, standing = false, onClose, onChang
                     type="button"
                     onClick={() => setOnlyActive((v) => !v)}
                     className="text-xs font-medium text-slate-500 hover:text-slate-700"
-                    title="Whether to bring somebody forward is your call — inactive mentees can be added too"
+                    title="Whether to bring somebody forward is your call. Inactive mentees can be added too."
                   >
                     {onlyActive
                       ? `Active only${hiddenInactiveCount ? ` · show ${hiddenInactiveCount} more` : ''}`
@@ -1359,7 +1359,7 @@ function AddMenteesDrawer({ clanId, clanName, standing = false, onClose, onChang
                       <p className="text-sm font-medium text-slate-900 truncate">
                         {p.name}
                         {p.role === 'mentor' && (
-                          <span className="ml-2 align-middle rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">Mentor — will also learn here</span>
+                          <span className="ml-2 align-middle rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">Mentor (will also learn here)</span>
                         )}
                         {p.placedClanId && (
                           <span className="ml-2 align-middle rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700">Also in {p.placedClanName}</span>

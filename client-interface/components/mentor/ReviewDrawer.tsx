@@ -74,7 +74,7 @@ export function ReviewDrawer({
   const latePenalty = isLate ? Math.min(total, Math.round(total * LATE_PENALTY_PCT)) : 0;
   const [points, setPoints] = useState(total - latePenalty);
   const [rating, setRating] = useState(isLate ? 4 : 5);
-  const [notes, setNotes] = useState(isLate ? 'Submitted late — points and rating reduced accordingly.' : '');
+  const [notes, setNotes] = useState(isLate ? 'Submitted late. Points and rating reduced accordingly.' : '');
   const [busy, setBusy] = useState<Decision | null>(null);
 
   // A group discussion's rating starts at the average of its feedback (the
@@ -102,7 +102,7 @@ export function ReviewDrawer({
     setPoints(total - latePenalty);
     setRating(isLate ? 4 : 5);
     setRatingTouched(false);
-    setNotes(isLate ? 'Submitted late — points and rating reduced accordingly.' : '');
+    setNotes(isLate ? 'Submitted late. Points and rating reduced accordingly.' : '');
   }
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -172,7 +172,7 @@ export function ReviewDrawer({
     // Late submissions are penalized by default — make the mentor justify it
     // (whether they keep the penalty, soften it, or waive it).
     if ((decision === 'approved' || decision === 'approved_notes') && isLate && !notes.trim()) {
-      toast.error('This task was late — add a brief reason for the points/rating.');
+      toast.error('This task was late. Add a brief reason for the points/rating.');
       return;
     }
     const isApproved = decision === 'approved' || decision === 'approved_notes';
@@ -274,7 +274,7 @@ export function ReviewDrawer({
       ) : undefined}
       footer={
         readOnly ? (
-          <p className="w-full text-sm text-slate-500">This clan is completed — grading is unavailable.</p>
+          <p className="w-full text-sm text-slate-500">This clan is completed. Grading is unavailable.</p>
         ) : (
         <div className="grid grid-cols-2 gap-2 w-full">
           <button onClick={() => submit('approved')} disabled={!!busy || !allRequiredTicked} title={!allRequiredTicked ? 'Tick the required criteria first' : undefined}
@@ -471,7 +471,7 @@ export function ReviewDrawer({
           </div>
           <p className="mt-1 text-xs text-slate-400">
             {isLate
-              ? `Late submission — pre-set to ${total - latePenalty}/${total} (−${latePenalty}). Adjust if needed; can't exceed ${total}. Counts as XP & Coins.`
+              ? `Late submission: pre-set to ${total - latePenalty}/${total} (−${latePenalty}). Adjust if needed; can't exceed ${total}. Counts as XP & Coins.`
               : `Defaults to full (${total}). Lower if work fell short. Awarded once as XP (levels) and Coins (gifts).`}
           </p>
         </div>

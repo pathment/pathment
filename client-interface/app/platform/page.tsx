@@ -175,7 +175,7 @@ export default function PlatformOverviewPage() {
       {metrics.billing.trialsExpiringIn14Days > 0 ? (
         <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
           <HourglassIcon className="h-3.5 w-3.5" aria-hidden />
-          {metrics.billing.trialsExpiringIn14Days} trial{metrics.billing.trialsExpiringIn14Days === 1 ? '' : 's'} expiring in the next 14 days — see the workspace directory, filtered by trial.
+          {metrics.billing.trialsExpiringIn14Days} trial{metrics.billing.trialsExpiringIn14Days === 1 ? '' : 's'} expiring in the next 14 days. See the workspace directory, filtered by trial.
         </p>
       ) : null}
     </div>

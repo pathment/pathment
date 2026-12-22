@@ -475,8 +475,8 @@ class QuizSessionService {
         assignedTaskId: task.id,
         version,
         submissionText: scored
-          ? `Quiz completed — ${autoScore}/${maxScore} points (${Math.round(pct)}%).`
-          : `Quiz completed — ${autoScore}/${maxScore} points so far; ${gradedNoun(toGrade)} to score.`,
+          ? `Quiz completed: ${autoScore}/${maxScore} points (${Math.round(pct)}%).`
+          : `Quiz completed: ${autoScore}/${maxScore} points so far; ${gradedNoun(toGrade)} to score.`,
         submissionUrls: [],
         status: 'pending',
         submittedAt: new Date(),
@@ -497,7 +497,7 @@ class QuizSessionService {
         decision: 'approved',
         isApproved: true,
         rating: Math.round((pct / 100) * 5 * 100) / 100,
-        feedbackText: `Quiz auto-graded — ${autoScore}/${maxScore} points (${Math.round(pct)}%).`,
+        feedbackText: `Quiz auto-graded: ${autoScore}/${maxScore} points (${Math.round(pct)}%).`,
         pointsPercent: pct,
       // Pool work is reviewed by holders of pool.review, which the operator who
       // assigned it may not be. Auto-grading is the system marking, not a person.
@@ -742,7 +742,7 @@ class QuizSessionService {
     // score — otherwise "Your Submission" keeps showing the stale auto score
     // (e.g. 5/15 = 33%) while the review/approvals show the adjusted total (7/15 = 47%).
     await models.TaskSubmission.update(
-      { submissionText: `Quiz reviewed — ${totalAwarded}/${totalPossible} points (${Math.round(pct)}%).` },
+      { submissionText: `Quiz reviewed: ${totalAwarded}/${totalPossible} points (${Math.round(pct)}%).` },
       { where: { id: submissionId } }
     );
     // The attempt shows the reviewed score too (the mentee's "already done" screen reads it).
@@ -756,7 +756,7 @@ class QuizSessionService {
       decision: 'approved',
       isApproved: true,
       rating: Math.round((pct / 100) * 5 * 100) / 100,
-      feedbackText: overallNote || `Quiz reviewed — ${totalAwarded}/${totalPossible} points (${Math.round(pct)}%).`,
+      feedbackText: overallNote || `Quiz reviewed: ${totalAwarded}/${totalPossible} points (${Math.round(pct)}%).`,
       pointsPercent: pct,
     });
 

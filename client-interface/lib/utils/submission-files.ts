@@ -80,7 +80,7 @@ export const SUBMISSION_FILE_ACCEPT = [
 ].join(',');
 
 export const SUBMISSION_FILE_HINT =
-  'Documents, images, video, audio, archives, or code — max 5 files, 10MB each';
+  'Documents, images, video, audio, archives, or code. Max 5 files, 10MB each';
 
 function extensionOf(name: string): string {
   const i = name.lastIndexOf('.');

@@ -43,7 +43,7 @@ const clampRecording = (n: unknown) => {
 // 15–300, how long the on-camera answer may run). Recorded-voice prompts can't ride in JSON
 // (they're uploaded audio), so record those in the editor after loading.
 const JSON_TEMPLATE = `{
-  "title": "Frontend screen — React fundamentals",
+  "title": "Frontend screen: React fundamentals",
   "description": "What this interview covers (optional).",
   "timingMode": "per_question",
   "totalMinutes": 30,
@@ -58,7 +58,7 @@ const JSON_TEMPLATE = `{
       "points": 10,
       "timeLimitSeconds": 120,
       "required": true,
-      "referenceAnswer": "Only you and AI see this — the ideal answer / rubric."
+      "referenceAnswer": "Only you and AI see this: the ideal answer / rubric."
     },
     {
       "kind": "code",
@@ -230,7 +230,7 @@ export function InterviewKitDrawer({
     setJsonWarnings([]);
     let parsed: unknown;
     try { parsed = JSON.parse(jsonText); }
-    catch { setJsonError("That isn't valid JSON — check for missing commas, quotes, or a trailing comma."); return; }
+    catch { setJsonError("That isn't valid JSON. Check for missing commas, quotes, or a trailing comma."); return; }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const p = parsed as any;
     const rawQ = Array.isArray(p) ? p : (Array.isArray(p?.questions) ? p.questions : null);
@@ -265,17 +265,17 @@ export function InterviewKitDrawer({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     rawQ.forEach((raw: any, i: number) => {
       const n = i + 1;
-      if (!raw || typeof raw !== 'object') { warnings.push(`Question ${n}: skipped — not an object.`); return; }
+      if (!raw || typeof raw !== 'object') { warnings.push(`Question ${n}: skipped (not an object).`); return; }
       const prompt = typeof raw.prompt === 'string' ? raw.prompt.trim()
         : (typeof raw.question === 'string' ? raw.question.trim() : '');
-      if (!prompt) { warnings.push(`Question ${n}: skipped — missing "prompt" text.`); return; }
+      if (!prompt) { warnings.push(`Question ${n}: skipped (missing "prompt" text).`); return; }
       const rawKind = String(raw.kind ?? raw.type ?? 'voice').toLowerCase();
       let kind = KIND_ALIAS[rawKind];
-      if (!kind) { warnings.push(`Question ${n}: unknown kind "${raw.kind ?? raw.type}" — defaulted to Voice.`); kind = 'voice'; }
+      if (!kind) { warnings.push(`Question ${n}: unknown kind "${raw.kind ?? raw.type}", defaulted to Voice.`); kind = 'voice'; }
       let points = 10;
       if (raw.points != null) {
         if (Number.isFinite(Number(raw.points))) points = Math.max(0, Math.round(Number(raw.points)));
-        else warnings.push(`Question ${n}: "points" wasn't a number — used 10.`);
+        else warnings.push(`Question ${n}: "points" wasn't a number, used 10.`);
       }
       const tl = raw.timeLimitSeconds ?? raw.timeLimit ?? null;
       const timeLimitSeconds = tl != null && Number.isFinite(Number(tl))
@@ -300,8 +300,8 @@ export function InterviewKitDrawer({
     setQuestions(drafts);
     setJsonWarnings(warnings);
     setJsonOpen(warnings.length > 0); // keep the panel open if there are notes to read
-    toast.success(`Loaded ${drafts.length} question${drafts.length === 1 ? '' : 's'} from JSON — review & save`);
-    if (warnings.length) toast.message(`${warnings.length} note${warnings.length === 1 ? '' : 's'} to review — see the import panel.`);
+    toast.success(`Loaded ${drafts.length} question${drafts.length === 1 ? '' : 's'} from JSON. Review & save`);
+    if (warnings.length) toast.message(`${warnings.length} note${warnings.length === 1 ? '' : 's'} to review. See the import panel.`);
   };
 
   const currentAsJson = () => JSON.stringify({
@@ -329,7 +329,7 @@ export function InterviewKitDrawer({
 
   const copyJson = async () => {
     try { await navigator.clipboard.writeText(currentAsJson()); toast.success('Interview JSON copied'); }
-    catch { setJsonText(currentAsJson()); setJsonOpen(true); toast.message('Copied into the box below — select & copy'); }
+    catch { setJsonText(currentAsJson()); setJsonOpen(true); toast.message('Copied into the box below. Select & copy'); }
   };
 
   const downloadJson = () => {
@@ -359,7 +359,7 @@ export function InterviewKitDrawer({
     // can't play, plus what the mentor reads when reviewing.
     const recordedMissingText = questions.findIndex((qq) => qq.promptAudioUrl && !qq.prompt.trim());
     if (recordedMissingText >= 0) {
-      toast.error(`Question ${recordedMissingText + 1} has a recording but no text — add the question text.`);
+      toast.error(`Question ${recordedMissingText + 1} has a recording but no text. Add the question text.`);
       return;
     }
     const clean = questions
@@ -434,7 +434,7 @@ export function InterviewKitDrawer({
           <div className="space-y-3">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Title <span className="text-red-500">*</span></label>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Frontend screen — React fundamentals" className={field} autoFocus />
+              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Frontend screen: React fundamentals" className={field} autoFocus />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
@@ -481,7 +481,7 @@ export function InterviewKitDrawer({
             <div className="space-y-2">
               {([
                 ['Allow re-attempt', allowRetakeDefault, setAllowRetakeDefault],
-                ['Full proctoring — camera + entire screen shared, random snapshots of both', cameraDefault, setCameraDefault],
+                ['Full proctoring: camera + entire screen shared, random snapshots of both', cameraDefault, setCameraDefault],
                 ['AI draft grading (BYO key)', aiGradingDefault, setAiGradingDefault],
               ] as const).map(([label, val, setter]) => (
                 <label key={label} className="flex items-center gap-2.5 cursor-pointer">
@@ -557,7 +557,7 @@ export function InterviewKitDrawer({
                   </div>
                 )}
                 <button type="button" onClick={loadFromJson} disabled={!jsonText.trim()} className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium py-2 disabled:opacity-50">Load into editor</button>
-                <p className="text-[11px] text-slate-400">Loading replaces the questions (and kit settings) above — review, then Save. Recorded-voice prompts can&apos;t come from JSON; record those in the editor after loading.</p>
+                <p className="text-[11px] text-slate-400">Loading replaces the questions (and kit settings) above. Review, then Save. Recorded-voice prompts can&apos;t come from JSON; record those in the editor after loading.</p>
               </div>
             )}
           </div>
@@ -637,7 +637,7 @@ export function InterviewKitDrawer({
                   </div>
 
                   <textarea value={q.referenceAnswer || ''} onChange={(e) => patchQuestion(i, { referenceAnswer: e.target.value })} rows={2}
-                    placeholder="Reference answer / rubric — only you (and AI) see this, never the candidate" className={`${field} bg-amber-50/40`} />
+                    placeholder="Reference answer / rubric (only you and AI see this, never the candidate)" className={`${field} bg-amber-50/40`} />
 
                   <label className="flex items-center gap-2 mt-2 cursor-pointer">
                     <input type="checkbox" checked={q.required !== false} onChange={(e) => patchQuestion(i, { required: e.target.checked })} className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />

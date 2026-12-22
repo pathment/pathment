@@ -93,7 +93,7 @@ export function SessionsPanel({ sessions, onOpen }: SessionsPanelProps) {
   return (
     <ReviewCard
       title={`Sessions (${sessions.length})`}
-      subtitle="Each bar is one review session — how its marked attendance split. Click a bar or a row to open the session."
+      subtitle="Each bar is one review session, showing how its marked attendance split. Click a bar or a row to open the session."
       action={<AttendanceLegend />}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -155,7 +155,7 @@ export function SessionsPanel({ sessions, onOpen }: SessionsPanelProps) {
             </BarChart>
           </ChartContainer>
           {filtered.length > CHART_MAX && (
-            <p className="mt-2 text-xs text-slate-400">Chart shows the {CHART_MAX} most recent of {filtered.length} sessions — the list below has them all.</p>
+            <p className="mt-2 text-xs text-slate-400">Chart shows the {CHART_MAX} most recent of {filtered.length} sessions. The list below has them all.</p>
           )}
 
           <div className="overflow-x-auto -mx-5 mt-5">

@@ -36,13 +36,13 @@ function defaultCriteriaForTopLevel() {
     {
       key: 'experience_1yr',
       label: '1+ year of real experience',
-      how: 'True only when the answers clearly show at least 12 months of real software work — a job title, company or client, with dates. Substantive dated internships count. Course projects, bootcamps and tutorial work do NOT count. Use unclear when there is nothing to judge from.',
+      how: 'True only when the answers clearly show at least 12 months of real software work: a job title, company or client, with dates. Substantive dated internships count. Course projects, bootcamps and tutorial work do NOT count. Use unclear when there is nothing to judge from.',
       soloQualifies: true,
     },
     {
       key: 'production_fullstack',
       label: 'Multi-vendor / production-grade full-stack project',
-      how: 'True when they describe a real production full-stack effort — multi-vendor, multi-tenant, or genuinely deployed and used by real people, with frontend, backend and persistence. Their own role and the hard parts should be clear. Tutorial clones and course assignments do NOT count.',
+      how: 'True when they describe a real production full-stack effort: multi-vendor, multi-tenant, or genuinely deployed and used by real people, with frontend, backend and persistence. Their own role and the hard parts should be clear. Tutorial clones and course assignments do NOT count.',
       soloQualifies: false,
     },
     {
@@ -54,7 +54,7 @@ function defaultCriteriaForTopLevel() {
     {
       key: 'dw_bronze',
       label: 'Dev Weekends bronze certification',
-      how: 'True when they name a Dev Weekends credential — bronze or above (silver, gold). Otherwise False.',
+      how: 'True when they name a Dev Weekends credential: bronze or above (silver, gold). Otherwise False.',
       soloQualifies: false,
     },
   ];
@@ -393,9 +393,9 @@ class LevelRecommendationService {
       temperature: 0.1,
       maxTokens: Math.min(2000, 220 * allCriteria.length + 300),
       system: [
-        'You verify placement criteria for a training-program applicant. You do NOT choose their level — you only report, for each criterion, whether the applicant\'s own words prove it.',
+        'You verify placement criteria for a training-program applicant. You do NOT choose their level; you only report, for each criterion, whether the applicant\'s own words prove it.',
         'For EACH criterion return exactly one verdict: true (the evidence clearly proves it), false (the evidence clearly contradicts it or is plainly absent), or unclear (you cannot tell).',
-        'Be conservative: only answer true when a specific, concrete detail supports it. Claims with no substance ("I am passionate about coding", "I know many technologies") are NOT evidence. When torn, answer unclear — never guess true.',
+        'Be conservative: only answer true when a specific, concrete detail supports it. Claims with no substance ("I am passionate about coding", "I know many technologies") are NOT evidence. When torn, answer unclear; never guess true.',
         'Every true or false MUST carry `quote`: a short VERBATIM extract from the applicant\'s text OR from the GITHUB block that justifies it. Never invent or paraphrase a quote; leave it empty only for unclear.',
         'The GITHUB block is fetched from their public profile and is factual: use it to confirm or contradict what they claim (real projects, languages, recent activity, account age). A GitHub with no repositories of their own does not prove experience.',
         'Also report `coherence`: one short line if their claims contradict the quality of their answers (e.g. claims years of experience but the answers read as a beginner), else an empty string.',
@@ -479,7 +479,7 @@ class LevelRecommendationService {
   async applyRecommendation(applicationId, actorId = null) {
     const application = await models.Application.findByPk(applicationId);
     if (!application) throw new NotFoundError('Application not found');
-    if (!application.recommendedLevel) throw new ValidationError('No recommendation to apply — run level recommendation first');
+    if (!application.recommendedLevel) throw new ValidationError('No recommendation to apply. Run level recommendation first');
     return this.confirmLevel(applicationId, application.recommendedLevel, actorId);
   }
 

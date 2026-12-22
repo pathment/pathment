@@ -123,7 +123,7 @@ function ProvisionWizard() {
           <h2 className="mt-4 text-lg font-semibold">{result.organization.name} is live</h2>
           <p className="mt-2 text-sm text-muted-foreground">
             {result.activation === 'email_sent'
-              ? <>An activation link was emailed to <strong>{result.owner.email}</strong>. It works once and expires in 72 hours — they choose their own password; no credentials were sent.</>
+              ? <>An activation link was emailed to <strong>{result.owner.email}</strong>. It works once and expires in 72 hours. They choose their own password; no credentials were sent.</>
               : <>{result.owner.email} already had a Pathment account, so it was attached as owner and notified. They sign in with their existing credentials.</>}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -286,7 +286,7 @@ function ProvisionWizard() {
           <div className="space-y-3">
             <dl className="divide-y divide-border rounded-xl border border-border">
               {[
-                ['Workspace', `${form.name} — /w/${form.slug}`],
+                ['Workspace', `${form.name} (/w/${form.slug})`],
                 ['Timezone', form.timezone],
                 ['Plan', selectedPlan ? `${selectedPlan.name} · ${money(form.billingInterval === 'annual' ? selectedPlan.annualPriceCents : selectedPlan.monthlyPriceCents, selectedPlan.currency)}/${form.billingInterval === 'annual' ? 'yr' : 'mo'}${form.trialDays ? ` · ${form.trialDays}-day trial` : ''}` : '—'],
                 ['Owner', `${form.owner.firstName} ${form.owner.lastName} <${form.owner.email}>`],

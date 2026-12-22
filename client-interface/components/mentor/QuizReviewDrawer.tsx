@@ -108,7 +108,7 @@ export function QuizReviewDrawer({
     setFinalizing(true);
     try {
       const res: any = await quizApi.finalizeReview(taskId, overallNote || undefined);
-      toast.success(`Quiz graded — ${res?.data?.scorePercent ?? res?.data?.pointsPercent ?? ''}%`);
+      toast.success(`Quiz graded: ${res?.data?.scorePercent ?? res?.data?.pointsPercent ?? ''}%`);
       onReviewed?.();
       onClose();
     } catch (e: any) {
@@ -279,7 +279,7 @@ export function QuizReviewDrawer({
                     </div>
                   ) : (
                     <p className="text-sm text-amber-700 bg-amber-50 rounded-lg p-3 inline-flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 shrink-0" /> No code was written — scored 0.
+                      <AlertTriangle className="w-4 h-4 shrink-0" /> No code was written, scored 0.
                     </p>
                   )
                 ) : it.kind === 'video' ? (
@@ -298,7 +298,7 @@ export function QuizReviewDrawer({
                   ) : (
                     <p className="text-sm text-amber-700 bg-amber-50 rounded-lg p-3 inline-flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
-                      No video was recorded{a?.transcript ? ' (live captions only)' : ''} — scored 0.
+                      No video was recorded{a?.transcript ? ' (live captions only)' : ''}, scored 0.
                     </p>
                   )
                 ) : !a ? (
@@ -411,7 +411,7 @@ export function QuizReviewDrawer({
           ) : (
             <p className="text-xs text-slate-400">
               {review.task.status === 'completed'
-                ? 'This quiz has been graded — results are read-only.'
+                ? 'This quiz has been graded. Results are read-only.'
                 : 'This review is read-only.'}
             </p>
           )}

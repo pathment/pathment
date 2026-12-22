@@ -191,7 +191,7 @@ function NominationCard({
       {nomination.decisionNote && (
         <p className="text-[11px] text-muted-foreground">
           <span className="font-medium text-foreground">{nomination.status}</span>
-          {nomination.decidedBy && ` by ${nomination.decidedBy}`} — {nomination.decisionNote}
+          {nomination.decidedBy && ` by ${nomination.decidedBy}`}: {nomination.decisionNote}
         </p>
       )}
 

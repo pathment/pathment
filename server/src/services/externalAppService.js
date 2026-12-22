@@ -150,7 +150,7 @@ class ExternalAppService {
     if (!row) throw new NotFoundError('App is not connected');
     const integrationKey = row.app?.integrationKey;
     if (!INTEGRATIONS[integrationKey] || !row.credentialsEncrypted) {
-      throw new ValidationError('This connection has no keys to test — connect it again');
+      throw new ValidationError('This connection has no keys to test. Connect it again');
     }
     const result = await VERIFIERS[integrationKey](withEndpoint(row.app, JSON.parse(decrypt(row.credentialsEncrypted))));
     await row.update({

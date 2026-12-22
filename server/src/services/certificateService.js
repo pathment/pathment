@@ -1809,7 +1809,7 @@ class CertificateService {
       if (unreviewed.length) {
         throw new ForbiddenError(
           unreviewed.length === sendable.length
-            ? 'These grades have not been signed off yet, so there is nothing to send. A certificate is never issued on the AI\'s grade alone — sign the grades off first.'
+            ? 'These grades have not been signed off yet, so there is nothing to send. A certificate is never issued on the AI\'s grade alone. Sign the grades off first.'
             : `${unreviewed.length} of these ${sendable.length} grades have not been signed off yet. Sign them off, or deselect them, before sending.`
         );
       }

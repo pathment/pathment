@@ -71,7 +71,7 @@ export function MenteeScheduleView({ menteeId, className = '' }: { menteeId: str
         {loading ? (
           <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-brand-600" /></div>
         ) : slots.length === 0 ? (
-          <p className="text-sm text-slate-500">No schedule assigned yet — the mentor assigns a template, then fills each slot.</p>
+          <p className="text-sm text-slate-500">No schedule assigned yet. The mentor assigns a template, then fills each slot.</p>
         ) : (
           <div className="space-y-3">
             {slots.map((s, i) => (
@@ -98,7 +98,7 @@ export function MenteeScheduleView({ menteeId, className = '' }: { menteeId: str
                     <span className="text-xs text-slate-400">· one talk a day</span>
                   </p>
                 ) : (
-                  <p className="text-sm text-slate-400">Open time — nothing scheduled</p>
+                  <p className="text-sm text-slate-400">Open time, nothing scheduled</p>
                 )}
               </div>
             ))}

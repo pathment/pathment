@@ -73,9 +73,9 @@ export function RosterFilterBar({
     const state = stateOf(c.id);
     if (!state) return c.name;
     const changes = state.overridden ? ` · ${state.overridden} changed` : '';
-    if (state.canSend) return `${c.name} — approved${changes}`;
-    if (state.pending === 0) return `${c.name} — verified${changes}`;
-    return `${c.name} — ${state.pending} to review${changes}`;
+    if (state.canSend) return `${c.name}: approved${changes}`;
+    if (state.pending === 0) return `${c.name}: verified${changes}`;
+    return `${c.name}: ${state.pending} to review${changes}`;
   };
 
   const clanOptions = [
@@ -129,13 +129,13 @@ export function RosterFilterBar({
             options={[
               { value: 'all',             label: 'Any review state' },
               { value: 'pending',         label: 'Awaiting mentor' },
-              { value: 'mentor_verified', label: 'Mentor verified — waiting on an admin' },
+              { value: 'mentor_verified', label: 'Mentor verified, waiting on an admin' },
               { value: 'admin_approved',  label: 'Approved by an admin' },
-              { value: 'questioned',      label: 'Questioned — awaiting the mentor' },
-              { value: 'change_requested', label: 'Change requested — awaiting you' },
-              { value: 'verified',        label: 'Signed off — either' },
+              { value: 'questioned',      label: 'Questioned, awaiting the mentor' },
+              { value: 'change_requested', label: 'Change requested, awaiting you' },
+              { value: 'verified',        label: 'Signed off (either)' },
               { value: 'changed',         label: 'Changed by a mentor' },
-              { value: 'sendable',        label: 'Approved by admin — cleared to send' },
+              { value: 'sendable',        label: 'Approved by admin, cleared to send' },
             ]}
             ariaLabel="Filter by review state"
             className="w-full"

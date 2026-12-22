@@ -53,7 +53,7 @@ const POLICY_COPY: Record<string, { label: string; detail: string }> = {
   },
   routineAudit: {
     label: 'Routine audit noise',
-    detail: 'Successful heartbeats and session pings older than 90 days — not real actions.',
+    detail: 'Successful heartbeats and session pings older than 90 days (not real actions).',
   },
   readNotifications: {
     label: 'Read notifications',
@@ -65,7 +65,7 @@ const POLICY_COPY: Record<string, { label: string; detail: string }> = {
   },
   deliveredEmails: {
     label: 'Delivered mail records',
-    detail: 'Sent over 180 days ago. Failed and dead-lettered mail is kept — that is the evidence for a missing email.',
+    detail: 'Sent over 180 days ago. Failed and dead-lettered mail is kept. That is the evidence for a missing email.',
   },
 };
 
@@ -102,7 +102,7 @@ export default function PlatformStoragePage() {
       title: 'Run the retention sweep now?',
       description:
         `This removes ${totalPrunable.toLocaleString()} row${totalPrunable === 1 ? '' : 's'} the standing policies `
-        + 'already remove on a daily timer — nothing else. It will not shrink the figure your host reports, '
+        + 'already remove on a daily timer, nothing else. It will not shrink the figure your host reports, '
         + 'because Postgres keeps the freed pages for reuse until a VACUUM FULL.',
       confirmLabel: 'Run sweep',
     });
@@ -216,7 +216,7 @@ export default function PlatformStoragePage() {
         <header className="border-b border-border px-6 py-4">
           <h2 className="font-semibold text-foreground">Largest tables</h2>
           <p className="text-sm text-muted-foreground">
-            Data and its indexes together. Nothing here is deletable from this screen — it is here so the size has an
+            Data and its indexes together. Nothing here is deletable from this screen. It is here so the size has an
             explanation.
           </p>
         </header>

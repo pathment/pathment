@@ -215,7 +215,7 @@ export default function CertificateHistoryLog({ templateId, userRole }: Certific
     }
 
     if (!preview.count) {
-      toast.success('Nothing to revoke — every issued certificate has a signed-off grade.');
+      toast.success('Nothing to revoke. Every issued certificate has a signed-off grade.');
       return;
     }
 

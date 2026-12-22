@@ -182,8 +182,8 @@ class ReviewScheduleService {
 
     const H = {
       invite: { subject: `Invite: ${title}`, lead: 'A cohort review has been scheduled.' },
-      '24h': { subject: `Tomorrow: ${title}`, lead: 'Reminder — your cohort review is in about 24 hours.' },
-      '1h': { subject: `Starting soon: ${title}`, lead: 'Heads up — your cohort review starts in about an hour.' },
+      '24h': { subject: `Tomorrow: ${title}`, lead: 'Reminder: your cohort review is in about 24 hours.' },
+      '1h': { subject: `Starting soon: ${title}`, lead: 'Heads up: your cohort review starts in about an hour.' },
     }[kind];
 
     for (const u of users) {
@@ -205,7 +205,7 @@ class ReviewScheduleService {
           `<p style="margin:0 0 6px;"><strong>When:</strong> ${escHtml(when)}</p>` +
           `<p style="margin:0 0 14px;color:#94a3b8;font-size:12px;">Shown in your timezone (${escHtml(tz)}). A calendar invite is attached.</p>`,
         cta: { label: isMentor ? 'Open the review' : 'Join the review', url: joinUrl },
-        preheader: `${title} — ${when}`,
+        preheader: `${title} · ${when}`,
       });
       const text = plainText({ heading: title, bodyText: `${H.lead}\nWhen: ${when} (${tz})`, cta: { label: 'Join', url: joinUrl } });
       await emailService.enqueue({
@@ -270,7 +270,7 @@ class ReviewScheduleService {
     await this._dispatchInApp(schedule, menteeIds, {
       eventKey: NOTIFICATION_EVENTS.REVIEW_REMINDER,
       title: 'Review is live',
-      message: `"${title}" is starting now — join.`,
+      message: `"${title}" is starting now. Join in.`,
       mentorLabel: 'Join review', menteeLabel: 'Join review',
     });
   }

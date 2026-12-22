@@ -333,7 +333,7 @@ export default function MenteeGamificationPage() {
           <div className="mb-4">
             <h2 className="text-slate-900">Performance leaderboard</h2>
             <p className="text-slate-500 text-xs mt-0.5">
-              Ranked by performance score in your program — not XP or coins.
+              Ranked by performance score in your program, not XP or coins.
               Badges and gifts are separate.
             </p>
           </div>

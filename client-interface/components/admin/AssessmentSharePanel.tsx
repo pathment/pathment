@@ -42,8 +42,8 @@ export function AssessmentSharePanel({ assessmentId, share, onChange, onClose }:
       const next = await assessmentApi.setPreviewShare(assessmentId, body);
       setWorkspace(next.workspace || null);
       onChange({ enabled: next.enabled, token: next.token });
-      if (kind === 'regenerate') toast.success('New link made — the old one no longer works');
-      else toast.success(next.enabled ? 'Preview link is on' : 'Preview link is off — it no longer opens');
+      if (kind === 'regenerate') toast.success('New link made. The old one no longer works.');
+      else toast.success(next.enabled ? 'Preview link is on' : 'Preview link is off. It no longer opens.');
     } catch (e) {
       toast.error(extractApiErrorMessage(e, 'Could not change sharing'));
     } finally {
@@ -88,7 +88,7 @@ export function AssessmentSharePanel({ assessmentId, share, onChange, onClose }:
             </button>
             <span className="text-sm text-slate-700">
               Anyone with the link can view it
-              <span className="block text-xs text-slate-400">No Pathment account needed. They see the saved version as an applicant would — no answers, points or rubrics — and can&apos;t submit.</span>
+              <span className="block text-xs text-slate-400">No Pathment account needed. They see the saved version as an applicant would (no answers, points or rubrics) and can&apos;t submit.</span>
             </span>
             {busy === 'toggle' && <Loader2 className="w-4 h-4 animate-spin text-brand-600 shrink-0" />}
           </label>

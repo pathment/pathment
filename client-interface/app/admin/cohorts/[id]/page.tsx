@@ -9,7 +9,7 @@ import {
   ArrowLeft, Upload, Loader2, X, CheckCircle2, XCircle,
   Mail, Phone, Check, Link2, Copy, Power, ClipboardCheck, Pencil, Eye, CopyPlus, FormInput, Plus, Bot,
   Trash2, CalendarRange, Layers, RefreshCw, CheckSquare, Square, Sparkles, Search, Settings, ChevronDown, Columns3,
-  FileText, Send, type LucideIcon,
+  FileText, Send, AlertTriangle, type LucideIcon,
 } from 'lucide-react';
 import { useConfirm } from '@/lib/context/ConfirmContext';
 import {
@@ -176,7 +176,7 @@ function ApplicationDrawer({
   const stopRemoving = useCallback(() => setRemoving(false), []);
   const removeButton = (
     <button onClick={() => setRemoving(true)} disabled={busy}
-      title="Take them out of the intake — undoes their pool places, invitation and, if they joined, their clan and enrollment"
+      title="Take them out of the intake. This undoes their pool places, invitation and, if they joined, their clan and enrollment"
       className="mr-auto inline-flex items-center gap-1.5 px-3 py-2 text-sm text-slate-500 hover:text-rose-700 rounded-lg">
       <Trash2 className="w-4 h-4" /> Remove from intake
     </button>
@@ -205,7 +205,7 @@ function ApplicationDrawer({
       const out = res?.data;
       const warning = out?.sent[0]?.warning;
       if (out?.sent.length) {
-        if (warning) toast.message(`The email to ${app.email} wasn't delivered — check the address and resend. ${warning.replace(/^Email not delivered /, '')}`);
+        if (warning) toast.message(`The email to ${app.email} wasn't delivered. Check the address and resend. ${warning.replace(/^Email not delivered /, '')}`);
         else toast.success(`Assessment sent to ${app.email}`);
       } else toast.error(out?.skipped[0]?.reason || 'Not sent');
       reloadDetail();
@@ -596,11 +596,11 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
         />
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Seats <span className="font-normal text-slate-400">— how many you&apos;ll enroll</span></label>
+            <label className="mb-1 block text-xs font-medium text-slate-500">Seats <span className="font-normal text-slate-400">(how many you&apos;ll enroll)</span></label>
             <input type="number" min={1} value={seats} onChange={(e) => setSeats(e.target.value)} placeholder="Unlimited" className={field} />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Application limit <span className="font-normal text-slate-400">— blank = unlimited</span></label>
+            <label className="mb-1 block text-xs font-medium text-slate-500">Application limit <span className="font-normal text-slate-400">(blank = unlimited)</span></label>
             <input type="number" min={1} value={maxApps} onChange={(e) => setMaxApps(e.target.value)} placeholder="Unlimited" className={field} />
           </div>
         </div>
@@ -670,7 +670,7 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
       <SettingsSection
         icon={Layers}
         title="Applicant levels"
-        hint="Add levels (e.g. Beginner, Level 1) and the apply form asks applicants to pick one — it decides which assessment they get. Leave empty for no level question."
+        hint="Add levels (e.g. Beginner, Level 1) and the apply form asks applicants to pick one, and it decides which assessment they get. Leave empty for no level question."
       >
         <div className="space-y-2">
           {levelLabels.map((label, i) => (
@@ -766,7 +766,7 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
           <div className="grid gap-2 sm:grid-cols-2">
             {([
               ['after_form', 'Right after the form', 'They see the assessment as soon as they apply.'],
-              ['on_invite', 'Only when we send it', 'Nothing until you press "Send assessment" — for imported lists, or to shortlist first. Each gets their level\'s assessment by email.'],
+              ['on_invite', 'Only when we send it', 'Nothing until you press "Send assessment". Use it for imported lists, or to shortlist first. Each gets their level\'s assessment by email.'],
             ] as const).map(([val, label, hint]) => (
               <button key={val} type="button" onClick={() => setAssessmentMode(val)} disabled={pool.length === 0}
                 className={`text-left rounded-lg border p-2.5 disabled:opacity-50 ${assessmentMode === val ? 'border-brand-400 bg-brand-50 dark:bg-brand-500/10' : 'border-slate-200 hover:border-slate-300'}`}>
@@ -779,7 +779,7 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
 
         {/* Optional separate assessment deadline (defaults to the apply-closes date). */}
         <div className="mt-3 max-w-md">
-          <label className="block text-xs font-medium text-slate-500 mb-1">Assessment deadline <span className="text-slate-400 font-normal">(optional — defaults to Apply closes)</span></label>
+          <label className="block text-xs font-medium text-slate-500 mb-1">Assessment deadline <span className="text-slate-400 font-normal">(optional, defaults to Apply closes)</span></label>
           <div className="flex gap-2">
             <input type="date" min={todayStr} value={assessDeadlineDate} onChange={(e) => setAssessDeadlineDate(e.target.value)} className={`${field} flex-1 [color-scheme:light] dark:[color-scheme:dark]`} />
             <input type="time" value={assessDeadlineTime} onChange={(e) => setAssessDeadlineTime(e.target.value)} title="Time (default end of day)" className={`${field} w-28 [color-scheme:light] dark:[color-scheme:dark]`} />
@@ -950,7 +950,7 @@ function LevelEvidencePanel({ app, levels, levelLabel, onApplied }: {
       </div>
       {!confirmed && (
         <p className="mt-1.5 text-[11px] text-amber-800">
-          Nothing is given to them until this is settled — the level chooses their work.
+          Nothing is given to them until this is settled, because the level chooses their work.
         </p>
       )}
 
@@ -968,7 +968,7 @@ function LevelEvidencePanel({ app, levels, levelLabel, onApplied }: {
       )}
       {showWorking && (
         <div className="mt-2 space-y-1.5 border-t border-slate-200 pt-2">
-          {ev.coherence && <p className="text-xs text-amber-700">⚠ {ev.coherence}</p>}
+          {ev.coherence && <p className="flex items-start gap-1 text-xs text-amber-700"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />{ev.coherence}</p>}
           {criteria.map(([key, c]) => (
             <div key={key} className="text-xs">
               <span className={`font-semibold ${tone(c.verdict)}`}>{mark(c.verdict)}</span>{' '}
@@ -1009,7 +1009,7 @@ function AssessmentSubmissionView({ assessment, submission, onChanged }: { asses
 
   const runAi = async () => {
     setAiBusy('grade');
-    try { await applicationApi.aiGradeSubmission(submission.id); toast.success('AI scored — review the suggestions'); onChanged?.(); }
+    try { await applicationApi.aiGradeSubmission(submission.id); toast.success('AI scored. Review the suggestions.'); onChanged?.(); }
     // Show what the server actually said. "Check Settings → AI Connections"
     // told a program admin to fix it on a page that only takes a personal key,
     // which was never what this run needed.
@@ -1190,7 +1190,7 @@ function SendAssessmentButton({ cohortId, applicationIds, onDone }: { cohortId: 
       const undelivered = (out?.sent ?? []).filter((s) => s.warning).length;
       if (sent) toast.success(`Assessment sent to ${sent} applicant${sent === 1 ? '' : 's'}`);
       // Their links work, but the email didn't reach them (a bounced address, or mail off).
-      if (undelivered) toast.message(`${undelivered} email${undelivered === 1 ? '' : 's'} weren't delivered — check the address and resend.`);
+      if (undelivered) toast.message(`${undelivered} email${undelivered === 1 ? '' : 's'} weren't delivered. Check the address and resend.`);
       if (skipped.length) {
         const reasons = [...new Set(skipped.map((s) => s.reason))].slice(0, 3).join('; ');
         toast.message(`${skipped.length} skipped: ${reasons}`);
@@ -1652,7 +1652,7 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
 
       {capHeld && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
-          <span className="text-amber-800">{capHeld.skipped} row{capHeld.skipped === 1 ? '' : 's'} skipped — the cohort is at its application cap.</span>
+          <span className="text-amber-800">{capHeld.skipped} row{capHeld.skipped === 1 ? '' : 's'} skipped. The cohort is at its application cap.</span>
           <div className="ml-auto flex items-center gap-2">
             <button onClick={() => setCapHeld(null)} className="px-3 py-1.5 rounded-lg text-amber-800 hover:bg-amber-100 text-xs font-medium">Dismiss</button>
             <button onClick={() => runImport(capHeld.rows, true)} disabled={importing} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white hover:bg-amber-700 text-xs font-medium disabled:opacity-50 inline-flex items-center gap-1.5">
@@ -1726,7 +1726,7 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
                     </button>
                   ))}
                   <div className="mt-1 border-t border-slate-100 px-2 pt-2 pb-1">
-                    <p className="text-[11px] text-slate-400 mb-1.5">Rows — by position in the list</p>
+                    <p className="text-[11px] text-slate-400 mb-1.5">Rows, by position in the list</p>
                     <div className="flex items-center gap-1.5">
                       <input
                         value={rangeFrom} onChange={(e) => setRangeFrom(e.target.value.replace(/\D/g, ''))}
@@ -1844,7 +1844,7 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
             <>
               <div className="fixed inset-0 z-20" onClick={() => setColsOpen(false)} />
               <div className="absolute right-0 z-30 mt-1 w-64 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-card shadow-lg p-1">
-                <p className="px-2 py-1.5 text-[11px] text-slate-400">Show columns — including anything from your intake form</p>
+                <p className="px-2 py-1.5 text-[11px] text-slate-400">Show columns, including anything from your intake form</p>
                 {availableColumns.map((c) => (
                   <button
                     key={c.key}

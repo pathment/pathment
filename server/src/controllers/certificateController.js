@@ -199,8 +199,8 @@ const remindReviewers = catchAsync(async (req, res) => {
   );
   res.status(200).json(successResponse(
     result.notified
-      ? `Reminded ${result.notified} mentor(s) across ${result.clans} clan(s) — ${result.outstanding} review(s) outstanding`
-      : 'Nobody to remind — every grade has been reviewed',
+      ? `Reminded ${result.notified} mentor(s) across ${result.clans} clan(s). ${result.outstanding} review(s) outstanding`
+      : 'Nobody to remind. Every grade has been reviewed',
     result
   ));
 });
@@ -210,7 +210,7 @@ const approveClan = catchAsync(async (req, res) => {
   const result = await certificateVerificationService.approveClan(
     req.params.id, req.params.clanId, { note: req.body?.note }, req.user
   );
-  res.status(200).json(successResponse('Clan approved — its mentors can now send', result));
+  res.status(200).json(successResponse('Clan approved. Its mentors can now send', result));
 });
 
 const revokeClanApproval = catchAsync(async (req, res) => {
@@ -237,7 +237,7 @@ const revokeUnreviewed = catchAsync(async (req, res) => {
   res.status(200).json(successResponse(
     result.revoked
       ? `Revoked ${result.revoked} certificate(s) that had no signed-off grade`
-      : 'Nothing to revoke — every issued certificate has a signed-off grade',
+      : 'Nothing to revoke. Every issued certificate has a signed-off grade',
     result
   ));
 });

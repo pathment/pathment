@@ -323,7 +323,7 @@ export function QuizKitDrawer({
     setJsonWarnings([]);
     let parsed: unknown;
     try { parsed = JSON.parse(jsonText); }
-    catch { setJsonError("That isn't valid JSON — check for missing commas, quotes, or a trailing comma."); return; }
+    catch { setJsonError("That isn't valid JSON. Check for missing commas, quotes, or a trailing comma."); return; }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const p = parsed as any;
     const rawQ = Array.isArray(p) ? p : (Array.isArray(p?.questions) ? p.questions : null);
@@ -358,19 +358,19 @@ export function QuizKitDrawer({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     rawQ.forEach((raw: any, i: number) => {
       const n = i + 1;
-      if (!raw || typeof raw !== 'object') { warnings.push(`Question ${n}: skipped — not an object.`); return; }
+      if (!raw || typeof raw !== 'object') { warnings.push(`Question ${n}: skipped (not an object).`); return; }
       const prompt = typeof raw.prompt === 'string' ? raw.prompt.trim()
         : (typeof raw.question === 'string' ? raw.question.trim() : '');
-      if (!prompt) { warnings.push(`Question ${n}: skipped — no prompt.`); return; }
+      if (!prompt) { warnings.push(`Question ${n}: skipped (no prompt).`); return; }
 
       const rawKind = String(raw.kind ?? raw.type ?? 'single').toLowerCase();
       let kind = KIND_ALIAS[rawKind];
-      if (!kind) { warnings.push(`Question ${n}: unknown kind "${raw.kind ?? raw.type}" — defaulted to Single choice.`); kind = 'single'; }
+      if (!kind) { warnings.push(`Question ${n}: unknown kind "${raw.kind ?? raw.type}", defaulted to Single choice.`); kind = 'single'; }
 
       let points = 5;
       if (raw.points != null) {
         if (Number.isFinite(Number(raw.points))) points = Math.max(0, Math.round(Number(raw.points)));
-        else warnings.push(`Question ${n}: "points" wasn't a number — used 5.`);
+        else warnings.push(`Question ${n}: "points" wasn't a number, used 5.`);
       }
       const required = raw.required !== false;
       const explanation = typeof raw.explanation === 'string' ? raw.explanation
@@ -393,8 +393,8 @@ export function QuizKitDrawer({
         });
         if (options.length < 2) warnings.push(`Question ${n}: ${kind === 'multi' ? 'multiple-answer' : 'single-choice'} needs 2+ options.`);
         let finalCorrect = correctOptionIds;
-        if (kind === 'single' && correctOptionIds.length > 1) { finalCorrect = [correctOptionIds[0]]; warnings.push(`Question ${n}: single-choice keeps one correct answer — kept the first.`); }
-        if (options.length >= 2 && finalCorrect.length === 0) warnings.push(`Question ${n}: no correct option marked — pick one before saving.`);
+        if (kind === 'single' && correctOptionIds.length > 1) { finalCorrect = [correctOptionIds[0]]; warnings.push(`Question ${n}: single-choice keeps one correct answer, so kept the first.`); }
+        if (options.length >= 2 && finalCorrect.length === 0) warnings.push(`Question ${n}: no correct option marked. Pick one before saving.`);
         drafts.push({
           kind, prompt, points, required,
           options: options.length ? options : [blankOption(), blankOption()],
@@ -414,7 +414,7 @@ export function QuizKitDrawer({
         } else if (typeof raw.answer === 'string' && (raw.answer.toLowerCase() === 'true' || raw.answer.toLowerCase() === 'false')) {
           correct = [raw.answer.toLowerCase()];
         }
-        if (!correct.length) warnings.push(`Question ${n}: no true/false answer set — pick one before saving.`);
+        if (!correct.length) warnings.push(`Question ${n}: no true/false answer set. Pick one before saving.`);
         drafts.push({
           kind, prompt, points, required,
           options: booleanOptions(), correctOptionIds: correct,
@@ -450,7 +450,7 @@ export function QuizKitDrawer({
         : (Array.isArray(raw.answers) ? raw.answers : (typeof raw.answer === 'string' ? [raw.answer] : [])))
         .map((a: any) => String(a)).filter((a: string) => a.trim());
       const matchMode: QuizMatchMode = raw.matchMode === 'keyword' ? 'keyword' : 'exact';
-      if (!accepted.length) warnings.push(`Question ${n}: short answer has no accepted answers — add one before saving.`);
+      if (!accepted.length) warnings.push(`Question ${n}: short answer has no accepted answers. Add one before saving.`);
       drafts.push({
         kind, prompt, points, required,
         options: [], correctOptionIds: [],
@@ -463,8 +463,8 @@ export function QuizKitDrawer({
     setQuestions(drafts);
     setJsonWarnings(warnings);
     setJsonOpen(warnings.length > 0); // keep the panel open if there are notes to read
-    toast.success(`Loaded ${drafts.length} question${drafts.length === 1 ? '' : 's'} from JSON — review & save`);
-    if (warnings.length) toast.message(`${warnings.length} note${warnings.length === 1 ? '' : 's'} to review — see the import panel.`);
+    toast.success(`Loaded ${drafts.length} question${drafts.length === 1 ? '' : 's'} from JSON. Review & save`);
+    if (warnings.length) toast.message(`${warnings.length} note${warnings.length === 1 ? '' : 's'} to review. See the import panel.`);
   };
 
   const currentAsJson = () => JSON.stringify({
@@ -509,7 +509,7 @@ export function QuizKitDrawer({
 
   const copyJson = async () => {
     try { await navigator.clipboard.writeText(currentAsJson()); toast.success('Quiz JSON copied'); }
-    catch { setJsonText(currentAsJson()); setJsonOpen(true); toast.message('Copied into the box below — select & copy'); }
+    catch { setJsonText(currentAsJson()); setJsonOpen(true); toast.message('Copied into the box below. Select & copy'); }
   };
 
   const downloadJson = () => {
@@ -745,7 +745,7 @@ export function QuizKitDrawer({
                 ['Shuffle question order', shuffleQuestions, setShuffleQuestions] as const,
                 ['Show correct answers to the mentee after grading', showAnswers, setShowAnswers] as const,
                 ['Allow re-attempt', allowRetakeDefault, setAllowRetakeDefault] as const,
-                ['Full proctoring — camera + entire screen shared, random snapshots of both (needs a computer)', proctorDefault, setProctorDefault] as const,
+                ['Full proctoring: camera + entire screen shared, random snapshots of both (needs a computer)', proctorDefault, setProctorDefault] as const,
               ]).map(([label, val, setter]) => (
                 <label key={label} className="flex items-center gap-2.5 cursor-pointer">
                   <input type="checkbox" checked={val} onChange={(e) => setter(e.target.checked)} className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
@@ -785,7 +785,7 @@ export function QuizKitDrawer({
                   </div>
                 )}
                 <button type="button" onClick={loadFromJson} disabled={!jsonText.trim()} className="w-full rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium py-2 disabled:opacity-50">Load into editor</button>
-                <p className="text-[11px] text-slate-400">Loading replaces the questions (and kit settings) above — review, then Save.</p>
+                <p className="text-[11px] text-slate-400">Loading replaces the questions (and kit settings) above. Review, then Save.</p>
               </div>
             )}
           </div>
@@ -886,7 +886,7 @@ export function QuizKitDrawer({
                       <textarea value={q.starterCode} onChange={(e) => patchQuestion(i, { starterCode: e.target.value })} rows={3}
                         placeholder="Starting code they see in the editor (optional)" className={`${field} font-mono text-xs`} />
                       <textarea value={q.referenceSolution} onChange={(e) => patchQuestion(i, { referenceSolution: e.target.value })} rows={3}
-                        placeholder="Model solution — only you see this while scoring (optional)" className={`${field} font-mono text-xs bg-amber-50/40`} />
+                        placeholder="Model solution, only you see this while scoring (optional)" className={`${field} font-mono text-xs bg-amber-50/40`} />
                       <p className="text-[11px] text-slate-400">They write the answer in a code editor. You score it in review.</p>
                     </div>
                   )}
@@ -904,8 +904,8 @@ export function QuizKitDrawer({
                       </div>
                       <p className="text-[11px] text-slate-400">
                         {q.matchMode === 'exact'
-                          ? 'Exact — the answer must match one of the accepted answers (case & spacing ignored).'
-                          : 'Keyword — every accepted entry must appear somewhere in the answer.'}
+                          ? 'Exact: the answer must match one of the accepted answers (case & spacing ignored).'
+                          : 'Keyword: every accepted entry must appear somewhere in the answer.'}
                       </p>
                       {q.acceptedAnswers.map((a, idx) => (
                         <div key={idx} className="flex items-center gap-2">

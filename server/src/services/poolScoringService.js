@@ -349,14 +349,14 @@ class PoolScoringService {
     poolService.assertActive(pool, 'confirm a selection');
     const shortlist = await this.getShortlist(poolId, shortlistId);
     if (shortlist.status === 'confirmed') throw new ValidationError('This shortlist is already confirmed');
-    if (shortlist.status === 'superseded') throw new ValidationError('A newer shortlist exists — confirm that one');
+    if (shortlist.status === 'superseded') throw new ValidationError('A newer shortlist exists. Confirm that one');
 
     const hard = (shortlist.blockers || []).filter((b) => b.severity === 'block' && HARD_BLOCKERS.includes(b.code));
     if (hard.length) throw new ValidationError(`Resolve these first, then generate the shortlist again: ${hard.map((b) => b.message).join('; ')}`);
 
     const current = await this._current(poolId);
     if (current.fingerprint !== shortlist.fingerprint) {
-      throw new ValidationError('Scores or candidates changed since this shortlist was generated — generate it again');
+      throw new ValidationError('Scores or candidates changed since this shortlist was generated. Generate it again');
     }
 
     const byMember = new Map();
@@ -402,7 +402,7 @@ class PoolScoringService {
           rank: entry.rank,
           placement: finalOutcome === 'selected' ? { status: 'pending' } : {},
         }, { where: { id: entry.poolMemberId, decision: null }, transaction });
-        if (!n) throw new ValidationError('Someone was decided while this was being confirmed — generate the shortlist again');
+        if (!n) throw new ValidationError('Someone was decided while this was being confirmed. Generate the shortlist again');
       }
     });
 
@@ -432,7 +432,7 @@ class PoolScoringService {
     const pool = await poolService.getPool(poolId);
     poolService.assertActive(pool, 'change decisions');
     if (!(await poolService.isSelectionConfirmed(poolId))) {
-      throw new ValidationError('Confirm a shortlist first — decisions come from it');
+      throw new ValidationError('Confirm a shortlist first. Decisions come from it');
     }
     const member = await models.PoolMember.findOne({ where: { id: memberId, poolId } });
     if (!member) throw new NotFoundError('Candidate not found in this pool');
@@ -458,7 +458,7 @@ class PoolScoringService {
       await automation.safely('notify incoming mentors', () => automation.notifyIncomingMentors(pool, outcomes.selected));
     }
     const words = {
-      selected: { title: `You have been selected: ${pool.name}`, message: 'Congratulations — you were selected. You will be placed in a clan shortly.' },
+      selected: { title: `You have been selected: ${pool.name}`, message: 'Congratulations, you were selected. You will be placed in a clan shortly.' },
       waitlisted: { title: `You are on the waitlist: ${pool.name}`, message: 'You were placed on the waitlist. We will let you know if a place opens up.' },
       not_selected: { title: `${pool.name}: the outcome`, message: 'Thank you for taking part. You were not selected in this round.' },
     };

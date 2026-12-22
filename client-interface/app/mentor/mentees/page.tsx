@@ -214,7 +214,7 @@ function MentorMentees() {
               {/* No merged scope to jump to: point at the sidebar picker. */}
               <p className="text-slate-400 text-sm mt-1">
                 {hiddenByClan} mentee{hiddenByClan === 1 ? ' is' : 's are'} in
-                your other clans — switch clan in the sidebar to see {hiddenByClan === 1 ? 'them' : 'them'}.
+                your other clans. Switch clan in the sidebar to see {hiddenByClan === 1 ? 'them' : 'them'}.
               </p>
             </>
           ) : (

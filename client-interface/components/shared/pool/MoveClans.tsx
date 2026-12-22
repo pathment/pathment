@@ -235,7 +235,7 @@ export function MoveClans() {
       }
     }
     setStarting(false);
-    if (failed.length) toast.error(`Not started — ${failed.join('; ')}`, { duration: 10000 });
+    if (failed.length) toast.error(`Not started: ${failed.join('; ')}`, { duration: 10000 });
     if (started.length) { setMoveIds(started); invalidate(qk.handoverPool.clanMoves); }
   };
 
@@ -341,7 +341,7 @@ export function MoveClans() {
                   <ClanCard
                     clan={c}
                     selected={on}
-                    note={c.frozen ? 'Finished programme — copied from, left as it is' : null}
+                    note={c.frozen ? 'Finished programme: copied from, left as it is' : null}
                     badges={on ? <span className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white"><Check className="h-3 w-3" aria-hidden />Moving</span> : null}
                   />
                 </button>
@@ -579,8 +579,8 @@ export function MoveClans() {
               disabledReason={(c) => (c.canReceive ? null : c.receiveProblem)}
               title={`${plural(preview.targets.length, 'clan')} in this programme`}
               description={preview.suggestedClanId
-                ? <>Suggested: <span className="font-medium text-foreground">{preview.targets.find((t) => t.id === preview.suggestedClanId)?.name}</span> — {preview.suggestedReason}</>
-                : preview.suggestedReason || 'Nothing fits the whole group — pick one by hand, or create a clan.'}
+                ? <>Suggested: <span className="font-medium text-foreground">{preview.targets.find((t) => t.id === preview.suggestedClanId)?.name}</span> · {preview.suggestedReason}</>
+                : preview.suggestedReason || 'Nothing fits the whole group. Pick one by hand, or create a clan.'}
             />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -850,7 +850,7 @@ function MoveProgress({ move }: { move: ClanMove | null }) {
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {running
-              ? 'Each mentee moves on their own, so nobody is half-moved. You can leave this page — it carries on.'
+              ? 'Each mentee moves on their own, so nobody is half-moved. You can leave this page. It carries on.'
               : move?.error || 'Everything came across.'}
           </p>
         </div>
@@ -878,12 +878,12 @@ function MoveProgress({ move }: { move: ClanMove | null }) {
       )}
       {t && t.leftBehind > 0 && (
         <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
-          {plural(t.leftBehind, 'quiz, interview or course task')} stayed in the old clan — those keep their attempts where they were taken.
+          {plural(t.leftBehind, 'quiz, interview or course task')} stayed in the old clan. Those keep their attempts where they were taken.
         </p>
       )}
       {!!move?.failures?.length && (
         <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-200">
-          <p className="mb-1 font-semibold">{plural(move.failures.length, 'mentee')} could not be moved — they are still in their old clan:</p>
+          <p className="mb-1 font-semibold">{plural(move.failures.length, 'mentee')} could not be moved. They are still in their old clan:</p>
           <ul className="space-y-0.5">{move.failures.map((f) => <li key={f.name}>{f.name}: {f.error}</li>)}</ul>
         </div>
       )}

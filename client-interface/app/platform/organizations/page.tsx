@@ -72,7 +72,7 @@ export default function WorkspacesDirectoryPage() {
     <div>
       <PageHeader
         title="Workspaces"
-        description="Every organization on the platform — plan, usage and health."
+        description="Every organization on the platform: plan, usage and health."
         actions={canProvision ? (
           <Link href="/platform/provision" className={btn.primary}>
             <Rocket className="h-4 w-4" aria-hidden /> Provision workspace

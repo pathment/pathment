@@ -256,7 +256,7 @@ export function TaskTimingRow({
             ? `Assigned ${describeRepeat(schedule)}, each one due ${schedule.dueOffsetDays} day${schedule.dueOffsetDays === 1 ? '' : 's'} later.`
             : `Future assignments ${describeRepeat(schedule)}, each one due ${schedule.dueOffsetDays} day${schedule.dueOffsetDays === 1 ? '' : 's'} later. This one keeps the deadline above.`
           : dueUnset
-            ? 'No deadline yet — pick one, or leave it open.'
+            ? 'No deadline yet. Pick one, or leave it open.'
             : assigning
               ? `Assigned now, due ${dueLabel}.`
               : '';

@@ -463,7 +463,7 @@ function DayRow({
             onClick={onStartEdit}
             className="mt-0.5 inline-flex items-center gap-1 text-sm text-slate-400 italic hover:text-brand-600"
           >
-            <Plus className="w-3 h-3" aria-hidden /> nothing logged — add it
+            <Plus className="w-3 h-3" aria-hidden /> nothing logged, add it
           </button>
         ) : (
           <p className="mt-0.5 text-sm text-slate-300 italic">nothing logged</p>

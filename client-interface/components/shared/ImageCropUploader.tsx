@@ -183,7 +183,7 @@ export function ImageCropUploader({
       return;
     }
     if (file.size > maxBytes) {
-      toast.error(messages.size ?? `That image is over ${Math.round(maxBytes / (1024 * 1024))} MB — please pick a smaller one`);
+      toast.error(messages.size ?? `That image is over ${Math.round(maxBytes / (1024 * 1024))} MB. Please pick a smaller one`);
       return;
     }
     const url = URL.createObjectURL(file);

@@ -197,7 +197,7 @@ export function ReviewMeetingPanel({ sessionId, isDraft, ensureSession, onAttend
         polls,
       });
       await refresh();
-      toast.success('Meeting started — mentees can join now');
+      toast.success('Meeting started. Mentees can join now');
     } catch { toast.error('Could not start the meeting'); }
     finally { setBusy(false); }
   };
@@ -265,7 +265,7 @@ export function ReviewMeetingPanel({ sessionId, isDraft, ensureSession, onAttend
     return comingSoon ? (
       <ComingSoon
         title="Live review calls"
-        description="Run your clan review over live video — right inside Pathment. No links to juggle, and everyone joins as themselves."
+        description="Run your clan review over live video, right inside Pathment. No links to juggle, and everyone joins as themselves."
         icon={<Video className="h-5 w-5" />}
         cta="Start meeting"
         features={[

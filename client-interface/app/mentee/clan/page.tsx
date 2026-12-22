@@ -297,7 +297,7 @@ export default function MenteeClanPage() {
                     {clan.standing
                       ? `This is the group that carried on after ${clan.programName || 'your program'} finished.`
                       : 'This program has finished, so this clan is kept as your record.'}{' '}
-                    You can still ask your admin to place you somewhere new — including another
+                    You can still ask your admin to place you somewhere new, including another
                     program. This clan stays exactly as it is, with your work and certificates
                     intact.
                   </p>
@@ -335,7 +335,7 @@ export default function MenteeClanPage() {
                     <p className="mt-3 text-xs text-slate-500">
                       and {clan.options.length - 4} more across{' '}
                       {new Set(clan.options.map((o) => o.programId)).size} program
-                      {new Set(clan.options.map((o) => o.programId)).size === 1 ? '' : 's'} — you can pick any of them when you ask.
+                      {new Set(clan.options.map((o) => o.programId)).size === 1 ? '' : 's'}. You can pick any of them when you ask.
                     </p>
                   )}
                 </div>
@@ -379,7 +379,7 @@ export default function MenteeClanPage() {
                         <MessageSquareQuote className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
                         <p className="text-xs text-slate-600">
                           {r.resolutionNote}
-                          {r.resolvedBy && <span className="text-slate-400"> — {r.resolvedBy}</span>}
+                          {r.resolvedBy && <span className="text-slate-400"> · {r.resolvedBy}</span>}
                         </p>
                       </div>
                     )}
@@ -422,7 +422,7 @@ export default function MenteeClanPage() {
               This goes to your program admin, not to your mentor. Nothing changes until they
               decide.{' '}
               {asking?.moveKind === 'placement'
-                ? `${asking.name} stays exactly as it is either way — your work and any certificates from it are kept — and they can place you in another program if that is the right fit.`
+                ? `${asking.name} stays exactly as it is either way (your work and any certificates from it are kept), and they can place you in another program if that is the right fit.`
                 : `If they approve, your tasks, submissions and feedback move with you.`}
             </p>
           </div>

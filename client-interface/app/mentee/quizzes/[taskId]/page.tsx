@@ -294,7 +294,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
       setCamStream(stream);
       if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play().catch(() => { }); }
     } catch {
-      toast.error('Still no camera access — enable it for this site in your browser, then retry.');
+      toast.error('Still no camera access. Enable it for this site in your browser, then retry.');
     }
   };
 
@@ -419,7 +419,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
           <Loader2 className="w-8 h-8 animate-spin text-brand-600 mx-auto mb-3" />
           <p className="text-slate-800 font-medium">Submitting your quiz…</p>
           <p className="text-slate-500 text-sm mt-1">
-            {uploads.unsent > 0 ? `Sending ${uploads.unsent} video${uploads.unsent === 1 ? '' : 's'} — keep this page open.` : 'Grading your answers.'}
+            {uploads.unsent > 0 ? `Sending ${uploads.unsent} video${uploads.unsent === 1 ? '' : 's'}. Keep this page open.` : 'Grading your answers.'}
           </p>
         </div>
       </Stage>
@@ -511,7 +511,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
 
             <div className="flex flex-wrap gap-2 mt-5">
               <Badge tone={auto ? 'emerald' : 'brand'} icon={auto ? Sparkles : ClipboardCheck}>
-                {auto ? 'Auto-graded — you’ll see your score right away' : 'Your mentor will review and confirm your score'}
+                {auto ? 'Auto-graded. You’ll see your score right away' : 'Your mentor will review and confirm your score'}
               </Badge>
               {opts?.timeLimitSeconds ? (
                 <Badge tone="amber" icon={Clock}>Timed: {Math.round(opts.timeLimitSeconds / 60)} min</Badge>
@@ -531,7 +531,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
             {opts?.timeLimitSeconds ? (
               <div className="mt-5 flex items-start gap-2 text-xs text-slate-500 bg-amber-50 border border-amber-100 rounded-lg p-3">
                 <Clock className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                Once you start, the clock runs continuously — it won’t pause if you close or lose connection. The quiz auto-submits when time is up.
+                Once you start, the clock runs continuously. It won’t pause if you close or lose connection. The quiz auto-submits when time is up.
               </div>
             ) : null}
 
@@ -557,7 +557,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
         <div className="max-w-md w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h1 className="text-lg font-semibold text-slate-900">Set up for this quiz</h1>
           <p className="text-sm text-slate-500 mt-1">
-            {screenRequired ? 'Turn on your camera and share your entire screen.' : 'Turn on your camera — some answers are recorded on video.'}
+            {screenRequired ? 'Turn on your camera and share your entire screen.' : 'Turn on your camera. Some answers are recorded on video.'}
           </p>
           <div className="mt-4 rounded-xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center">
             {setupStream?.getVideoTracks().length
@@ -807,7 +807,7 @@ function ResultScreen({ result, onBack, unsent = 0 }: { result: QuizSubmitResult
           )}
           {unsent > 0 && (
             <p className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              <Loader2 className="w-4 h-4 animate-spin" />Still sending {unsent} video{unsent === 1 ? '' : 's'} — keep this page open a moment.
+              <Loader2 className="w-4 h-4 animate-spin" />Still sending {unsent} video{unsent === 1 ? '' : 's'}. Keep this page open a moment.
             </p>
           )}
           <button onClick={onBack} className="mt-7 px-6 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-medium block mx-auto">Back to task</button>

@@ -148,7 +148,7 @@ function ReportCard({ report }: { report: FeedbackReport }) {
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 rows={3}
-                placeholder="Fixed in v1.4.2 — thanks for the screenshot."
+                placeholder="Fixed in v1.4.2. Thanks for the screenshot."
                 className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               <div className="flex flex-wrap items-center gap-2">
@@ -204,7 +204,7 @@ export default function PlatformFeedbackPage() {
     <div>
       <PageHeader
         title="Feedback"
-        description="Bugs and suggestions from every workspace — the return path on the same channel as What's new."
+        description="Bugs and suggestions from every workspace: the return path on the same channel as What's new."
       />
 
       <div className="mb-3 flex flex-wrap items-center gap-1.5">

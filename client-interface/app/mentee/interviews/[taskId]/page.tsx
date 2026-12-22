@@ -402,7 +402,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
     const rec: VideoAnswerRecorder = new VideoAnswerRecorder((reason) => {
       if (videoRecRef.current !== rec) return;
       proctor.log('video_interrupted', { reason, questionId: question.id });
-      toast.error(`${reason === 'mic' ? 'Your microphone stopped' : reason === 'camera' ? 'Your camera turned off' : 'The recording failed'}, so the recording stopped. What was recorded is kept — you can record again.`);
+      toast.error(`${reason === 'mic' ? 'Your microphone stopped' : reason === 'camera' ? 'Your camera turned off' : 'The recording failed'}, so the recording stopped. What was recorded is kept. You can record again.`);
       void stopActiveRecording();
     });
     const problem = await rec.start(camStreamRef.current?.getVideoTracks()[0] ?? null);
@@ -435,7 +435,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
       setVideoElapsed(Math.min(secs, cap));
       if (secs >= cap && videoRecRef.current === rec) {
         clearInterval(id);
-        toast.message('That’s the time for this recording — it has been saved.');
+        toast.message('That’s the time for this recording. It has been saved.');
         void stopActiveRecording();
       }
     }, 250);
@@ -530,7 +530,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
       setCamStream(stream);
       if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play().catch(() => { }); }
     } catch {
-      toast.error('Still no camera access — enable it for this site in your browser, then retry.');
+      toast.error('Still no camera access. Enable it for this site in your browser, then retry.');
     }
   };
 
@@ -603,7 +603,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
     } finally {
       setAdvancing(false);
     }
-    if (auto) toast.message('Time up — moving to the next question.');
+    if (auto) toast.message('Time up. Moving to the next question.');
   };
 
   /**
@@ -629,7 +629,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
         setPhase('active');
         return;
       }
-      if (unsent.some((u) => u.kind === 'voice')) toast.message('Some audio could not be uploaded — your transcripts were saved.');
+      if (unsent.some((u) => u.kind === 'voice')) toast.message('Some audio could not be uploaded. Your transcripts were saved.');
       await proctor.flush();
       await interviewApi.submitInterview(sessionId);
       clearActiveInterview();
@@ -667,7 +667,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
           <Loader2 className="w-8 h-8 animate-spin text-brand-400 mx-auto mb-3" />
           <p className="text-slate-100 font-medium">Submitting your interview…</p>
           <p className="text-slate-400 text-sm mt-1">
-            {uploads.unsent > 0 ? `Sending ${uploads.unsent} recording${uploads.unsent === 1 ? '' : 's'} — keep this page open.` : 'Saving your answers and recordings.'}
+            {uploads.unsent > 0 ? `Sending ${uploads.unsent} recording${uploads.unsent === 1 ? '' : 's'}. Keep this page open.` : 'Saving your answers and recordings.'}
           </p>
         </div>
       </Stage>
@@ -694,10 +694,10 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
             <CheckCircle2 className="w-9 h-9 text-emerald-400" />
           </div>
           <h1 className="text-xl font-semibold text-slate-100">Interview submitted</h1>
-          <p className="text-slate-400 mt-2">Nice work. {interviewerName}&apos;s done — your mentor will review your answers and share feedback on your task page.</p>
+          <p className="text-slate-400 mt-2">Nice work. {interviewerName}&apos;s done. Your mentor will review your answers and share feedback on your task page.</p>
           {uploads.unsent > 0 && (
             <p className="mt-3 inline-flex items-center gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
-              <Loader2 className="w-4 h-4 animate-spin" />Still sending {uploads.unsent} recording{uploads.unsent === 1 ? '' : 's'} — keep this page open a moment.
+              <Loader2 className="w-4 h-4 animate-spin" />Still sending {uploads.unsent} recording{uploads.unsent === 1 ? '' : 's'}. Keep this page open a moment.
             </p>
           )}
           <button onClick={() => backToTask()} className="mt-6 px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-medium">Back to task</button>
@@ -722,7 +722,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
             {isRedo && (
               <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-left text-sm text-amber-100 flex items-start gap-2">
                 <RotateCcw className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                <span>Your mentor asked you to redo {questions.length} question{questions.length === 1 ? '' : 's'}. Only {questions.length === 1 ? 'that one' : 'those'} will be asked again — the rest of your answers are kept.</span>
+                <span>Your mentor asked you to redo {questions.length} question{questions.length === 1 ? '' : 's'}. Only {questions.length === 1 ? 'that one' : 'those'} will be asked again. The rest of your answers are kept.</span>
               </div>
             )}
 
@@ -734,13 +734,13 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
 
             <ul className="text-left text-sm text-slate-300 mt-6 space-y-2 bg-slate-900/50 rounded-xl p-4 border border-slate-700/60">
               <li className="flex gap-2"><Volume2 className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />{interviewerName} reads each question aloud, like a real interviewer.</li>
-              <li className="flex gap-2"><Mic className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />You answer by voice — we transcribe and keep your recording.</li>
+              <li className="flex gap-2"><Mic className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />You answer by voice. We transcribe and keep your recording.</li>
               {cameraRequired && <li className="flex gap-2"><Video className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />Your camera stays on during the interview.</li>}
-              {hasVideo && <li className="flex gap-2"><Video className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />Some questions are answered on camera — you record a short video answer.</li>}
+              {hasVideo && <li className="flex gap-2"><Video className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />Some questions are answered on camera: you record a short video answer.</li>}
               {screenRequired && <li className="flex gap-2"><Monitor className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />You share your entire screen for the whole interview. Your camera and screen are captured at random moments for your mentor.</li>}
               <li className="flex gap-2"><ArrowRight className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />You can&apos;t go back to a question once you move on.</li>
-              <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />The clock runs continuously once you start. Refreshing, closing, or losing power/internet will <strong>not</strong> pause it — make sure your power and connection are stable.</li>
-              {!data?.options.allowRetake && <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />One attempt only — make it count.</li>}
+              <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />The clock runs continuously once you start. Refreshing, closing, or losing power/internet will <strong>not</strong> pause it, so make sure your power and connection are stable.</li>
+              {!data?.options.allowRetake && <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />One attempt only. Make it count.</li>}
             </ul>
 
             {deviceProblem && !cannot ? (
@@ -793,7 +793,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
 
           <div className="mt-4 flex items-start gap-2 text-xs text-slate-400 bg-slate-900/50 rounded-lg p-3 border border-slate-700/60">
             <ShieldCheck className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />
-            Once you begin, the clock runs continuously — it won’t pause if you close or lose connection. You can’t return to a question after moving on.
+            Once you begin, the clock runs continuously. It won’t pause if you close or lose connection. You can’t return to a question after moving on.
           </div>
 
           <div className="mt-5 flex items-center justify-between gap-3">
@@ -804,7 +804,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
               I’m ready <ArrowRight className="w-4 h-4" />
             </button>
           </div>
-          {!camReady && <p className="text-xs text-amber-400 mt-2 text-right">Camera access is required — allow it and it’ll appear above.</p>}
+          {!camReady && <p className="text-xs text-amber-400 mt-2 text-right">Camera access is required. Allow it and it’ll appear above.</p>}
           {camReady && screenRequired && !screen.live && <p className="text-xs text-amber-400 mt-2 text-right">Share your entire screen to begin.</p>}
         </div>
       </Stage>
@@ -912,10 +912,10 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
                     </p>
                   )}
                 </div>
-                {!recorderSupported() && <p className="text-xs text-amber-400 mt-2">Recording isn&apos;t supported here — type your answer below.</p>}
+                {!recorderSupported() && <p className="text-xs text-amber-400 mt-2">Recording isn&apos;t supported here. Type your answer below.</p>}
               </div>
               <div className="mt-5">
-                <label className="block text-xs font-medium text-slate-400 mb-1">Transcript {recognitionSupported() && <span className="text-slate-500">(auto — edit if needed)</span>}</label>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Transcript {recognitionSupported() && <span className="text-slate-500">(auto, edit if needed)</span>}</label>
                 <textarea
                   value={draft?.transcript || ''}
                   onChange={(e) => q && queueSave(q.id, { transcript: e.target.value })}

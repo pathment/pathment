@@ -232,7 +232,7 @@ class TaskService {
     let coursePrepared = null;
     if (type === 'course') {
       if (roadmapTaskId) throw new ValidationError('A course is assigned as its own task, not as a roadmap step');
-      if (data.schedule) throw new ValidationError('Courses are assigned right away — they cannot be scheduled');
+      if (data.schedule) throw new ValidationError('Courses are assigned right away. They cannot be scheduled');
       // Some modules of the course (week 5's part), or the whole course when none are picked.
       const moduleKeys = Array.isArray(data.course?.moduleKeys) ? data.course.moduleKeys : [];
       const moduleScope = await courseService.resolveScope(data.course?.courseId, moduleKeys);
@@ -1393,7 +1393,7 @@ class TaskService {
     if (task.status !== 'cancelled') throw new ValidationError('Only a cancelled task can be reassigned');
     // Cancelling a course task released its enrollment; that cannot be undone in place.
     if (await courseService.enrollmentForTask(task.id)) {
-      throw new ValidationError('A cancelled course cannot be reassigned — assign the course again to create a new enrollment');
+      throw new ValidationError('A cancelled course cannot be reassigned. Assign the course again to create a new enrollment');
     }
 
     task.status = 'assigned';
@@ -1526,7 +1526,7 @@ class TaskService {
       throw new ForbiddenError('You do not have permission to unassign this task');
     }
     if (['submitted', 'completed'].includes(task.status)) {
-      throw new ValidationError('This task has been submitted or completed — cancel it instead of unassigning');
+      throw new ValidationError('This task has been submitted or completed. Cancel it instead of unassigning');
     }
 
     // Course tasks hold a seat on the provider — release it first.

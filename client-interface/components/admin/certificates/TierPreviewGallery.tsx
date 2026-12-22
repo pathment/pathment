@@ -92,7 +92,7 @@ export function TierPreviewGallery({
           <div>
             <h2 className="text-sm font-bold text-foreground">Preview every certificate type</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Placeholder details, real layout — this is what each type produces when it is issued.
+              Placeholder details, real layout. This is what each type produces when it is issued.
             </p>
           </div>
           <button
@@ -165,7 +165,7 @@ function TierPreviewCard({
         <p className="flex items-start gap-1.5 text-[10px] font-semibold text-amber-600">
           <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
           {!hasArtwork
-            ? 'No artwork uploaded — this type will render blank.'
+            ? 'No artwork uploaded. This type will render blank.'
             : 'No name, date or number placed on this type yet.'}
         </p>
       )}

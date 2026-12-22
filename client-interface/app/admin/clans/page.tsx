@@ -333,7 +333,7 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
                     <input value={details.description} onChange={(e) => setDetails((d) => ({ ...d, description: e.target.value }))} placeholder="What this clan is about" className={`w-full ${field}`} />
                   </div>
                   <div className="col-span-2">
-                    <label className="block text-xs font-medium text-slate-500 mb-1">WhatsApp group link <span className="font-normal text-slate-400">— emailed to new mentees + shown in-app</span></label>
+                    <label className="block text-xs font-medium text-slate-500 mb-1">WhatsApp group link <span className="font-normal text-slate-400">(emailed to new mentees + shown in-app)</span></label>
                     <input value={details.whatsappGroupLink} onChange={(e) => setDetails((d) => ({ ...d, whatsappGroupLink: e.target.value }))} placeholder="https://chat.whatsapp.com/…" className={`w-full ${field}`} />
                   </div>
                   <div className="col-span-2">
@@ -568,7 +568,7 @@ function ClanDrawer({ clanId, mentors, mentees, onClose, onChanged }: {
                               setBusy(true);
                               try {
                                 if (m.status === 'paused') { await mentorApi.resumeMentee(m.userId, clanId); toast.success('Resumed'); }
-                                else { await mentorApi.pauseMentee(m.userId, undefined, clanId); toast.success('Paused — kept in clan, out of reports'); }
+                                else { await mentorApi.pauseMentee(m.userId, undefined, clanId); toast.success('Paused. Kept in clan, out of reports'); }
                                 await load();
                               } catch { toast.error('Could not update pause'); } finally { setBusy(false); }
                             }}
@@ -727,7 +727,7 @@ function AdminClansInner() {
     try {
       await clanApi.update(c.id, { status: next });
       toast.success(next === 'inactive'
-        ? `${c.name} marked inactive — it keeps working but won't be suggested for new mentees`
+        ? `${c.name} marked inactive. It keeps working but won't be suggested for new mentees`
         : `${c.name} is active again and will be suggested for new mentees`);
       refetch();
     } catch { toast.error('Could not change the clan status'); }

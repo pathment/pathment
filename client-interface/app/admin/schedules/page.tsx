@@ -128,7 +128,7 @@ function TemplateDrawer({ template, onClose, onSaved }: { template: OrgTemplate 
       <span className="min-w-0">
         <span className="block text-sm font-medium text-slate-900 dark:text-slate-100">Mentees can choose this themselves</span>
         <span className="mt-0.5 block text-xs text-slate-500">
-          It appears in their planner to take without asking. Taking it adds the blocks to their day — it never replaces what a mentor set.
+          It appears in their planner to take without asking. Taking it adds the blocks to their day. It never replaces what a mentor set.
         </span>
       </span>
     </label>

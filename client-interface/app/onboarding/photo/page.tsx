@@ -30,7 +30,7 @@ export default function OnboardingPhotoPage() {
         <div className="inline-flex items-center justify-center w-14 h-14 bg-brand-600 rounded-2xl mb-4 shadow-sm shadow-brand-200">
           <UserCircle2 className="w-7 h-7 text-white" />
         </div>
-        <h1 className="text-3xl font-bold text-foreground mb-2">One last thing — add your photo</h1>
+        <h1 className="text-3xl font-bold text-foreground mb-2">One last thing: add your photo</h1>
         <p className="text-muted-foreground">A real photo helps your {user?.role === 'mentor' ? 'mentees' : 'mentor and clan'} recognise you across Pathment. It only takes a moment.</p>
       </div>
       <ProfileImageUploader

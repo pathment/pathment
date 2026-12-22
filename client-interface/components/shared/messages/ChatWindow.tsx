@@ -359,7 +359,7 @@ export default function ChatWindow({
               No messages in this chat yet.
             </p>
             <p className="text-xs text-muted-foreground">
-              Say hi to break the ice! 👋
+              Say hi to break the ice.
             </p>
           </div>
         ) : (

@@ -193,7 +193,7 @@ class PoolTaskService {
     const pool = await poolService.getPool(poolId);
     poolService.assertActive(pool, 'change its work');
     if (await poolService.isSelectionConfirmed(poolId)) {
-      throw new ValidationError('The selection is confirmed — what the work was worth is now part of the record');
+      throw new ValidationError('The selection is confirmed, so what the work was worth is now part of the record');
     }
     const template = await (async () => {
       const item = poolService.workItems(pool).find((w) => w.id === assignmentId);
@@ -506,10 +506,10 @@ class PoolTaskService {
           // Unaimed in a round that has levels: nobody gets it until an admin
           // says who it is for. Saying so is the whole point — this used to be
           // handed to everybody, which is how one candidate got every level.
-          : 'This work is not aimed at a level yet — choose its levels, or Everyone',
+          : 'This work is not aimed at a level yet. Choose its levels, or Everyone',
       };
     }
-    if (!member.userId) return { ...base, result: 'skipped', reason: 'Has not activated their account yet — they receive it on activation' };
+    if (!member.userId) return { ...base, result: 'skipped', reason: 'Has not activated their account yet. They receive it on activation' };
     if (member.decision) return { ...base, result: 'skipped', reason: `Already ${member.decision.replace('_', ' ')}` };
     const existing = await TaskModel().findOne({
       where: { roadmapTaskId: assignment.roadmapTaskId, poolMemberId: member.id, status: { [Op.ne]: 'cancelled' } },

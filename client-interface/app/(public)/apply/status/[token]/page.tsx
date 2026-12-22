@@ -42,7 +42,7 @@ const STATUS_META: Record<string, { label: string; cls: string }> = {
   pending: { label: 'Received', cls: 'bg-slate-100 text-slate-700' },
   assessment_sent: { label: 'Assessment pending', cls: 'bg-amber-100 text-amber-800' },
   under_review: { label: 'Under review', cls: 'bg-brand-50 text-brand-700' },
-  accepted: { label: 'Accepted 🎉', cls: 'bg-emerald-100 text-emerald-800' },
+  accepted: { label: 'Accepted', cls: 'bg-emerald-100 text-emerald-800' },
   rejected: { label: 'Not selected', cls: 'bg-rose-100 text-rose-700' },
   waitlisted: { label: 'Waitlisted', cls: 'bg-violet-100 text-violet-700' },
   withdrawn: { label: 'Withdrawn', cls: 'bg-slate-200 text-slate-600' },
@@ -334,7 +334,7 @@ export default function ApplicationStatusPage() {
         <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 dark:bg-slate-800/40 p-5 text-sm text-slate-600">
           <p className="font-medium text-slate-700">What happens next</p>
           <p className="mt-1">
-            {application.status === 'accepted' ? "🎉 You're in! Check your email for your invite to join."
+            {application.status === 'accepted' ? "You're in. Check your email for your invite to join."
               : application.status === 'rejected' ? 'Thanks for applying. This time it wasn’t a match, and we wish you the best.'
               : <>We review applications{deadline ? <> after they close on <span className="font-medium">{fmt(deadline)}</span></> : ' once they close'}. You&apos;ll hear from us by email, so keep this link to check back any time.</>}
           </p>

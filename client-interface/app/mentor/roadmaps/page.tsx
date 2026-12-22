@@ -254,8 +254,8 @@ function ChainDrawer({ roadmap, candidates, onClose, onSaved }: { roadmap: Linea
         )}
         <div className="rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-500">
           {selected.size <= 1
-            ? 'Pick one — it auto-assigns the moment a mentee finishes this roadmap.'
-            : `Pick several to branch — when a mentee finishes, you'll choose which of the ${selected.size} they go to next.`}
+            ? 'Pick one. It auto-assigns the moment a mentee finishes this roadmap.'
+            : `Pick several to branch. When a mentee finishes, you'll choose which of the ${selected.size} they go to next.`}
         </div>
         {loading ? (
           <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-brand-600" /></div>
@@ -290,7 +290,7 @@ function RoadmapCard({ r, action }: { r: LinearRoadmap; action: React.ReactNode 
         <div className="flex items-center gap-2 min-w-0">
           <h3 className="font-medium text-slate-900 truncate">{r.name}</h3>
           {r.isOwner === false && (
-            <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium px-1.5 py-0.5" title="Owned by a clan teammate — you can assign it">
+            <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium px-1.5 py-0.5" title="Owned by a clan teammate. You can assign it.">
               <Users className="w-2.5 h-2.5" />Shared
             </span>
           )}
@@ -330,7 +330,7 @@ function RoadmapCard({ r, action }: { r: LinearRoadmap; action: React.ReactNode 
           ))}
           <li>
             <button onClick={() => setViewing(true)} className="text-xs text-brand-600 hover:text-brand-700 hover:underline py-0.5">
-              {r.steps.length > 4 ? `+${r.steps.length - 4} more — view all step details` : 'View step details'}
+              {r.steps.length > 4 ? `+${r.steps.length - 4} more: view all step details` : 'View step details'}
             </button>
           </li>
         </ol>

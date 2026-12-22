@@ -146,7 +146,7 @@ class MentorshipPauseService {
         recipients: [{ userId: menteeId }],
         payload: {
           title: `Your place in ${clanName} is paused`,
-          message: `Hi ${first}, your mentee dashboard in ${clanName} has been paused${reason ? ` (${reason})` : ''}. You can still sign in, but your tasks and clan are on hold until a mentor resumes you. Ready to come back? Message your mentor and ask them to unpause you — one click and you're back in.`,
+          message: `Hi ${first}, your mentee dashboard in ${clanName} has been paused${reason ? ` (${reason})` : ''}. You can still sign in, but your tasks and clan are on hold until a mentor resumes you. Ready to come back? Message your mentor and ask them to unpause you. One click and you're back in.`,
           actionUrl: '/mentee/dashboard',
           actionLabel: 'Ask my mentor to unpause me',
           emailSubject: `You've been paused in ${clanName}`,
@@ -547,7 +547,7 @@ class MentorshipPauseService {
           eventKey: NOTIFICATION_EVENTS.MENTEE_REENGAGE,
           recipients: [{ userId: m.userId }],
           payload: {
-            title: `We miss you in ${clanName} 👋`,
+            title: `We miss you in ${clanName}`,
             message: `Hey ${first}, your spot in ${clanName} is still here. One small step this week gets your momentum back - jump in whenever you're ready.`,
             actionUrl: '/mentee/tasks',
             actionLabel: 'Pick up where I left off',
@@ -595,7 +595,7 @@ class MentorshipPauseService {
               eventKey: NOTIFICATION_EVENTS.MENTEE_RETURNED,
               recipients: mentorIds.map((userId) => ({ userId })),
               payload: {
-                title: `${this._name(mentee)} is back 🎉`,
+                title: `${this._name(mentee)} is back`,
                 message: `${this._name(mentee)} re-engaged in ${clan?.name || 'your clan'} (${trigger}) and has been moved back to active.`,
                 actionUrl: `/mentor/mentees/${menteeId}`,
                 actionLabel: 'View mentee',

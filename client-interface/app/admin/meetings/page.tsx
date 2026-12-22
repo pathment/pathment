@@ -104,7 +104,7 @@ export default function AdminMeetings() {
         audienceType: audienceType as 'mentors' | 'clan' | 'both',
         clanId: needsClan ? clanId : null,
       });
-      toast.success('Meeting scheduled — invites are on their way');
+      toast.success('Meeting scheduled. Invites are on their way.');
       setTitle(''); setDescription(''); setDate(''); setTime('');
       await load();
     } catch (e) {
@@ -166,7 +166,7 @@ export default function AdminMeetings() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Live meetings" subtitle="Host an org broadcast — pick who's invited, and they get a calendar invite plus a live join banner" />
+      <PageHeader title="Live meetings" subtitle="Host an org broadcast. Pick who's invited, and they get a calendar invite plus a live join banner" />
 
       {/*
           The month, and the form, side by side.

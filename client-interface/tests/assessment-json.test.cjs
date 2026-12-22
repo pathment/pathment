@@ -76,7 +76,7 @@ test('broken pastes name the question that is wrong', () => {
     [paper([mcq({ prompt: '  ' })]), /Question 1: "prompt" is empty/],
     [paper([mcq({ correctOptionIds: ['z'] })]), /Question 1: correct answer "z" is not one of its option ids/],
     [paper([mcq({ correctOptionIds: [] })]), /Question 1: mark the correct answer/],
-    [paper([mcq({ correctOptionIds: ['a', 'b'] })]), /use "multi_select"/],
+    [paper([mcq({ correctOptionIds: ['a', 'b'] })]), /Use "multi_select"/],
     [paper([mcq({ options: [{ id: 'a', label: 'Only' }] })]), /at least 2 options/],
     [paper([mcq({ options: [{ id: 'a', label: 'x' }, { id: 'a', label: 'y' }] })]), /share the same "id"/],
     [paper([{ type: 'true_false', prompt: 'x', correctOptionIds: ['yes'] }]), /\["true"\] or \["false"\]/],

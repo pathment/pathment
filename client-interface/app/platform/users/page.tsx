@@ -117,7 +117,7 @@ function AccountCard({ userId }: { userId: string }) {
       {user.suppressedEmail ? (
         <p className="mt-3 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
           <ShieldOff className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          Email suppressed ({user.suppressedEmail.reason}) <RelativeTime date={user.suppressedEmail.since} /> — this address receives no mail.
+          Email suppressed ({user.suppressedEmail.reason}) <RelativeTime date={user.suppressedEmail.since} />. This address receives no mail.
         </p>
       ) : null}
 
@@ -160,7 +160,7 @@ export default function UserLookupPage() {
 
   return (
     <div>
-      <PageHeader title="User lookup" description="One account, every workspace it belongs to — and the account-level actions nobody else can perform." />
+      <PageHeader title="User lookup" description="One account, every workspace it belongs to, and the account-level actions nobody else can perform." />
 
       <label className="relative block max-w-xl">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />

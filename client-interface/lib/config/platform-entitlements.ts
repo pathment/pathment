@@ -28,7 +28,7 @@ export const isEnforcedLimit = (key: string): boolean => ENFORCED_LIMITS.has(key
 export const isShippedFeature = (key: string): boolean => SHIPPED_FEATURES.has(key);
 
 /** Muted chip for a key that exists on the plan row but changes nothing yet. */
-export const NOT_ENFORCED_HINT = 'Seeded on the plan row but not enforced by the product yet — the pricing page does not advertise it.';
+export const NOT_ENFORCED_HINT = 'Seeded on the plan row but not enforced by the product yet. The pricing page does not advertise it.';
 
 /** Human names for the raw plan keys, so console screens never print camelCase. */
 export const ENTITLEMENT_LABELS: Record<string, string> = {

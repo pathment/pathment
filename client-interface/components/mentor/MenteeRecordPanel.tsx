@@ -59,7 +59,7 @@ export function MenteeRecordPanel({ menteeId }: { menteeId: string }) {
   if (!record || !record.clans.length) {
     return (
       <p className="py-8 text-sm text-muted-foreground">
-        No clan history yet — this is their first clan.
+        No clan history yet. This is their first clan.
       </p>
     );
   }
@@ -181,8 +181,8 @@ function ClanCard({ clan, expanded, onToggle }: { clan: RecordClan; expanded: bo
             <p className="mb-3 inline-flex items-center gap-1.5 rounded-lg bg-muted/60 px-2.5 py-1.5 text-[11px] text-muted-foreground">
               <Lock className="h-3 w-3 shrink-0" aria-hidden />
               {clan.unattributed
-                ? 'Summary only — detail on work with no clan is an admin read.'
-                : 'Summary only — submissions and feedback stay with this clan’s mentors.'}
+                ? 'Summary only. Detail on work with no clan is an admin read.'
+                : 'Summary only. Submissions and feedback stay with this clan’s mentors.'}
             </p>
           )}
           {!tasks.length ? (

@@ -452,7 +452,7 @@ class PoolAutomationService {
     const name = models.PoolMember.displayName ? models.PoolMember.displayName(member) : member.email;
     await scoring._notifyOperators(pool, {
       title: `${name} reached ${progress}% and was selected`,
-      message: `They passed the ${threshold}% Edorax threshold in ${pool.name}. A clan is suggested on the Selection tab — one click to place.`,
+      message: `They passed the ${threshold}% Edorax threshold in ${pool.name}. A clan is suggested on the Selection tab: one click to place.`,
       relatedEntityId: crypto.randomUUID(),
       dedupeType: 'pool_auto_selected',
       tab: 'selection',

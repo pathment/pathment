@@ -125,7 +125,7 @@ function propose(round, workItems, rows) {
   const warnings = [];
 
   if (!workItems.length) {
-    blockers.push({ code: 'no_work', message: 'Add some qualifying work before generating a shortlist — there is nothing to rank on' });
+    blockers.push({ code: 'no_work', message: 'Add some qualifying work before generating a shortlist. There is nothing to rank on' });
   }
   const outstanding = undecided.filter((r) => r.components.some((c) => c.required && c.status === 'pending_review'));
   if (outstanding.length) {
@@ -179,7 +179,7 @@ function propose(round, workItems, rows) {
       const tied = undecided.filter((r) => r.total === cutoff).map((r) => r.memberId);
       blockers.push({
         code: 'tie_at_cutoff',
-        message: `${tied.length} candidates are tied on ${cutoff} at the cutoff — decide each of them`,
+        message: `${tied.length} candidates are tied on ${cutoff} at the cutoff. Decide each of them`,
         memberIds: tied,
         total: cutoff,
       });

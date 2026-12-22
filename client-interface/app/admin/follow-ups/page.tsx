@@ -101,7 +101,7 @@ function FollowUps() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/50 px-4 py-3 dark:border-brand-500/20 dark:bg-brand-500/5">
           <p className="text-sm text-muted-foreground">
             {data?.total
-              ? <>Nudge the <strong className="text-foreground">{data.total.toLocaleString()}</strong> {data.total === 1 ? "mentee" : "mentees"} matching these filters — not just this page.</>
+              ? <>Nudge the <strong className="text-foreground">{data.total.toLocaleString()}</strong> {data.total === 1 ? "mentee" : "mentees"} matching these filters, not just this page.</>
               : "Nobody matches these filters right now."}
           </p>
           <button
@@ -333,7 +333,7 @@ function FollowUps() {
                     `Nudged ${sent} ${sent === 1 ? "mentee" : "mentees"}`,
                     { description: [
                       skipped ? `${skipped} skipped (closed or frozen clans)` : null,
-                      capped ? "Capped at 200 — narrow the filters and run it again for the rest" : null,
+                      capped ? "Capped at 200. Narrow the filters and run it again for the rest" : null,
                     ].filter(Boolean).join(" · ") || undefined },
                   );
                   setNudging(false);

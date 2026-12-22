@@ -85,7 +85,7 @@ export function PushToPoolDrawer({
           menteeId: mentee.id, clanId, reason, handoverNote: note.trim() || undefined,
         });
         toast.success(result.alreadyOpen
-          ? `${mentee.name} was already in the pool — note updated`
+          ? `${mentee.name} was already in the pool. Note updated`
           : `${mentee.name} is in the handover pool`);
       }
       setNote('');

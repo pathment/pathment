@@ -82,7 +82,7 @@ function CreateCohortDrawer({ onClose, onCreated }: { onClose: () => void; onCre
           } else {
             await roundApi.attachIntake(roundTarget, cohortId);
             const round = rounds.find((r) => r.id === roundTarget);
-            roundNote = ` — accepted applicants go to ${round?.name || 'the selection round'}`;
+            roundNote = `. Accepted applicants go to ${round?.name || 'the selection round'}`;
           }
         } catch (err) {
           toast.error(extractApiErrorMessage(err, 'Cohort created, but it could not be linked to a selection round'));
@@ -146,7 +146,7 @@ function CreateCohortDrawer({ onClose, onCreated }: { onClose: () => void; onCre
             <select value={roundTarget} onChange={(e) => setRoundChoice(e.target.value)} className={field}>
               <option value={NEW_ROUND}>A new selection round for this intake</option>
               {rounds.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-              <option value={NO_ROUND}>Nowhere — I&apos;ll decide later</option>
+              <option value={NO_ROUND}>Nowhere, I&apos;ll decide later</option>
             </select>
             <p className="text-xs text-slate-400 mt-1">
               An applicant joins the round once you ACCEPT them, at the level that was confirmed for them, and is

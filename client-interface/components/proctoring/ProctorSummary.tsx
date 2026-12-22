@@ -110,7 +110,7 @@ export function SnapshotStrip({ snapshots, size = 'md' }: { snapshots: ProctorSn
     <div className="flex gap-1.5 overflow-x-auto pb-1">
       {snapshots.map((s, i) => (
         <button key={`${s.url}-${i}`} type="button" onClick={() => setOpenAt(i)}
-          title={`${label(s)} — open full size`}
+          title={`${label(s)} (open full size)`}
           className="relative shrink-0 overflow-hidden rounded-lg border border-slate-200 hover:ring-2 hover:ring-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={s.url} alt={label(s)} className={`${box} object-cover`} />

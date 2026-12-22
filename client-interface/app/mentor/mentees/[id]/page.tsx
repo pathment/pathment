@@ -352,7 +352,7 @@ export default function MenteeDetail() {
         toast.success('Mentee resumed');
       } else {
         await mentorApi.pauseMentee(menteeId, undefined, clanId);
-        toast.success('Mentee paused — kept in the clan, out of reports');
+        toast.success('Mentee paused. Kept in the clan, out of reports.');
       }
       await refetchProfile();
     } catch (err) {

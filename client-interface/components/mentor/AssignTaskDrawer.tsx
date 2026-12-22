@@ -1077,7 +1077,7 @@ export function AssignTaskDrawer({
                         />
                         {mode === 'bulk' && selectedCourse && selectedCourse.availableSeats !== null && selected.size > selectedCourse.availableSeats && (
                           <p className="text-xs text-amber-700 dark:text-amber-400">
-                            Only {selectedCourse.availableSeats} seat{selectedCourse.availableSeats === 1 ? '' : 's'} left for {selected.size} mentees — the rest won&apos;t be assigned.
+                            Only {selectedCourse.availableSeats} seat{selectedCourse.availableSeats === 1 ? '' : 's'} left for {selected.size} mentees. The rest won&apos;t be assigned.
                           </p>
                         )}
                         {mode !== 'bulk' && mentee && courseId && (() => {
@@ -1218,7 +1218,7 @@ export function AssignTaskDrawer({
                 ) : (
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">Brief</label>
-                    <RichTextEditor content={description} onChange={setDescription} placeholder="Optional — what should they do?" minHeight="120px" />
+                    <RichTextEditor content={description} onChange={setDescription} placeholder="Optional: what should they do?" minHeight="120px" />
                   </div>
                 )}
 
@@ -1330,7 +1330,7 @@ export function AssignTaskDrawer({
                     <button type="button" onClick={() => setResources((r) => [...r, { title: '', url: '' }])} className="text-xs font-medium text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"><Plus className="w-3 h-3" /> Add resource</button>
                   </div>
                   <div className="space-y-2">
-                    {resources.length === 0 && <p className="text-xs text-slate-400">No resources yet — add helpful links (docs, videos, repos).</p>}
+                    {resources.length === 0 && <p className="text-xs text-slate-400">No resources yet. Add helpful links (docs, videos, repos).</p>}
                     {resources.map((r, i) => (
                       <div key={i} className="flex items-center gap-2">
                         <input value={r.title} onChange={(e) => setResources((prev) => prev.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))}
@@ -1456,7 +1456,7 @@ export function AssignTaskDrawer({
                                       you can still assign it. */}
                                   {!s.status && s.otherClanStatus && (
                                     <span
-                                      title={`Already ${s.otherClanStatus.status.replace(/_/g, ' ')} in ${s.otherClanStatus.clanName ?? 'another clan'} — you can still assign it here`}
+                                      title={`Already ${s.otherClanStatus.status.replace(/_/g, ' ')} in ${s.otherClanStatus.clanName ?? 'another clan'}. You can still assign it here`}
                                       className={`text-[10px] px-1.5 py-0.5 rounded-full border border-dashed shrink-0 ${
                                         s.otherClanStatus.status === 'completed'
                                           ? 'border-emerald-300 text-emerald-700'
@@ -1474,7 +1474,7 @@ export function AssignTaskDrawer({
                               );
                             })}
                           </div>
-                          <p className="text-xs text-slate-400 mt-1">Tick the steps to hand over now — give several at once for the week. Already-assigned steps are locked. Steps marked from another clan are advisory — you can still assign them.</p>
+                          <p className="text-xs text-slate-400 mt-1">Tick the steps to hand over now. You can give several at once for the week. Already-assigned steps are locked. Steps marked from another clan are advisory, so you can still assign them.</p>
                         </div>
                       );
                     })()}

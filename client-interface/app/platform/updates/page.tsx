@@ -91,7 +91,7 @@ export default function PlatformUpdatesPage() {
     try {
       parsed = JSON.parse(importText);
     } catch {
-      toast.error('That isn\'t valid JSON — check for a missing comma or quote.');
+      toast.error('That isn\'t valid JSON. Check for a missing comma or quote.');
       return;
     }
     const payload = Array.isArray(parsed)
@@ -237,7 +237,7 @@ export default function PlatformUpdatesPage() {
                       : <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Published</span>}
                   </div>
                   <p className="text-sm text-slate-500 mt-0.5 line-clamp-1">{stripHtml(e.body)}</p>
-                  <p className="text-xs text-slate-400 mt-1">{e.audience.join(' · ')}{e.author ? ` — ${e.author}` : ''}</p>
+                  <p className="text-xs text-slate-400 mt-1">{e.audience.join(' · ')}{e.author ? ` · ${e.author}` : ''}</p>
                 </div>
                 {canWrite ? (
                   <div className="flex items-center gap-1 shrink-0">
@@ -266,7 +266,7 @@ export default function PlatformUpdatesPage() {
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         title={editingId ? 'Edit update' : 'New update'}
-        subtitle="Write it for users — a benefit, not a commit message."
+        subtitle="Write it for users: a benefit, not a commit message."
         width="lg"
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -325,7 +325,7 @@ export default function PlatformUpdatesPage() {
             <input type="checkbox" checked={!!form.isMajor} onChange={(e) => setForm((f) => ({ ...f, isMajor: e.target.checked }))} className="w-4 h-4 rounded accent-brand-600" />
             <span className="text-sm">
               <span className="font-medium text-slate-800 dark:text-slate-700">Major update</span>
-              <span className="text-slate-500"> — pops a one-time modal for users on their next visit. Reserve for real features.</span>
+              <span className="text-slate-500">: pops a one-time modal for users on their next visit. Reserve for real features.</span>
             </span>
           </label>
 
@@ -376,7 +376,7 @@ export default function PlatformUpdatesPage() {
       >
         <div className="space-y-3">
           <div className="rounded-lg border border-slate-200 bg-slate-50 dark:bg-slate-800/40 p-3 text-xs text-slate-500">
-            <p className="font-medium text-slate-600 mb-1">Format — an array of:</p>
+            <p className="font-medium text-slate-600 mb-1">Format: an array of</p>
             <pre className="whitespace-pre-wrap text-[11px] leading-relaxed">{`[
   {
     "title": "Required",

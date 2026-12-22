@@ -255,7 +255,7 @@ export function AssessmentDrawer({
       width="lg"
       {...(zClass ? { zClass } : {})}
       title={editing ? 'Edit assessment' : 'New assessment'}
-      subtitle={editing ? 'Changes apply wherever this assessment is used.' : 'Build it here — no need to leave this page.'}
+      subtitle={editing ? 'Changes apply wherever this assessment is used.' : 'Build it here. No need to leave this page.'}
       headerMeta={
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setPreviewOpen(true)} disabled={loading}
@@ -328,7 +328,7 @@ export function AssessmentDrawer({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1">
-                AI scoring guide <span className="text-slate-400 font-normal">— what a strong candidate looks like</span>
+                AI scoring guide <span className="text-slate-400 font-normal">(what a strong candidate looks like)</span>
               </label>
               <RubricField
                 value={meta.aiRubric}
@@ -474,7 +474,7 @@ function QuestionCard({
           {AI_GRADABLE.includes(q.type) && (
             <div className="mt-3 rounded-lg border border-violet-200 bg-violet-50/60 dark:bg-violet-500/10 p-3">
               <label className="block text-xs font-medium text-violet-800 mb-1">
-                {q.type === 'code' ? 'Model solution / rubric' : 'Grading rubric'} <span className="font-normal text-violet-600">— {q.type === 'video' || q.type === 'audio' ? 'how to score the recording (the AI reads its captions)' : 'how the AI should score this answer'}</span>
+                {q.type === 'code' ? 'Model solution / rubric' : 'Grading rubric'}: <span className="font-normal text-violet-600">{q.type === 'video' || q.type === 'audio' ? 'how to score the recording (the AI reads its captions)' : 'how the AI should score this answer'}</span>
               </label>
               <RubricField
                 value={q.rubric}

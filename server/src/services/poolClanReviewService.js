@@ -136,7 +136,7 @@ class PoolClanReviewService {
     const rating = Number(body.rating);
     if (body.rating === undefined || body.rating === null || body.rating === ''
       || !Number.isFinite(rating) || rating < 0 || rating > 5) {
-      throw new ValidationError('Give a rating from 0 to 5 — it is what the round score is built from');
+      throw new ValidationError('Give a rating from 0 to 5. It is what the round score is built from');
     }
     const decision = body.decision || (body.isApproved ? 'approved' : 'changes');
     if (!['approved', 'approved_notes', 'changes', 'rejected'].includes(decision)) {

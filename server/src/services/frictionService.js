@@ -140,7 +140,7 @@ class FrictionService {
     await this.#assertCanAccessMentee(currentUser, menteeId);
     const title = typeof data.title === 'string' ? data.title.trim() : '';
     if (!title) throw new ValidationError('title is required');
-    if (title.length > 5000) throw new ValidationError('That blocker note is too long — please keep it under 5000 characters.');
+    if (title.length > 5000) throw new ValidationError('That blocker note is too long. Please keep it under 5000 characters.');
     const clanId = await this.clanFor(data, createdBy);
     await clanLifecycleService.assertClanWritable(clanId);
     return models.Blocker.create({
@@ -258,7 +258,7 @@ class FrictionService {
     await clanLifecycleService.assertClanWritable(delay.clanId);
     await this.#assertNotSelfReview(currentUser, delay.menteeId);
     if (delay.accepted) {
-      throw new ValidationError('This delay was already accepted and credited — it can no longer be rejected.');
+      throw new ValidationError('This delay was already accepted and credited. It can no longer be rejected.');
     }
     await delay.destroy();
     return { deleted: true, id };

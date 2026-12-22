@@ -215,17 +215,17 @@ const NOT_A_CANDIDATE = new Set(['Their current clan', 'Already in it', 'Exclude
 function noFitReason(person, ranked, rules) {
   const r = { ...SUGGEST_DEFAULTS, ...rules };
   const open = ranked.filter((x) => !NOT_A_CANDIDATE.has(x.blocked) && isClanSuggestable(x.clan.status) && !x.clan.problem);
-  if (!open.length) return 'No active clan with a lead mentor — create one or mark a clan active';
+  if (!open.length) return 'No active clan with a lead mentor. Create one or mark a clan active';
   const withRoom = open.filter((x) => x.room > 0);
-  if (!withRoom.length) return 'Every active clan is full — raise capacity or free a seat';
+  if (!withRoom.length) return 'Every active clan is full. Raise capacity or free a seat';
   const g = normGender(person.gender);
   if (g && withRoom.every((x) => x.fit.gender === 'other')) {
-    return `No ${audienceWord(g).toLowerCase()} or mixed clan has room — assign manually`;
+    return `No ${audienceWord(g).toLowerCase()} or mixed clan has room. Assign manually`;
   }
   if (withRoom.some((x) => x.blocked === 'Another level') && !r.allowLevelOverflow) {
-    return `No clan for ${person.levelLabel || person.level} has room (level overflow is off) — assign manually`;
+    return `No clan for ${person.levelLabel || person.level} has room (level overflow is off). Assign manually`;
   }
-  return 'No clan fits — assign manually';
+  return 'No clan fits. Assign manually';
 }
 
 /**
@@ -239,7 +239,7 @@ function suggest(person = {}, clans = [], { rules = {}, planned = new Map() } = 
   let reason = reasonFor(person, best, rules);
   if (person.preferredClanId && !best.preferred) {
     const wanted = ranked.find((x) => x.preferred);
-    if (wanted) reason = `${wanted.clan.name}: ${String(wanted.blocked || 'unavailable').toLowerCase()} — moved · ${reason}`;
+    if (wanted) reason = `${wanted.clan.name}: ${String(wanted.blocked || 'unavailable').toLowerCase()}, moved · ${reason}`;
   }
   return { clanId: best.clanId, clan: best.clan, fit: best.fit, reason };
 }

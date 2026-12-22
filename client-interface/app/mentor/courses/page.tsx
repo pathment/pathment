@@ -40,7 +40,7 @@ export default function MentorCoursesPage() {
           </h1>
           <p className="text-sm text-slate-500 mt-1 max-w-2xl">
             Edorax courses available to {status.organizationName || 'your workspace'}. Assign one to a mentee as a
-            task — they&apos;re enrolled right away and their progress shows up on the task.
+            task. They&apos;re enrolled right away and their progress shows up on the task.
           </p>
         </div>
         <button

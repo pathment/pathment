@@ -163,7 +163,7 @@ class AssessmentPipelineService {
       `You're invited to take the ${assessment.title} assessment for ${programName}${cohort.name ? ` (${cohort.name})` : ''}.`,
       ...notes,
       `Start here: ${link}`,
-      'This link is personal to you — please don\'t share it.',
+      'This link is personal to you, so please don\'t share it.',
     ].join('\n\n');
     const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;color:#1e293b;line-height:1.6">
       <h2 style="color:#0052D6;margin:0 0 12px">Your assessment is ready</h2>
@@ -171,7 +171,7 @@ class AssessmentPipelineService {
       <p>You're invited to take the <strong>${assessment.title}</strong> assessment for <strong>${programName}</strong>${cohort.name ? ` (${cohort.name})` : ''}.</p>
       ${notes.map((n) => `<p>${n}</p>`).join('')}
       <p style="margin:24px 0"><a href="${link}" style="background:#0066FF;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Start my assessment</a></p>
-      <p style="color:#64748b;font-size:13px">This link is personal to you — please don't share it.</p>
+      <p style="color:#64748b;font-size:13px">This link is personal to you, so please don't share it.</p>
     </div>`;
     return emailService.sendEmail({
       to: app.email,

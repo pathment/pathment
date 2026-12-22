@@ -108,7 +108,7 @@ export function InterviewReviewDrawer({
       const draft = res?.data?.aiDraft;
       if (draft) {
         await saveScore(it, { points: String(draft.suggestedPoints), note: draft.note });
-        toast.success('AI draft applied — adjust if needed');
+        toast.success('AI draft applied. Adjust if needed');
       }
     } catch (e: any) {
       toast.error(extractApiErrorMessage(e, 'AI draft failed'));
@@ -154,9 +154,9 @@ export function InterviewReviewDrawer({
         setAiAllProgress({ done: Math.min(i + CHUNK, targets.length), total: targets.length });
       }
       if (graded > 0) {
-        toast.success(`AI graded ${graded} answer${graded === 1 ? '' : 's'}${failed ? ` · ${failed} batch${failed === 1 ? '' : 'es'} timed out — click again to finish` : ''} — adjust any you disagree with`);
+        toast.success(`AI graded ${graded} answer${graded === 1 ? '' : 's'}${failed ? ` · ${failed} batch${failed === 1 ? '' : 'es'} timed out, click again to finish` : ''}. Adjust any you disagree with`);
       } else {
-        toast.error('AI grade all failed — check your AI key in Settings → AI Connections');
+        toast.error('AI grade all failed. Check your AI key in Settings → AI Connections');
       }
       load(); // refresh Whisper transcripts + persisted scores
     } finally {
@@ -210,7 +210,7 @@ export function InterviewReviewDrawer({
     setFinalizing(true);
     try {
       const res: any = await interviewApi.finalizeReview(taskId, overallNote || undefined);
-      toast.success(`Interview graded — ${res?.data?.pointsPercent ?? ''}%`);
+      toast.success(`Interview graded: ${res?.data?.pointsPercent ?? ''}%`);
       onFinalized?.();
       onClose();
     } catch (e: any) {
@@ -229,7 +229,7 @@ export function InterviewReviewDrawer({
     setRedoBusy(true);
     try {
       await interviewApi.requestRedo(taskId, [...redoSel], overallNote || undefined);
-      toast.success(`Sent back — the mentee will redo ${redoSel.size} question${redoSel.size === 1 ? '' : 's'}`);
+      toast.success(`Sent back. The mentee will redo ${redoSel.size} question${redoSel.size === 1 ? '' : 's'}`);
       onFinalized?.();
       onClose();
     } catch (e: any) {
@@ -292,7 +292,7 @@ export function InterviewReviewDrawer({
               <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200">
                 <span className="text-sm font-medium text-slate-700">All answers · quick score</span>
                 <button onClick={runAiAll} disabled={aiAllBusy}
-                  title="Transcribe voice answers with Whisper and score every question against its rubric — uses your AI key (Settings → AI Connections)"
+                  title="Transcribe voice answers with Whisper and score every question against its rubric. Uses your AI key (Settings → AI Connections)"
                   className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50">
                   {aiAllBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                   {aiAllBusy
@@ -340,7 +340,7 @@ export function InterviewReviewDrawer({
                 </button>
                 {flagged
                   ? <input value={flagReason} onChange={(e) => setFlagReason(e.target.value)} onBlur={saveFlagReason}
-                      placeholder="Reason (optional) — e.g. suspicious behavior"
+                      placeholder="Reason (optional), e.g. suspicious behavior"
                       className="flex-1 border border-red-200 rounded-lg px-3 py-1.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-red-400" />
                   : <span className="text-xs text-slate-400">Mark this interview for follow-up.</span>}
               </div>
@@ -385,7 +385,7 @@ export function InterviewReviewDrawer({
                   </p>
                   <div className="flex gap-2 overflow-x-auto pb-1">
                     {review.proctor.snapshots.map((s, i) => (
-                      <button key={i} type="button" onClick={() => setZoom(i)} title={`${s.source === 'screen' ? 'Screen' : 'Webcam'} · ${new Date(s.at).toLocaleTimeString()} — click to enlarge`}
+                      <button key={i} type="button" onClick={() => setZoom(i)} title={`${s.source === 'screen' ? 'Screen' : 'Webcam'} · ${new Date(s.at).toLocaleTimeString()}. Click to enlarge`}
                         className="relative shrink-0 rounded-lg overflow-hidden border border-slate-200 hover:ring-2 hover:ring-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={s.url} alt={`Snapshot ${i + 1}`} className="w-20 h-14 object-cover cursor-zoom-in" />
@@ -403,7 +403,7 @@ export function InterviewReviewDrawer({
             <div className="rounded-xl border border-brand-100 dark:border-brand-900 bg-brand-50/50 dark:bg-brand-950/50 p-3 text-xs text-slate-600 flex items-start gap-2">
               <Sparkles className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />
               <span>
-                Hit <span className="font-medium text-slate-800">AI grade</span> on any question to score it against your rubric. Voice answers are re-transcribed with Whisper — more accurate than the live transcript when pronunciation trips it up. It runs on your own AI key: add or manage it in{' '}
+                Hit <span className="font-medium text-slate-800">AI grade</span> on any question to score it against your rubric. Voice answers are re-transcribed with Whisper, which is more accurate than the live transcript when pronunciation trips it up. It runs on your own AI key: add or manage it in{' '}
                 <a href="/mentor/settings" className="text-brand-700 font-medium hover:underline">Settings → AI Connections</a>.
               </span>
             </div>
@@ -444,9 +444,9 @@ export function InterviewReviewDrawer({
                       <p className="text-sm text-amber-700 bg-amber-50 rounded-lg p-3 inline-flex items-center gap-2">
                         <AlertTriangle className="w-4 h-4 shrink-0" />
                         {it.kind === 'voice'
-                          ? 'Voice answer — no audio uploaded and no transcript was captured.'
+                          ? 'Voice answer: no audio uploaded and no transcript was captured.'
                           : it.kind === 'video'
-                            ? 'Video answer — no video uploaded and no captions were captured.'
+                            ? 'Video answer: no video uploaded and no captions were captured.'
                             : 'No response was recorded for this question.'}
                       </p>
                     );
@@ -459,7 +459,7 @@ export function InterviewReviewDrawer({
                         </video>
                       )}
                       {it.kind === 'video' && !a.videoUrl && a.transcript && (
-                        <p className="text-[11px] text-amber-600 inline-flex items-center gap-1"><AlertTriangle className="w-3 h-3" />Video didn’t upload — live captions only.</p>
+                        <p className="text-[11px] text-amber-600 inline-flex items-center gap-1"><AlertTriangle className="w-3 h-3" />Video didn’t upload. Live captions only.</p>
                       )}
                       {a.audioUrl && (
                         <audio controls src={a.audioUrl} className="w-full h-9">
@@ -467,7 +467,7 @@ export function InterviewReviewDrawer({
                         </audio>
                       )}
                       {it.kind === 'voice' && !a.audioUrl && a.transcript && (
-                        <p className="text-[11px] text-amber-600 inline-flex items-center gap-1"><AlertTriangle className="w-3 h-3" />Audio didn’t upload — transcript only.</p>
+                        <p className="text-[11px] text-amber-600 inline-flex items-center gap-1"><AlertTriangle className="w-3 h-3" />Audio didn’t upload. Transcript only.</p>
                       )}
                       {a.transcript && (
                         <div className="text-sm text-slate-700 bg-slate-50 rounded-lg p-3 whitespace-pre-wrap">{a.transcript}</div>
@@ -506,7 +506,7 @@ export function InterviewReviewDrawer({
                         const gi = review.proctor.snapshots.findIndex((x) => x.url === s.url);
                         return (
                           <button key={si} type="button" onClick={() => { if (gi >= 0) setZoom(gi); }}
-                            title={`${new Date(s.at).toLocaleTimeString()} — click to enlarge`}
+                            title={`${new Date(s.at).toLocaleTimeString()}. Click to enlarge`}
                             className="relative shrink-0 rounded-lg overflow-hidden border border-slate-200 hover:ring-2 hover:ring-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={s.url} alt="" className="w-16 h-11 object-cover cursor-zoom-in" />
@@ -539,8 +539,8 @@ export function InterviewReviewDrawer({
                       </label>
                       <button onClick={() => runAiDraft(it)} disabled={aiBusy === it.questionId}
                         title={recordedKind(it.kind)
-                          ? 'Transcribes the recording with Whisper and scores it against the rubric — uses your AI key (Settings → AI Connections)'
-                          : 'Scores this answer against the rubric — uses your AI key (Settings → AI Connections)'}
+                          ? 'Transcribes the recording with Whisper and scores it against the rubric. Uses your AI key (Settings → AI Connections)'
+                          : 'Scores this answer against the rubric. Uses your AI key (Settings → AI Connections)'}
                         className="ml-auto inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/50 disabled:opacity-50">
                         {aiBusy === it.questionId ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                         {(it.kind === 'voice' && a?.audioUrl) || (it.kind === 'video' && a?.videoUrl) ? 'AI grade (from recording)' : 'AI draft'}

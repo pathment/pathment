@@ -218,7 +218,7 @@ export function ReviewScheduleDrawer({ open, onClose, clans, defaultClanId, read
         startsOn,
         endsOn: endsOn || null,
       });
-      toast.success('Recurring review scheduled — invites are on their way');
+      toast.success('Recurring review scheduled. Invites are on their way');
       setTitle('');
       await load();
     } catch (e) {
@@ -256,7 +256,7 @@ export function ReviewScheduleDrawer({ open, onClose, clans, defaultClanId, read
       open={open}
       onClose={onClose}
       title="Recurring reviews"
-      subtitle="Schedule a review that repeats — everyone gets a calendar invite and reminders."
+      subtitle="Schedule a review that repeats. Everyone gets a calendar invite and reminders."
       width="md"
       footer={
         <div className="flex items-center justify-end gap-2">

@@ -409,7 +409,7 @@ export function TodayTimeline<P extends Pending>({
                 <Empty>No open {typeLabel(kind).toLowerCase()} for {first_}.</Empty>
               )}
               {filter === 'open' && openTasks.length === 0 && kind === 'all' && (
-                <Empty>Nothing on {first_}&rsquo;s plate — use Assign to give them their next task.</Empty>
+                <Empty>Nothing on {first_}&rsquo;s plate. Use Assign to give them their next task.</Empty>
               )}
 
               {/* No plan: say so, and make fixing it one click. */}

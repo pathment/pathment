@@ -57,7 +57,7 @@ export function InterviewResumeBar() {
           <span className="block text-sm font-semibold truncate">Interview in progress</span>
           <span className="block text-xs text-white/80 truncate">
             {remaining != null
-              ? (remaining > 0 ? `${fmtClock(remaining)} left · ${ai.title}` : `Time's up — submit now · ${ai.title}`)
+              ? (remaining > 0 ? `${fmtClock(remaining)} left · ${ai.title}` : `Time's up. Submit now · ${ai.title}`)
               : `The clock is running · ${ai.title}`}
           </span>
         </span>

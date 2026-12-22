@@ -31,7 +31,7 @@ export default function MentorQuizzesPage() {
   const remove = async (kit: QuizKitSummary) => {
     const ok = await confirm({
       title: 'Delete this quiz?',
-      description: `"${kit.title}" will be permanently deleted. Quizzes in use by assigned tasks can't be deleted — archive them instead.`,
+      description: `"${kit.title}" will be permanently deleted. Quizzes in use by assigned tasks can't be deleted. Archive them instead.`,
       confirmLabel: 'Delete',
       variant: 'danger',
     });
@@ -53,7 +53,7 @@ export default function MentorQuizzesPage() {
             <ListChecks className="w-6 h-6 text-brand-600" /> Quizzes
           </h1>
           <p className="text-sm text-slate-500 mt-1 max-w-2xl">
-            Build a quiz once — multiple choice, true/false, or short-answer questions — then assign it to
+            Build a quiz once (multiple choice, true/false, or short-answer questions), then assign it to
             any mentee as a quiz task. Auto-grade instantly, or review short answers yourself.
           </p>
         </div>

@@ -248,7 +248,7 @@ class PoolPlacementService {
         if (member.decision !== 'selected') throw new PlacementProblem('not_selected', 'This candidate is not selected');
         if (!member.userId) throw new PlacementProblem('no_account', 'This candidate has not activated their account');
         const targetClanId = member.placement?.targetClanId;
-        if (!targetClanId) throw new PlacementProblem('no_clan', 'No clan chosen — plan the placement first');
+        if (!targetClanId) throw new PlacementProblem('no_clan', 'No clan chosen. Plan the placement first');
 
         const clan = await models.Clan.findByPk(targetClanId, { transaction, lock: transaction.LOCK.UPDATE });
         if (!clan) throw new PlacementProblem('clan_missing', 'The chosen clan no longer exists');

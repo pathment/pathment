@@ -82,7 +82,7 @@ export function useVideoTake({ getCameraTrack, onTake, onCaptions, log, captureN
     const rec: VideoAnswerRecorder = new VideoAnswerRecorder((reason) => {
       if (recRef.current !== rec) return;
       cbs.current.log?.('video_interrupted', { reason, questionId: forQuestion });
-      toast.error(`${reason === 'mic' ? 'Your microphone stopped' : reason === 'camera' ? 'Your camera turned off' : 'The recording failed'}, so the recording stopped. What was recorded is kept — you can record again.`);
+      toast.error(`${reason === 'mic' ? 'Your microphone stopped' : reason === 'camera' ? 'Your camera turned off' : 'The recording failed'}, so the recording stopped. What was recorded is kept. You can record again.`);
       void stop();
     });
     const problem = await rec.start(audioOnly ? null : cbs.current.getCameraTrack(), { audioOnly });
@@ -119,7 +119,7 @@ export function useVideoTake({ getCameraTrack, onTake, onCaptions, log, captureN
       setElapsed(Math.min(secs, capRef.current));
       if (secs >= capRef.current && recRef.current === rec) {
         clearInterval(id);
-        toast.message('That’s the time for this recording — it has been saved.');
+        toast.message('That’s the time for this recording. It has been saved.');
         void stop();
       }
     }, 250);

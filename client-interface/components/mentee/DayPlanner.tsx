@@ -174,7 +174,7 @@ export function DayPlanner({
       // looks like it simply came back.
       const next = res.data?.nextOccurrence;
       if (next) {
-        toast.success('Done — back again on ' + new Date(`${next}T00:00:00`).toLocaleDateString(undefined, {
+        toast.success('Done. Back again on ' + new Date(`${next}T00:00:00`).toLocaleDateString(undefined, {
           weekday: 'short', day: 'numeric', month: 'short',
         }));
       }
@@ -299,7 +299,7 @@ export function DayPlanner({
             {totals.total > 0
               ? `${totals.done} of ${totals.total} done today`
               : board.unplanned.length > 0
-                ? `${board.unplanned.length} ${board.unplanned.length === 1 ? 'thing is' : 'things are'} waiting for a block — put ${board.unplanned.length === 1 ? 'it' : 'them'} in one below.`
+                ? `${board.unplanned.length} ${board.unplanned.length === 1 ? 'thing is' : 'things are'} waiting for a block. Put ${board.unplanned.length === 1 ? 'it' : 'them'} in one below.`
                 : (mine
                   ? 'Blocks are the shape of your day. Type in one and press Enter to put work there.'
                   : 'Nothing in their blocks yet. Type in a block to set work there.')}
@@ -622,8 +622,8 @@ function SlotCard({
               onClick={(e) => { e.stopPropagation(); onRemove(); }}
               aria-label={`Remove ${slot.label}`}
               title={mine
-                ? 'Remove this block — anything in it goes back to your list'
-                : 'Remove this block — anything in it goes back to their list'}
+                ? 'Remove this block. Anything in it goes back to your list.'
+                : 'Remove this block. Anything in it goes back to their list.'}
               className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -636,7 +636,7 @@ function SlotCard({
               type="button"
               onClick={(e) => { e.stopPropagation(); onHide(); }}
               aria-label={`Skip ${slot.label} today`}
-              title="Skip this one today — it comes back tomorrow"
+              title="Skip this one today. It comes back tomorrow."
               className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
             >
               <EyeOff className="h-3.5 w-3.5" />
@@ -1232,7 +1232,7 @@ function ItemRow({
           <div onClick={(e) => e.stopPropagation()}>
             <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Move to</p>
             {blocks.length === 0 && (
-              <p className="px-3 pb-2 text-xs text-muted-foreground">No blocks yet — add one first.</p>
+              <p className="px-3 pb-2 text-xs text-muted-foreground">No blocks yet. Add one first.</p>
             )}
             {blocks.map((b) => (
               <button

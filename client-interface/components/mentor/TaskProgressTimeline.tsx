@@ -86,7 +86,7 @@ export function TaskProgressTimeline({ taskId }: { taskId: string }) {
   const alarm = written.length === 0
     ? 'Nothing logged on this task yet'
     : quiet >= 2
-      ? `Nothing for ${quiet} days — last wrote ${shortDate(summary.lastLoggedOn || past[past.length - 1].dateKey)}`
+      ? `Nothing for ${quiet} days. Last wrote ${shortDate(summary.lastLoggedOn || past[past.length - 1].dateKey)}`
       : null;
 
   return (

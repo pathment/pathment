@@ -160,7 +160,7 @@ class ApplicationRemovalService {
   /** Remove the application and undo what it started. `reason` is required and kept. */
   async remove(applicationId, { reason } = {}, actor) {
     const text = String(reason || '').trim();
-    if (!text) throw new ValidationError('Say why this applicant is being removed — it is kept on their record.');
+    if (!text) throw new ValidationError('Say why this applicant is being removed. It is kept on their record.');
     const app = await this._load(applicationId);
     if (app.status === 'removed') throw new ConflictError('This applicant has already been removed.');
     const before = { status: app.status };

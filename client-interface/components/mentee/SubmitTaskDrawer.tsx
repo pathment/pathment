@@ -99,7 +99,7 @@ export function SubmitTaskDrawer({
     if (!task || readOnly) return;
     if (!canSubmit) {
       toast.error(videoPresentation
-        ? 'Add your video — upload the recording or paste a link to it'
+        ? 'Add your video: upload the recording or paste a link to it'
         : 'Add a note, a link, or a file before submitting');
       return;
     }

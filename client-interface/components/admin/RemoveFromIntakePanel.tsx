@@ -33,7 +33,7 @@ export function RemoveFromIntakePanel({ applicationId, name, onCancel, onRemoved
   }, [applicationId, onCancel]);
 
   const remove = async () => {
-    if (!reason.trim()) { toast.error('Say why — it is kept on their record'); return; }
+    if (!reason.trim()) { toast.error('Say why. It is kept on their record.'); return; }
     setBusy(true);
     try {
       await applicationApi.remove(applicationId, reason.trim());
@@ -51,12 +51,12 @@ export function RemoveFromIntakePanel({ applicationId, name, onCancel, onRemoved
     for (const p of preview.pools) {
       lines.push(p.placed
         ? `${p.poolName}: already placed into a clan from this pool (handled with the programme below)`
-        : `Withdrawn from ${p.poolName}${p.openTasks ? ` — ${p.openTasks} open task${p.openTasks === 1 ? '' : 's'} cancelled, Edorax seats released` : ''}`);
+        : `Withdrawn from ${p.poolName}${p.openTasks ? ` (${p.openTasks} open task${p.openTasks === 1 ? '' : 's'} cancelled, Edorax seats released)` : ''}`);
     }
     if (preview.invite) lines.push('Their unused sign-up invitation is revoked');
     if (preview.programme) {
       const { clans, openTasks, enrollments } = preview.programme;
-      if (clans.length) lines.push(`Removed from ${clans.map((c) => c.name).join(', ')}${openTasks ? ` — ${openTasks} open task${openTasks === 1 ? '' : 's'} cancelled` : ''}`);
+      if (clans.length) lines.push(`Removed from ${clans.map((c) => c.name).join(', ')}${openTasks ? ` (${openTasks} open task${openTasks === 1 ? '' : 's'} cancelled)` : ''}`);
       if (enrollments.length) lines.push('Their enrollment in the programme is marked dropped');
     }
   }

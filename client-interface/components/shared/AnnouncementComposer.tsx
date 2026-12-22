@@ -163,7 +163,7 @@ export function AnnouncementComposer({
             />
           ) : (
             <p className="rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
-              {AUDIENCE_LABEL[audience].label} — {AUDIENCE_LABEL[audience].description}
+              {AUDIENCE_LABEL[audience].label}: {AUDIENCE_LABEL[audience].description}
             </p>
           )}
           {/*
@@ -174,8 +174,8 @@ export function AnnouncementComposer({
             * in. Pinning is the way to carry something past its moment.
             */}
           <p className="text-xs text-muted-foreground">
-            Goes to whoever is in this audience now. People who join later will not see it —
-            pin it from the feed if they should.
+            Goes to whoever is in this audience now. People who join later will not see it.
+            Pin it from the feed if they should.
           </p>
         </div>
 

@@ -31,7 +31,7 @@ export default function MentorInterviewsPage() {
   const remove = async (kit: InterviewKitSummary) => {
     const ok = await confirm({
       title: 'Delete this kit?',
-      description: `"${kit.title}" will be permanently deleted. Kits in use by assigned interviews can't be deleted — archive them instead.`,
+      description: `"${kit.title}" will be permanently deleted. Kits in use by assigned interviews can't be deleted. Archive them instead.`,
       confirmLabel: 'Delete',
       variant: 'danger',
     });
@@ -53,7 +53,7 @@ export default function MentorInterviewsPage() {
             <Mic className="w-6 h-6 text-brand-600" /> Interview kits
           </h1>
           <p className="text-sm text-slate-500 mt-1 max-w-2xl">
-            Build a structured interview once — voice, code, or written questions — then assign it to
+            Build a structured interview once (voice, code, or written questions), then assign it to
             any mentee as an interview task. They answer in a real interview flow; you grade what they said.
           </p>
         </div>

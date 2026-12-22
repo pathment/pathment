@@ -56,7 +56,7 @@ export function audienceLabel(a: Audience | undefined): 'Girls' | 'Boys' | 'Mixe
 export function audienceHint(source: AudienceSource | undefined): string {
   if (source === 'set') return 'Set by an admin on the clan';
   if (source === 'mentees') return 'Read from its mentees: nearly all of them are this gender';
-  if (source === 'lead') return 'Only a hint, from its lead mentor — it still takes anyone';
+  if (source === 'lead') return 'Only a hint, from its lead mentor. It still takes anyone';
   return 'Takes anyone';
 }
 

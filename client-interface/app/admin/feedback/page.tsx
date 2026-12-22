@@ -41,9 +41,9 @@ const TYPE_ICON: Record<string, typeof Bug> = { bug: Bug, suggestion: Lightbulb,
  */
 function formatReportsForClipboard(reports: FeedbackReport[]): string {
   const out: string[] = [
-    `# Pathment feedback export — ${reports.length} report${reports.length === 1 ? '' : 's'} (${new Date().toLocaleString()})`,
+    `# Pathment feedback export: ${reports.length} report${reports.length === 1 ? '' : 's'} (${new Date().toLocaleString()})`,
     '',
-    '_Each "Attachment" is a public Cloudinary URL — open it to view the screenshot/clip._',
+    '_Each "Attachment" is a public Cloudinary URL. Open it to view the screenshot/clip._',
     '',
   ];
   reports.forEach((r, i) => {
@@ -96,7 +96,7 @@ export default function AdminFeedbackPage() {
       await navigator.clipboard.writeText(formatReportsForClipboard(all));
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-      toast.success(`Copied ${all.length} report${all.length === 1 ? '' : 's'} — paste it to Claude`);
+      toast.success(`Copied ${all.length} report${all.length === 1 ? '' : 's'}. Paste it to Claude.`);
     } catch (e) {
       toast.error(extractApiErrorMessage(e, 'Could not copy feedback'));
     } finally { setCopying(false); }
@@ -171,7 +171,7 @@ export default function AdminFeedbackPage() {
                   </div>
                   {r.lane === 'product' && (
                     <span
-                      title="A bug or suggestion about the software — the Pathment team owns it"
+                      title="A bug or suggestion about the software. The Pathment team owns it"
                       className="hidden sm:inline-flex text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 bg-slate-100 text-slate-500"
                     >
                       With Pathment
@@ -217,7 +217,7 @@ function FeedbackDetail({ report, onClose, onSaved }: { report: FeedbackReport; 
     setSaving(true);
     try {
       await feedbackApi.update(report.id, { status, resolutionNote: note.trim() || undefined });
-      toast.success('Feedback updated — the reporter has been notified');
+      toast.success('Feedback updated. The reporter has been notified.');
       onSaved();
     } catch (e) { toast.error(extractApiErrorMessage(e, 'Could not update')); }
     finally { setSaving(false); }
@@ -303,7 +303,7 @@ function FeedbackDetail({ report, onClose, onSaved }: { report: FeedbackReport; 
             <div>
               <label className="block text-sm text-slate-700 mb-1.5">Reply to the reporter <span className="text-slate-400">(shown to them, sent by email)</span></label>
               <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3}
-                placeholder="e.g. Moved you into the right clan — sorry about that!"
+                placeholder="e.g. Moved you into the right clan. Sorry about that!"
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
             </div>
           </>

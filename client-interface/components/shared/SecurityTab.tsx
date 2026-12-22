@@ -640,7 +640,7 @@ export default function SecurityTab({ showAuditLogs = false }: SecurityTabProps)
             <input
               value={logSearch}
               onChange={(e) => setLogSearch(e.target.value)}
-              placeholder="Search the log — e.g. clan, sign in, 223.123."
+              placeholder="Search the log, e.g. clan, sign in, 223.123."
               aria-label="Search the access log"
               className="min-w-56 flex-1 rounded-xl border border-slate-200 bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 dark:border-slate-700"
             />
@@ -718,7 +718,7 @@ export default function SecurityTab({ showAuditLogs = false }: SecurityTabProps)
                     Nothing{onlyFailed ? ' failed' : ''}
                     {logQuery ? <> matching &ldquo;{logQuery}&rdquo;</> : ''}
                     {windowDays ? ` in the last ${windowDays === 1 ? '24 hours' : `${windowDays} days`}` : ''}.
-                    {!showBackground && ' Background activity is hidden — tick the box above to include it.'}
+                    {!showBackground && ' Background activity is hidden. Tick the box above to include it.'}
                   </>
                 : 'Nothing recorded for this account yet.'}
             </div>

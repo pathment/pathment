@@ -90,7 +90,7 @@ async function plan({ fromClanIds, toClanId, menteeIds = null }) {
   const fromClans = await models.Clan.findAll({ where: { id: { [Op.in]: sources } } });
   if (fromClans.length !== sources.length) throw new NotFoundError('A source clan was not found');
   for (const c of fromClans) {
-    if (isPoolClan(c)) throw new ValidationError(`${c.name} is a selection round — place its candidates instead`);
+    if (isPoolClan(c)) throw new ValidationError(`${c.name} is a selection round. Place its candidates instead`);
     if (c.organizationId !== toClan.organizationId) throw new ValidationError(`${c.name} is in another workspace`);
     // The mirror only carries work within one programme; a cross-programme
     // move would silently arrive empty.
@@ -288,7 +288,7 @@ async function merge({
   const p = await plan({ fromClanIds, toClanId, menteeIds });
   const { toClan } = p;
   const org = toClan.organizationId;
-  const reason = `Moved to ${toClan.name} — this work continues there`;
+  const reason = `Moved to ${toClan.name}. This work continues there`;
   const report = { dry, toClan: { id: toClan.id, name: toClan.name }, mentees: [], failed: [], backup: { memberships: [], cancelledTasks: [] } };
   const toCohort = !isStandingClan(toClan);
   const touchedEnrollments = new Set();

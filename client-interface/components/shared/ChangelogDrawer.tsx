@@ -127,7 +127,7 @@ export default function ChangelogDrawer({ role }: ChangelogDrawerProps) {
               ) : updates.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-slate-500 gap-2 px-6 text-center">
                   <PackageOpen className="w-8 h-8 text-slate-300" />
-                  <span>Nothing new yet — check back soon.</span>
+                  <span>Nothing new yet. Check back soon.</span>
                 </div>
               ) : (
                 <>

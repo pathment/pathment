@@ -173,7 +173,7 @@ export function OverridesEditor({ detail, organizationId, onChanged }: {
       {subscription.overrides?.meta?.updatedBy ? (
         <p className="mt-4 text-[11px] text-muted-foreground">
           Last changed by {String(subscription.overrides.meta.updatedBy)}
-          {subscription.overrides.meta.reason ? <> — “{String(subscription.overrides.meta.reason)}”</> : null}
+          {subscription.overrides.meta.reason ? <>: “{String(subscription.overrides.meta.reason)}”</> : null}
         </p>
       ) : null}
 

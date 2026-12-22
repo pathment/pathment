@@ -53,7 +53,7 @@ export function downloadScheduleTemplateJson(t: ExportScheduleTemplate): void {
 export function parseScheduleTemplateJson(text: string):
   { ok: true; data: { name?: string; description?: string; blocks: LoadedBlock[] } } | { ok: false; error: string } {
   let parsed: unknown;
-  try { parsed = JSON.parse(text); } catch { return { ok: false, error: "That isn't valid JSON — check for missing commas or quotes." }; }
+  try { parsed = JSON.parse(text); } catch { return { ok: false, error: "That isn't valid JSON. Check for missing commas or quotes." }; }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const p = parsed as any;
   const rawBlocks = Array.isArray(p) ? p : (Array.isArray(p?.blocks) ? p.blocks : null);

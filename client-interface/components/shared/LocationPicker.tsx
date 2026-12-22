@@ -220,7 +220,7 @@ export function LocationPicker({ value, onChange, showTimezone = true }: Props) 
         />
         {cityPage?.hasMore && (
           <p className="mt-1 text-xs text-slate-400">
-            Showing the first matches — keep typing to narrow it down.
+            Showing the first matches. Keep typing to narrow it down.
           </p>
         )}
       </div>
@@ -242,7 +242,7 @@ export function LocationPicker({ value, onChange, showTimezone = true }: Props) 
           />
           {selectedCountry && (selectedCountry.timezones?.length ?? 0) > 1 && !value.timezone && (
             <p className="mt-1 text-xs text-slate-500">
-              {selectedCountry.name} spans {selectedCountry.timezones.length} timezones — pick the one you are in.
+              {selectedCountry.name} spans {selectedCountry.timezones.length} timezones. Pick the one you are in.
             </p>
           )}
         </div>

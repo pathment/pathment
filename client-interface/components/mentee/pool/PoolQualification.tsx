@@ -29,7 +29,7 @@ import { OPEN_STATUSES, POOL_WORK_STATUS, fmtPoolDate, poolTaskHref } from './po
  */
 
 const OUTCOME: Record<string, { title: string; body: string; cls: string }> = {
-  selected: { title: 'You were selected', body: 'Congratulations — you will be placed in a clan shortly.', cls: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
+  selected: { title: 'You were selected', body: 'Congratulations, you will be placed in a clan shortly.', cls: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
   waitlisted: { title: 'You are on the waitlist', body: 'We will let you know if a place opens up.', cls: 'border-amber-200 bg-amber-50 text-amber-800' },
   not_selected: { title: 'Not selected this time', body: 'Thank you for taking part in this round.', cls: 'border-slate-200 bg-slate-50 text-slate-700' },
   withdrawn: { title: 'Withdrawn', body: 'You are no longer part of this round.', cls: 'border-slate-200 bg-slate-50 text-slate-700' },
@@ -270,7 +270,7 @@ export function PoolWorkList({ poolId }: { poolId?: string | null }) {
       <div className="mentee-welcome">
         <h1 className="mb-2 font-bold text-slate-900">Your qualifying work</h1>
         <p className="text-slate-600">
-          Everything this round has given you. Hand each piece in before it is due — a reviewer looks at it and may ask
+          Everything this round has given you. Hand each piece in before it is due. A reviewer looks at it and may ask
           for changes, and only approved work counts.
         </p>
       </div>

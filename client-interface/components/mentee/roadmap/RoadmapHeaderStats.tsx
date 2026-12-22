@@ -58,7 +58,7 @@ export function RoadmapHeaderStats({
             {completedStepsCount != null && totalSteps != null
               ? `${completedStepsCount} of ${totalSteps} steps completed`
               : percent === 100
-                ? 'Roadmap Complete! 🎉'
+                ? 'Roadmap complete'
                 : 'Keep going!'}
           </div>
         </div>

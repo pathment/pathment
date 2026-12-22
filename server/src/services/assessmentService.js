@@ -224,7 +224,7 @@ class AssessmentService {
     // Don't let a LIVE assessment be stripped to zero questions (back-door to a
     // published-but-empty assessment). Unpublish it first.
     if (rows.length === 0 && assessment.status === 'published') {
-      throw new ValidationError('A published assessment must keep at least one question — set it back to draft first');
+      throw new ValidationError('A published assessment must keep at least one question. Set it back to draft first');
     }
 
     await models.AssessmentQuestion.destroy({ where: { assessmentId } });
@@ -475,15 +475,15 @@ class AssessmentService {
     const qBody = blocks.map((b, i) => (
       `[Q${i + 1}] id: ${b.q.id} · worth ${b.q.points || 0} points\n` +
       `Question: ${b.q.prompt}\n` +
-      `Rubric: ${b.q.rubric || '(none — judge on correctness, relevance and clarity)'}\n` +
+      `Rubric: ${b.q.rubric || '(none; judge on correctness, relevance and clarity)'}\n` +
       `Answer: ${b.text}`
     )).join('\n\n---\n\n');
 
     const prompt = [
-      `Program / role rubric for the OVERALL fit score:\n${assessment?.aiRubric || '(none — judge overall suitability from the answers and profile)'}`,
+      `Program / role rubric for the OVERALL fit score:\n${assessment?.aiRubric || '(none; judge overall suitability from the answers and profile)'}`,
       profileLines.length ? `\nApplicant profile:\n${profileLines.join('\n')}` : '',
       autoInfo.length ? `\nAuto-graded questions (already scored, for context):\n${autoInfo.join('\n')}` : '',
-      blocks.length ? `\nOpen-ended answers to score:\n\n${qBody}` : '\n(No open-ended answers to score — give the overall from the profile + auto-graded items.)',
+      blocks.length ? `\nOpen-ended answers to score:\n\n${qBody}` : '\n(No open-ended answers to score. Give the overall from the profile + auto-graded items.)',
     ].join('\n');
 
     const raw = await groqService.generateText({
@@ -652,7 +652,7 @@ class AssessmentService {
     const submission = await models.AssessmentSubmission.findByPk(submissionId);
     if (!submission) throw new NotFoundError('Submission not found');
     const draft = submission.aiDraft;
-    if (!draft || !draft.perQuestion) throw new ValidationError('No AI scores to apply — run AI scoring first');
+    if (!draft || !draft.perQuestion) throw new ValidationError('No AI scores to apply. Run AI scoring first');
     const aiPoints = Object.values(draft.perQuestion).reduce((s, r) => s + (Number(r.suggestedPoints) || 0), 0);
     const total = Number(submission.autoScore || 0) + aiPoints;
     return this.gradeSubmission(submissionId, { manualScore: aiPoints, totalScore: total }, gradedBy);

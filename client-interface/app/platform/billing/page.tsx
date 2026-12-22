@@ -38,7 +38,7 @@ function RequestRow({ request }: { request: PendingPlanRequest }) {
     }),
     onSuccess: (result) => {
       toast.success(result.alreadyActivated
-        ? 'That invoice reference had already activated this plan — nothing changed.'
+        ? 'That invoice reference had already activated this plan. Nothing changed.'
         : `${request.organization.name} is now on ${result.plan}`);
       queryClient.invalidateQueries({ queryKey: qk.platform.all });
     },

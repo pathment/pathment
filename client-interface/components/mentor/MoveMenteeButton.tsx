@@ -109,7 +109,7 @@ export function MoveMenteeButton({
           <div className="w-full max-w-md" onClick={(e) => e.stopPropagation()}>
             <ComingSoon
               title="Move a mentee to another clan"
-              description={`Hand a mentee to the mentor who fits them best — you pick the clan, their lead mentor accepts, and the move happens exactly as an admin move would. Available ${formatRelease(config.releaseAt)}.`}
+              description={`Hand a mentee to the mentor who fits them best. You pick the clan, their lead mentor accepts, and the move happens exactly as an admin move would. Available ${formatRelease(config.releaseAt)}.`}
               icon={<ArrowRightLeft className="h-5 w-5" />}
               features={[
                 { icon: <Sparkles className="h-3 w-3 text-brand-500" />, label: 'No admin needed' },

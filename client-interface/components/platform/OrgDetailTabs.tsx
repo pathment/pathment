@@ -72,7 +72,7 @@ export function OverviewTab({ detail }: { detail: WorkspaceDetail }) {
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-muted-foreground">None — served at /w/{organization.slug}.</p>}
+          ) : <p className="text-sm text-muted-foreground">None. Served at /w/{organization.slug}.</p>}
         </SectionCard>
 
         <SectionCard title="Connected apps & AI">
@@ -164,7 +164,7 @@ function OwnerActivationCard({ organizationId, ownerInvite }: {
 
 export function PlanSummary({ detail }: { detail: WorkspaceDetail }) {
   const subscription = detail.subscription;
-  if (!subscription) return <SectionCard title="Subscription"><p className="text-sm text-muted-foreground">No subscription row — this workspace predates billing.</p></SectionCard>;
+  if (!subscription) return <SectionCard title="Subscription"><p className="text-sm text-muted-foreground">No subscription row. This workspace predates billing.</p></SectionCard>;
   const plan = subscription.plan;
   const published = plan.publishedLimits || plan.limits;
   const effective = plan.limits;

@@ -148,10 +148,10 @@ export function AssignToClansDrawer({
           done += res?.data?.accepted ?? 0;
           setProgress({ done: Math.min(i + CHUNK, items.length), total: items.length });
         }
-        toast.success(`Assigned ${done} candidate(s) to clans — invites sent`);
+        toast.success(`Assigned ${done} candidate(s) to clans. Invites sent.`);
       }
       onDone();
-    } catch { toast.error(`Assigned ${done} before the request failed — reopen to finish the rest (nothing is duplicated).`); }
+    } catch { toast.error(`Assigned ${done} before the request failed. Reopen to finish the rest (nothing is duplicated).`); }
     finally { setCommitting(false); setProgress(null); }
   };
 
@@ -220,7 +220,7 @@ export function AssignToClansDrawer({
               <div className="flex items-center gap-1.5 text-foreground">
                 Spread
                 <div className="inline-flex rounded-lg border border-border p-0.5" role="group" aria-label="Spread">
-                  {([['even', 'Evenly — lightest clan first'], ['fill', 'Fill one clan, then the next']] as const).map(([key, label]) => (
+                  {([['even', 'Evenly, lightest clan first'], ['fill', 'Fill one clan, then the next']] as const).map(([key, label]) => (
                     <button key={key} type="button" aria-pressed={settings.balanceMode === key}
                       onClick={() => setSettings((s) => ({ ...s, balanceMode: key }))}
                       className={`rounded-md px-2.5 py-1 text-xs font-medium ${settings.balanceMode === key ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}>
@@ -237,7 +237,7 @@ export function AssignToClansDrawer({
               {check('matchCountry', 'Match country', 'Send candidates to a clan that serves their country. Clans with no country set take anyone.')}
             </div>
             <p className="text-xs text-muted-foreground">
-              Inactive clans and clans with no lead mentor are never suggested — you can still choose them on a row.
+              Inactive clans and clans with no lead mentor are never suggested. You can still choose them on a row.
               Leave a clan out of this run from its card below.
             </p>
           </div>
@@ -248,7 +248,7 @@ export function AssignToClansDrawer({
             <span className="font-medium text-emerald-700 dark:text-emerald-400">{assigned} with a clan</span>
             {unassigned > 0 && <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300"><AlertTriangle className="h-3.5 w-3.5" aria-hidden />{unassigned} need a clan</span>}
             {summary.alreadyAccepted > 0 && <span className="text-muted-foreground">{summary.alreadyAccepted} already in a clan</span>}
-            {(summary.stuck ?? 0) > 0 && <span className="font-medium text-brand-700 dark:text-brand-300">{summary.stuck} accepted but unplaced — assigning fixes them</span>}
+            {(summary.stuck ?? 0) > 0 && <span className="font-medium text-brand-700 dark:text-brand-300">{summary.stuck} accepted but unplaced (assigning fixes them)</span>}
           </div>
         )}
 
@@ -276,7 +276,7 @@ export function AssignToClansDrawer({
             allowProblemPick
             limit={0}
             emptyText={mode === 'unplaced'
-              ? 'No accepted mentees are waiting for a clan — everyone accepted is placed.'
+              ? 'No accepted mentees are waiting for a clan. Everyone accepted is placed.'
               : 'No candidates in this selection.'}
           />
         )}

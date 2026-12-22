@@ -36,7 +36,7 @@ export function MenteePauseButton({ menteeId, disabled = false, className = '' }
     setBusy(true);
     try {
       if (paused) { await mentorApi.resumeMentee(menteeId, clanId); toast.success('Mentee resumed'); setPaused(false); }
-      else { await mentorApi.pauseMentee(menteeId, undefined, clanId); toast.success('Mentee paused — kept in the clan, out of reports'); setPaused(true); }
+      else { await mentorApi.pauseMentee(menteeId, undefined, clanId); toast.success('Mentee paused. Kept in the clan, out of reports'); setPaused(true); }
     } catch (err) { toast.error(extractApiErrorMessage(err, 'Could not update pause status')); }
     finally { setBusy(false); }
   };

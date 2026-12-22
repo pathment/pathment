@@ -43,7 +43,7 @@ export default function AdminPoolPage() {
       <PageHeader
         title="Handover pool"
         subtitle={shown === 'move'
-          ? 'Move a whole clan’s mentees — with their work and history — into another clan.'
+          ? 'Move a whole clan’s mentees, with their work and history, into another clan.'
           : 'Mentees whose mentor cannot carry on with them, waiting for another clan to pick them up.'}
         backHref="/admin/dashboard"
         backLabel="Back to Dashboard"
@@ -114,7 +114,7 @@ function WaitingForAClan() {
     try {
       const result = await handoverPoolApi.claim(claiming.id, toClanId);
       toast.success(result.freshStart
-        ? `${claiming.mentee?.name || 'They'} placed — fresh start on that programme`
+        ? `${claiming.mentee?.name || 'They'} placed. Fresh start on that programme`
         : `${claiming.mentee?.name || 'They'} placed with ${result.carried?.tasks ?? 0} tasks`);
       setClaiming(null);
       await refresh();

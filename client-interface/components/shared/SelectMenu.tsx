@@ -146,7 +146,7 @@ export function SelectMenu({ value, onChange, options, placeholder = 'Select…'
         // A truncated label with no tooltip leaves no way at all to read the
         // full name. Browsers only show `title` on a non-disabled element, so
         // this lives on the trigger rather than the inner span.
-        title={selected ? [selected.label, selected.description].filter(Boolean).join(' — ') : undefined}
+        title={selected ? [selected.label, selected.description].filter(Boolean).join(' · ') : undefined}
         className="w-full flex items-center justify-between gap-2 px-3 py-2.5 border border-border rounded-xl text-sm text-foreground bg-card hover:border-brand-300 dark:hover:border-brand-500/50 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-60"
       >
         <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -219,7 +219,7 @@ export function SelectMenu({ value, onChange, options, placeholder = 'Select…'
                     disabled={o.disabled}
                     onMouseEnter={() => setActiveIdx(i)}
                     onClick={() => choose(o.value)}
-                    title={[o.label, o.description].filter(Boolean).join(' — ')}
+                    title={[o.label, o.description].filter(Boolean).join(' · ')}
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors ${
                       o.disabled
                         ? 'cursor-not-allowed text-muted-foreground opacity-60'

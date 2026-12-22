@@ -26,7 +26,7 @@ export function AIEvaluationBanner({
   return (
     <>
     {failedCount > 0 && <p role="status" className="mb-2 text-xs text-amber-700 dark:text-amber-400">{failedCount} evaluation(s) failed. Retry to evaluate these mentees; their previous decisions are unchanged.</p>}
-    {skippedCount > 0 && <p role="status" className="mb-2 text-xs text-muted-foreground">Skipped {skippedCount} finalized mentee{skippedCount === 1 ? '' : 's'}—reviewed, approved, and issued decisions were preserved.</p>}
+    {skippedCount > 0 && <p role="status" className="mb-2 text-xs text-muted-foreground">Skipped {skippedCount} finalized mentee{skippedCount === 1 ? '' : 's'}. Reviewed, approved, and issued decisions were preserved.</p>}
     <QueueProgressBanner
       title="Evaluating mentees with AI..."
       completed={progressCount}

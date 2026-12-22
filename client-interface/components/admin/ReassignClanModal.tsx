@@ -123,8 +123,8 @@ export function ReassignClanModal({
                 <div className="mt-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
                   <Info className="w-4 h-4 shrink-0 mt-0.5 text-brand-600" />
                   <span>
-                    This is a <strong>standing clan</strong>, so this <strong>adds</strong> them rather than moving them
-                    — their current clan and its work are untouched. To have them only here, remove them from the other
+                    This is a <strong>standing clan</strong>, so this <strong>adds</strong> them rather than moving them.
+                    Their current clan and its work are untouched. To have them only here, remove them from the other
                     clan afterwards.
                   </span>
                 </div>

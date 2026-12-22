@@ -661,7 +661,7 @@ export function ClanReview({
     // happens, not have to trust that something counted correctly.
     const why = pauseHint
       ? (pauseHint.neverAttended
-          ? `They have never attended a review — ${pauseHint.missedReviews} have been held since they joined.`
+          ? `They have never attended a review. ${pauseHint.missedReviews} have been held since they joined.`
           : pauseHint.reason || `They have missed the last ${pauseHint.missedReviews} reviews.`)
       : null;
     const ok = await confirm({
@@ -946,7 +946,7 @@ export function ClanReview({
         const present = c.filter((e: ReviewEntry) => e.attendance === 'present').length;
         const absent = c.filter((e: ReviewEntry) => e.attendance === 'absent').length;
         const excused = c.filter((e: ReviewEntry) => e.attendance === 'excused').length;
-        toast.success(`Review saved — ${present} present, ${absent} absent, ${excused} excused`);
+        toast.success(`Review saved: ${present} present, ${absent} absent, ${excused} excused`);
       } else {
         const r: any = await mentorApi.reopenReviewSession(live.id); // eslint-disable-line @typescript-eslint/no-explicit-any
         setSession(r?.data?.session ?? live);
@@ -1038,7 +1038,7 @@ export function ClanReview({
     const first = next.name.split(' ')[0];
     setPinged((p) => new Set(p).add(next.id)); // optimistic
     try {
-      await mentorApi.nudge(next.id, `Heads up ${first} — you're up next in today's clan review. Please be ready 🙌`);
+      await mentorApi.nudge(next.id, `Heads up ${first}, you're up next in today's clan review. Please be ready.`);
       toast.success(`${first} was told they're up next`);
     } catch {
       setPinged((p) => { const n = new Set(p); n.delete(next.id); return n; });
@@ -1219,7 +1219,7 @@ export function ClanReview({
             conclude the page is broken. */}
         {clans.length >= 2 && (
           <p className="mt-6 border-t border-slate-100 pt-4 text-xs text-slate-400 dark:border-slate-800">
-            Reviewing <span className="font-medium text-slate-600 dark:text-slate-300">{activeClanName || 'this clan'}</span> — switch clan in the sidebar to review another.
+            Reviewing <span className="font-medium text-slate-600 dark:text-slate-300">{activeClanName || 'this clan'}</span>. Switch clan in the sidebar to review another.
           </p>
         )}
         </div>
@@ -1496,7 +1496,7 @@ export function ClanReview({
                 <p className="min-w-0 flex-1 text-xs text-slate-600 dark:text-slate-300">
                   <span className="font-medium text-slate-900 dark:text-slate-100">They have stopped turning up.</span>{' '}
                   {pauseHint.neverAttended
-                    ? `Never attended — ${pauseHint.missedReviews} review${pauseHint.missedReviews === 1 ? '' : 's'} held since they joined.`
+                    ? `Never attended. ${pauseHint.missedReviews} review${pauseHint.missedReviews === 1 ? '' : 's'} held since they joined.`
                     : pauseHint.reason || `Missed the last ${pauseHint.missedReviews} review${pauseHint.missedReviews === 1 ? '' : 's'}.`}
                   {' '}Pausing takes them out of your reports; they stay in the clan.
                 </p>
@@ -1682,8 +1682,8 @@ export function ClanReview({
                 )}
               </button>
             )}
-            {session?.status === 'finished' && <p className="text-[11px] text-slate-400 mt-2">This review is finished — reopen it to make changes.</p>}
-            {!session && !sessionLoading && <p className="text-[11px] text-amber-600 mt-2">Couldn&apos;t load today&apos;s review session — marks won&apos;t save until it loads.</p>}
+            {session?.status === 'finished' && <p className="text-[11px] text-slate-400 mt-2">This review is finished. Reopen it to make changes.</p>}
+            {!session && !sessionLoading && <p className="text-[11px] text-amber-600 mt-2">Couldn&apos;t load today&apos;s review session. Marks won&apos;t save until it loads.</p>}
           </div>
           )}
 
@@ -1735,7 +1735,7 @@ export function ClanReview({
             </div>
             {deferred.size > 0 && editable && (
               <div className="mt-3 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-                {deferred.size} deferred — jump to them from the dots above before finishing.
+                {deferred.size} deferred. Jump to them from the dots above before finishing.
               </div>
             )}
             {/* Finishing moved to the header, where the other session-level
@@ -2018,7 +2018,7 @@ export function ClanReview({
                       <span className="rounded-full border border-slate-200 bg-card px-2 py-0.5 text-[10px] font-medium text-slate-500 dark:border-slate-700 dark:text-slate-400">Context only</span>
                     </div>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                      {elsewhere.length} active item{elsewhere.length === 1 ? '' : 's'} — so you do not assign the same thing twice.
+                      {elsewhere.length} active item{elsewhere.length === 1 ? '' : 's'}, so you do not assign the same thing twice.
                     </p>
                   </div>
                 </div>

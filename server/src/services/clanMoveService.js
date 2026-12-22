@@ -134,11 +134,11 @@ class ClanMoveService {
     if (sources.length !== ids.length) throw new NotFoundError('A clan was not found');
     for (const c of sources) {
       this._assertInScope(scope, c.programId, c.name);
-      if (isPoolClan(c)) throw new ValidationError(`${c.name} is a selection round — place its candidates instead`);
+      if (isPoolClan(c)) throw new ValidationError(`${c.name} is a selection round. Place its candidates instead`);
     }
     const programIds = [...new Set(sources.map((c) => c.programId))];
     if (programIds.length > 1) {
-      throw new ValidationError('Pick clans from one programme — work only carries within a programme');
+      throw new ValidationError('Pick clans from one programme. Work only carries within a programme');
     }
     const programId = programIds[0];
 
@@ -262,11 +262,11 @@ class ClanMoveService {
     if (busy && !this._isStale(busy)) {
       throw new ConflictError(`A move into ${target.name} is already running`);
     }
-    if (busy) await busy.update({ status: 'failed', error: 'Interrupted — the server restarted during the move', finishedAt: new Date() });
+    if (busy) await busy.update({ status: 'failed', error: 'Interrupted: the server restarted during the move', finishedAt: new Date() });
 
     // Fail now, with the reason, rather than in the background.
     const p = await clanMerge.plan({ fromClanIds: ids, toClanId: target.id, menteeIds });
-    if (!p.mentees.length) throw new ValidationError('Nobody to move — these clans have no mentees left');
+    if (!p.mentees.length) throw new ValidationError('Nobody to move. These clans have no mentees left');
 
     const move = await models.ClanMove.create({
       programId,
@@ -333,7 +333,7 @@ class ClanMoveService {
       id: move.id,
       status: interrupted ? 'interrupted' : move.status,
       progress: move.progress || {},
-      error: interrupted ? 'Interrupted before it finished — run it again to finish it' : move.error,
+      error: interrupted ? 'Interrupted before it finished. Run it again to finish it' : move.error,
       fromClans: move.fromClanIds.map((id) => ({ id, name: clanNames.get(id) || 'A removed clan' })),
       toClan: move.toClanId ? { id: move.toClanId, name: clanNames.get(move.toClanId) || 'A removed clan' } : null,
       menteeIds: move.menteeIds,

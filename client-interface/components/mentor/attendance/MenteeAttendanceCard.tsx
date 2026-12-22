@@ -130,7 +130,7 @@ function faceTitle(mentee: AttendanceMentee, attendance: Attendance, plan: FaceP
   const parts = [mentee.name, attendance ?? 'not marked'];
   if (plan) parts.push(plan.hasPlan ? `today ${plan.done}/${plan.total} done` : 'no plan today');
   if (mentee.pendingApprovals) parts.push(`${mentee.pendingApprovals} to review`);
-  return parts.join(' — ');
+  return parts.join(' · ');
 }
 
 /**

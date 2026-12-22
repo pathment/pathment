@@ -45,10 +45,10 @@ export function ScreenProblem({ problem, tone = 'dark' }: { problem: ScreenShare
   return (
     <p className={`mt-2 text-xs text-left ${tone === 'dark' ? 'text-amber-300' : T[tone].warn}`}>
       {problem === 'not_entire_screen'
-        ? 'You shared a tab or a window. Share your entire screen instead — pick “Entire screen” in the window that opens.'
+        ? 'You shared a tab or a window. Share your entire screen instead: pick “Entire screen” in the window that opens.'
         : problem === 'unsupported'
           ? 'This browser can’t share a screen. Use Chrome, Edge or Firefox on a computer.'
-          : 'Screen sharing was cancelled or blocked. It’s required here — press the button and choose “Entire screen”. If nothing opens, allow screen sharing for this site in your browser or system settings.'}
+          : 'Screen sharing was cancelled or blocked. It’s required here. Press the button and choose “Entire screen”. If nothing opens, allow screen sharing for this site in your browser or system settings.'}
     </p>
   );
 }

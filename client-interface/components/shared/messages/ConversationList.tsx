@@ -219,8 +219,8 @@ export default function ConversationList({
                 {/* There is no "all clans" scope to jump to any more — a mentor
                     works in one clan, so this says where the rest are instead. */}
                 <p className="text-xs text-muted-foreground mt-1">
-                  {hiddenByClan} conversation{hiddenByClan === 1 ? ' is' : 's are'} in your other clans
-                  — switch clan in the sidebar to see {hiddenByClan === 1 ? 'it' : 'them'}.
+                  {hiddenByClan} conversation{hiddenByClan === 1 ? ' is' : 's are'} in your other clans.
+                  Switch clan in the sidebar to see {hiddenByClan === 1 ? 'it' : 'them'}.
                 </p>
               </>
             ) : (

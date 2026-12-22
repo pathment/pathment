@@ -253,10 +253,10 @@ export function PlacementRows({
                           <span>{r.reason || 'Suggested'}</span>
                         </p>
                       ) : (
-                        <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{r.reason || 'No clan suggested — pick one'}</p>
+                        <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{r.reason || 'No clan suggested. Pick one'}</p>
                       )}
                       {!manual && clan && <ClanFitChips fit={r.fit} clan={clan} />}
-                      {clan?.inactive && <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">Inactive clan — placed only because you chose it</p>}
+                      {clan?.inactive && <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">Inactive clan, placed only because you chose it</p>}
                     </>
                   )}
                 </div>

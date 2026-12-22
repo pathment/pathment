@@ -147,7 +147,7 @@ export function StepCustomizeModal({
             </div>
           ) : (
             <div className="space-y-4">
-              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">These changes apply to {menteeLabel || 'this mentee'} only — the roadmap step stays unchanged.</p>
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">These changes apply to {menteeLabel || 'this mentee'} only. The roadmap step stays unchanged.</p>
               <div><label className={label}>Title</label><input value={title} onChange={(e) => setTitle(e.target.value)} className={field} /></div>
               <div><label className={label}>Description</label><RichTextEditor content={description} onChange={setDescription} placeholder="Describe this step for the mentee…" minHeight="140px" /></div>
               <div><label className={label}>Deliverable</label><textarea value={deliverable} onChange={(e) => setDeliverable(e.target.value)} rows={2} className={field} /></div>

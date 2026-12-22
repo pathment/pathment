@@ -65,7 +65,7 @@ function PlanEditor({ plan, onClose }: { plan: PlatformPlan | null; onClose: () 
         : platformApi.plans.create({ ...payload, key: draft.key.trim().toLowerCase() } as Omit<PlatformPlan, 'id'>);
     },
     onSuccess: () => {
-      toast.success(plan ? 'Plan updated — live on the pricing page' : 'Plan created');
+      toast.success(plan ? 'Plan updated. Live on the pricing page' : 'Plan created');
       queryClient.invalidateQueries({ queryKey: qk.platform.all });
       onClose();
     },

@@ -86,7 +86,7 @@ function ActivateInner() {
           ) : (
             <form onSubmit={(event) => { event.preventDefault(); if (ready && !mutation.isPending) mutation.mutate(); }}>
               <p className="text-sm text-muted-foreground">
-                Hi {info.owner.firstName || 'there'} — you&apos;re becoming the owner of{' '}
+                Hi {info.owner.firstName || 'there'}, you&apos;re becoming the owner of{' '}
                 <strong className="text-foreground">{info.organization.name}</strong>
                 {' '}as <span className="font-mono text-xs">{info.owner.email}</span>. Choose a password to finish.
               </p>

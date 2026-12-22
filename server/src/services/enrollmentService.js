@@ -369,13 +369,13 @@ class EnrollmentService {
       eventKey: NOTIFICATION_EVENTS.PROGRAM_COMPLETED,
       recipients: [{ userId: enrollment.menteeId }],
       payload: {
-        title: 'Program completed 🎉',
+        title: 'Program completed',
         message: `Congratulations - you've completed "${programName}"!`,
         actionUrl: `/mentee/dashboard`,
         actionLabel: 'View programs',
         relatedEntityType: 'enrollment',
         relatedEntityId: enrollment.id,
-        emailSubject: 'Pathment: you completed your program 🎉'
+        emailSubject: 'Pathment: you completed your program'
       },
       dedupe: { relatedEntityType: 'program_completed', relatedEntityId: enrollment.id }
     }).catch((e) => console.error('[Completion] mentee congrats failed:', e.message));

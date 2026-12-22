@@ -50,7 +50,7 @@ export function publicJoinRequestLabel(req: ClanJoinRequestRow) {
 
 export function publicJoinBlockedMessage(req: ClanJoinRequestRow): string | null {
   if (req.blockedReason === 'member_elsewhere') {
-    return `Already a mentee of ${req.placedElsewhere?.clanName || 'another clan'}. Approve is blocked — ask an admin to reassign.`;
+    return `Already a mentee of ${req.placedElsewhere?.clanName || 'another clan'}. Approve is blocked. Ask an admin to reassign.`;
   }
   if (req.blockedReason === 'clan_full') {
     return 'This clan is at capacity. Free a seat before approving.';

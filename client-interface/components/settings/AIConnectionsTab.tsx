@@ -186,7 +186,7 @@ export default function AIConnectionsTab({ isMentor }: AIConnectionsTabProps = {
                 </div>
                 {stranded && (
                   <p className="mt-2 text-xs text-amber-700">
-                    {PROVIDER_META[stranded.provider].label} cannot do this — it needs {providerLabel}.
+                    {PROVIDER_META[stranded.provider].label} cannot do this. It needs {providerLabel}.
                     Nothing is being generated for it.
                   </p>
                 )}
@@ -284,7 +284,7 @@ function AddKeyModal({
             <>
               <input value={model} onChange={(e) => setModel(e.target.value)}
                 placeholder={provider === 'openrouter' ? 'e.g. anthropic/claude-3.5-sonnet' : 'model id'} className={`${field} font-mono`} />
-              {provider === 'openrouter' && <p className="text-xs text-slate-400 mt-1">Any model id from openrouter.ai/models — e.g. {meta.models.slice(0, 3).join(', ')}.</p>}
+              {provider === 'openrouter' && <p className="text-xs text-slate-400 mt-1">Any model id from openrouter.ai/models, e.g. {meta.models.slice(0, 3).join(', ')}.</p>}
             </>
           ) : (
             <select value={model} onChange={(e) => setModel(e.target.value)} className={field}>

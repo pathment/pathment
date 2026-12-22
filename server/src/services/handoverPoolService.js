@@ -663,7 +663,7 @@ class HandoverPoolService {
       const available = isClanOperational(c.status)
         && (programClosed ? c.kind === 'standing' : c.kind === 'cohort' && !c.frozenAt);
       if (available) return null;
-      return programClosed && c.kind !== 'standing' ? 'Programme closed — use a standing clan'
+      return programClosed && c.kind !== 'standing' ? 'Programme closed. Use a standing clan'
         : !programClosed && c.kind === 'standing' ? 'Available after the programme closes'
           : c.status !== 'active' ? `Clan ${c.status}` : 'Clan is read-only';
     };
@@ -893,10 +893,10 @@ class HandoverPoolService {
     const leadName = fullName(lead?.user);
     const tasks = Number(carried.tasks) || 0;
     const workLine = freshStart
-      ? 'It is a different programme, so you start fresh there — your old programme keeps its record.'
+      ? 'It is a different programme, so you start fresh there. Your old programme keeps its record.'
       : tasks
-        ? `Your ${tasks} task${tasks === 1 ? '' : 's'} and everything you finished came with you — pick up exactly where you left off.`
-        : 'Your work came with you — pick up exactly where you left off.';
+        ? `Your ${tasks} task${tasks === 1 ? '' : 's'} and everything you finished came with you. Pick up exactly where you left off.`
+        : 'Your work came with you. Pick up exactly where you left off.';
     const entity = (kind) => ({ relatedEntityType: kind, relatedEntityId: entry.id });
 
     // The mentee.

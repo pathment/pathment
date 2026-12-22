@@ -47,7 +47,7 @@ function RolePermissionList({ role }: { role?: RoleCatalogEntry }) {
     <div className="mt-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 p-2.5">
       <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400 mb-1.5">What this role can do</p>
       {perms === '*' ? (
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-300"><ShieldCheck className="w-3.5 h-3.5" /> Full access — every permission</span>
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-300"><ShieldCheck className="w-3.5 h-3.5" /> Full access: every permission</span>
       ) : perms.length === 0 ? (
         <p className="text-xs text-slate-400">No permissions granted.</p>
       ) : (
@@ -206,7 +206,7 @@ function PeopleTab() {
             {loading ? (
               <div className="py-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-brand-600" /></div>
             ) : users.length === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-400">{query.trim() || roleFilter ? 'No matches.' : 'No users yet — invite someone to get started.'}</p>
+              <p className="py-8 text-center text-sm text-slate-400">{query.trim() || roleFilter ? 'No matches.' : 'No users yet. Invite someone to get started.'}</p>
             ) : users.map((u) => {
               const isBlocked = u.status === 'suspended';
               return (

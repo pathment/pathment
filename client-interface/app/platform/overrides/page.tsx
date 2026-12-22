@@ -123,7 +123,7 @@ function WorkspaceCard({ row }: { row: OverrideReportRow }) {
       {row.meta?.reason ? (
         <p className="border-t border-border bg-muted/30 px-6 py-2.5 text-xs text-muted-foreground">
           “{row.meta.reason}”
-          {row.meta.updatedBy ? <> — {row.meta.updatedBy}</> : null}
+          {row.meta.updatedBy ? <> · {row.meta.updatedBy}</> : null}
           {row.meta.updatedAt ? <>, <RelativeTime date={row.meta.updatedAt} /></> : null}
         </p>
       ) : null}

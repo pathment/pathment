@@ -339,12 +339,12 @@ class CohortIntakeService {
         recipients: recipientIds.map((userId) => ({ userId })),
         payload: {
           title: 'Cohort reached its application cap',
-          message: `${programName} — ${cohort.name} hit its limit of ${cohort.maxApplications} applications (${count} received). Raise the cap to accept more, or leave it to stop new applicants.`,
+          message: `${programName} · ${cohort.name} hit its limit of ${cohort.maxApplications} applications (${count} received). Raise the cap to accept more, or leave it to stop new applicants.`,
           actionUrl: `/admin/cohorts/${cohort.id}`,
           actionLabel: 'Open admissions settings',
           relatedEntityType: 'cohort',
           relatedEntityId: cohort.id,
-          emailSubject: `Application cap reached — ${cohort.name}`
+          emailSubject: `Application cap reached: ${cohort.name}`
         },
         // One alert per cap value, so raising the cap can fire a fresh one later.
         dedupe: { relatedEntityType: 'capacity_reached', relatedEntityId: `${cohort.id}:${cohort.maxApplications}` }

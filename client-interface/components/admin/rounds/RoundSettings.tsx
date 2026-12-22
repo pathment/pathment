@@ -64,7 +64,7 @@ export function RoundSettings({ data, onChange, canManage }: {
         // Attaching brings in everyone the intake has already accepted.
         const res = await roundApi.attachIntake(round.id, cohortId || null);
         const placed = res?.placed || 0;
-        if (placed) note = ` — ${placed} accepted applicant${placed === 1 ? '' : 's'} added to the round`;
+        if (placed) note = `. ${placed} accepted applicant${placed === 1 ? '' : 's'} added to the round`;
       }
       toast.success(`Saved${note}`);
       onChange();
@@ -96,7 +96,7 @@ export function RoundSettings({ data, onChange, canManage }: {
             <label className={labelCls} htmlFor="due">Qualification deadline</label>
             <input id="due" type="datetime-local" value={form.qualificationDueAt} onChange={set('qualificationDueAt')} disabled={!canManage} className={field} />
             <p className="mt-1 text-xs text-muted-foreground">
-              A shortlist drawn before this date warns, and never blocks — each piece of work has its own deadline.
+              A shortlist drawn before this date warns, and never blocks. Each piece of work has its own deadline.
             </p>
           </div>
         </div>
@@ -158,7 +158,7 @@ export function RoundSettings({ data, onChange, canManage }: {
         <div className="mt-2 rounded-xl border border-border p-4">
           <label className={labelCls} htmlFor="intake">The intake that feeds this round</label>
           <select id="intake" value={cohortId} onChange={(e) => setCohortId(e.target.value)} disabled={!canManage} className={field}>
-            <option value="">Not attached — candidates are added by hand</option>
+            <option value="">Not attached (candidates are added by hand)</option>
             {(options.data?.cohorts || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <p className="mt-1 text-xs text-muted-foreground">

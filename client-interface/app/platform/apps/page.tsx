@@ -142,14 +142,14 @@ function AppForm({ editing, integrations, onDone }: {
   });
 
   const integrationOptions = [
-    { value: '', label: 'None — listing only', description: 'Shown in the catalog, no connect button yet' },
+    { value: '', label: 'None (listing only)', description: 'Shown in the catalog, no connect button yet' },
     ...integrations.map((integration) => {
       const taken = Boolean(integration.usedBy && integration.usedBy !== editing?.name);
       return {
         value: integration.key,
         label: integration.label || integration.key,
         description: taken
-          ? `Already used by ${integration.usedBy} — keys are one app each`
+          ? `Already used by ${integration.usedBy}. Keys are one app each`
           : `Asks for: ${integration.credentialFields.map((field) => field.label).join(', ')}`,
         meta: taken ? 'in use' : undefined,
       };
@@ -238,7 +238,7 @@ function AppForm({ editing, integrations, onDone }: {
             checked={form.isActive !== false}
             onChange={(event) => setForm((c) => ({ ...c, isActive: event.target.checked }))}
           />
-          <span className="text-xs">Active — visible to workspaces</span>
+          <span className="text-xs">Active (visible to workspaces)</span>
         </label>
         <div className="mt-4 flex gap-2">
           <button type="submit" disabled={!canSave || save.isPending} className={cn(btn.primary, 'flex-1')}>
@@ -297,7 +297,7 @@ export default function PlatformAppsPage() {
               <EmptyState
                 icon={<Blocks className="h-8 w-8" />}
                 title="No apps in the catalog"
-                description={canWrite ? 'Add the first app — it will appear on every workspace’s Apps page.' : 'A platform owner can add apps to the catalog.'}
+                description={canWrite ? 'Add the first app. It will appear on every workspace’s Apps page.' : 'A platform owner can add apps to the catalog.'}
               />
             )}
           </div>

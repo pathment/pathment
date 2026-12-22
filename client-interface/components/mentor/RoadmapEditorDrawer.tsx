@@ -177,7 +177,7 @@ export function RoadmapEditorDrawer({
   const loadFromJson = () => {
     setJsonError(null);
     let parsed: unknown;
-    try { parsed = JSON.parse(jsonText); } catch { setJsonError("That isn't valid JSON — check for missing commas or quotes."); return; }
+    try { parsed = JSON.parse(jsonText); } catch { setJsonError("That isn't valid JSON. Check for missing commas or quotes."); return; }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const p = parsed as any;
     const rawSteps = Array.isArray(p) ? p : (Array.isArray(p?.steps) ? p.steps : null);
@@ -212,7 +212,7 @@ export function RoadmapEditorDrawer({
     if (drafts.length === 0) { setJsonError('No steps with a "title" were found.'); return; }
     setSteps(drafts);
     setJsonOpen(false);
-    toast.success(`Loaded ${drafts.length} step${drafts.length === 1 ? '' : 's'} from JSON — review & save`);
+    toast.success(`Loaded ${drafts.length} step${drafts.length === 1 ? '' : 's'} from JSON. Review & save`);
   };
 
   const currentAsJson = () => JSON.stringify({
@@ -235,7 +235,7 @@ export function RoadmapEditorDrawer({
 
   const copyJson = async () => {
     try { await navigator.clipboard.writeText(currentAsJson()); toast.success('Roadmap JSON copied'); }
-    catch { setJsonText(currentAsJson()); setJsonOpen(true); toast.message('Copied into the box below — select & copy'); }
+    catch { setJsonText(currentAsJson()); setJsonOpen(true); toast.message('Copied into the box below. Select & copy'); }
   };
   const downloadJson = () => {
     if (typeof window === 'undefined') return;
@@ -316,10 +316,10 @@ export function RoadmapEditorDrawer({
         criteria: Array.isArray(s.criteria) ? s.criteria.join('\n') : (s.criteria || ''),
         difficulty: 'medium', deliverable: '', points: '10', resources: [],
       }));
-      if (aiSteps.length === 0) { toast.error('AI returned no steps — try richer instructions'); return; }
+      if (aiSteps.length === 0) { toast.error('AI returned no steps. Try richer instructions'); return; }
       setSteps(aiSteps);
       setGenOpen(false);
-      toast.success(`Drafted ${aiSteps.length} step${aiSteps.length === 1 ? '' : 's'} — review & tweak`);
+      toast.success(`Drafted ${aiSteps.length} step${aiSteps.length === 1 ? '' : 's'}. Review & tweak`);
     } catch (e) {
       toast.error(extractApiErrorMessage(e, 'Could not generate. Set a Roadmap model in Settings → AI Connections.'));
     } finally { setGenerating(false); }
@@ -331,7 +331,7 @@ export function RoadmapEditorDrawer({
       toast.error('Add a name, a program, and at least one step');
       return;
     }
-    if (tooLong) { toast.error('A step title is too long — shorten it and move the detail into the step description.'); return; }
+    if (tooLong) { toast.error('A step title is too long. Shorten it and move the detail into the step description.'); return; }
     const tagList = tags.split(',').map((t) => t.trim()).filter(Boolean);
     const stepPayload: RoadmapStepInput[] = cleanSteps.map((s) => ({
       id: s.id,
@@ -515,7 +515,7 @@ export function RoadmapEditorDrawer({
                   )}
 
                   <textarea value={s.criteria} onChange={(e) => setStep(s.key, { criteria: e.target.value })} rows={2} placeholder="Acceptance criteria, one per line" className="mt-2 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-brand-500" />
-                  <input value={s.deliverable} onChange={(e) => setStep(s.key, { deliverable: e.target.value })} placeholder="Deliverable — what the mentee submits (optional)" className="mt-2 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                  <input value={s.deliverable} onChange={(e) => setStep(s.key, { deliverable: e.target.value })} placeholder="Deliverable: what the mentee submits (optional)" className="mt-2 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
 
                   {s.type === 'open_source' && (
                     <div className="mt-2 rounded-xl border border-brand-200 bg-brand-50/50 dark:border-brand-500/20 dark:bg-brand-500/5 p-3 space-y-2">

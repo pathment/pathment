@@ -238,7 +238,7 @@ export function MenteeEvidenceDrawer({
         ...decisionPayload(draftTier),
         reason: reason.trim(),
       });
-      toast.success('Change request sent — an admin will decide');
+      toast.success('Change request sent. An admin will decide.');
       setReason('');
       await loadQuestions();
       await onDecided?.();
@@ -767,7 +767,7 @@ export function MenteeEvidenceDrawer({
           {/* ── Approved/sent: the mentor asks the admin to change ────── */}
           {canDecide && lockedForMentor && (
             <section className="space-y-2.5">
-              <SectionLabel>Certificate approved — request a change</SectionLabel>
+              <SectionLabel>Certificate approved: request a change</SectionLabel>
               <div className="space-y-3 rounded-2xl border border-border bg-muted/20 p-4">
                 <p className="text-[11px] text-muted-foreground">
                   This certificate has been approved and can no longer be edited directly.

@@ -337,8 +337,8 @@ export function TaskEditDrawer({
       title="Edit task"
       subtitle={
         task.isCustomTask
-          ? "This mentee's task — nobody else sees the change"
-          : "Changes apply to this mentee only — the roadmap step is untouched"
+          ? "This mentee's task. Nobody else sees the change"
+          : "Changes apply to this mentee only. The roadmap step is untouched"
       }
       headerMeta={
         <div className="flex flex-wrap items-center gap-1.5">
@@ -453,8 +453,8 @@ export function TaskEditDrawer({
               {TYPE_LABEL[initial.type] || initial.type}
               <span className="text-xs">
                 {typeLocked
-                  ? "— this kind of task carries its own setup"
-                  : "— the type is fixed once work has been handed in"}
+                  ? "(this kind of task carries its own setup)"
+                  : "(the type is fixed once work has been handed in)"}
               </span>
             </div>
           )}
@@ -617,7 +617,7 @@ export function TaskEditDrawer({
               </div>
               <div className="space-y-2">
                 {resources.length === 0 && (
-                  <p className="text-xs text-slate-400">No resources yet — add helpful links (docs, videos, repos).</p>
+                  <p className="text-xs text-slate-400">No resources yet. Add helpful links (docs, videos, repos).</p>
                 )}
                 {resources.map((r, i) => (
                   <div key={i} className="flex items-center gap-2">

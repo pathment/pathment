@@ -573,7 +573,7 @@ class ScheduleBoardService {
 
     if (!task.selfAssigned) {
       throw new ValidationError(
-        'This one goes to your mentor. Open it and submit your work — ticking it off would not tell them anything.',
+        'This one goes to your mentor. Open it and submit your work. Ticking it off would not tell them anything.',
       );
     }
     await task.update(done
@@ -812,7 +812,7 @@ class ScheduleBoardService {
     const canAssign = await this._canAssign(actor, this._effectiveClan(row, clanId));
     const rights = slotRights(slot, { isOwnerMentee: String(actor.id) === String(menteeId), canAssign });
     if (!rights.canHide) {
-      throw new ValidationError('This block is yours to change — remove or retime it instead of hiding it.');
+      throw new ValidationError('This block is yours to change. Remove or retime it instead of hiding it.');
     }
 
     slots[index] = { ...slot, hiddenOn: hide ? await this._todayKey(menteeId) : null };

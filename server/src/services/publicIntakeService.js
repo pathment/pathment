@@ -494,7 +494,7 @@ class PublicIntakeService {
     const cohort = application.cohort;
 
     if (['accepted', 'rejected', 'removed'].includes(application.status)) {
-      throw new ConflictError('Your application has already been decided — the assessment can no longer be changed.');
+      throw new ConflictError('Your application has already been decided. The assessment can no longer be changed.');
     }
     const assessmentDeadline = cohort?.assessmentDeadline || cohort?.applyClosesAt;
     if (assessmentDeadline && new Date() > new Date(assessmentDeadline)) {
@@ -505,7 +505,7 @@ class PublicIntakeService {
     if (!assignedId) throw new ValidationError('No assessment is attached to this application');
 
     if (cohort?.assessmentMode === 'on_invite' && !application.assessmentInvitedAt) {
-      throw new ConflictError("Your assessment hasn't been sent yet — we'll email you when it is.");
+      throw new ConflictError("Your assessment hasn't been sent yet. We'll email you when it is.");
     }
 
     const full = await assessmentService.getAssessment(assignedId);
@@ -523,7 +523,7 @@ class PublicIntakeService {
       if (!existing || !existing.startedAt) throw new ValidationError('Start the assessment first.');
       if (existing.status !== 'in_progress') throw new ConflictError('You have already submitted this assessment.');
       existing = await this._finalizeIfExpired(existing, full, application);
-      if (existing.status !== 'in_progress') throw new ConflictError('Time is up — your saved answers were submitted.');
+      if (existing.status !== 'in_progress') throw new ConflictError('Time is up. Your saved answers were submitted.');
     }
     // Videos are whatever the server stored, never what the browser claims.
     const clean = this._withServerVideos(questions, answers && typeof answers === 'object' ? answers : {}, existing?.answers);
@@ -571,10 +571,10 @@ class PublicIntakeService {
     const application = await this._findByAccessToken(rawToken);
     const cohort = application.cohort;
     if (['accepted', 'rejected', 'removed', 'withdrawn'].includes(application.status)) {
-      throw new ConflictError('Your application has already been decided — the assessment can no longer be changed.');
+      throw new ConflictError('Your application has already been decided. The assessment can no longer be changed.');
     }
     if (cohort?.assessmentMode === 'on_invite' && !application.assessmentInvitedAt) {
-      throw new ConflictError("Your assessment hasn't been sent yet — we'll email you when it is.");
+      throw new ConflictError("Your assessment hasn't been sent yet. We'll email you when it is.");
     }
     const assessmentDeadline = cohort?.assessmentDeadline || cohort?.applyClosesAt;
     if (!forRecording && assessmentDeadline && new Date() > new Date(assessmentDeadline)) {
@@ -656,7 +656,7 @@ class PublicIntakeService {
       return { saved: false };
     }
     const done = await this._finalizeIfExpired(submission, assessment, application);
-    if (done.status !== 'in_progress') throw new ConflictError('Time is up — your saved answers were submitted.');
+    if (done.status !== 'in_progress') throw new ConflictError('Time is up. Your saved answers were submitted.');
     const clean = answers && typeof answers === 'object' && !Array.isArray(answers) ? answers : {};
     await submission.update({ answers: this._withServerVideos(assessment.questions || [], clean, submission.answers) });
     return { saved: true };
@@ -817,7 +817,7 @@ class PublicIntakeService {
   async _sendApplicationEmail(email, cohort, statusUrl, requiresAssessment, hasAssessment = false) {
     const programName = cohort.program?.name || 'the program';
     const action = requiresAssessment
-      ? 'Your next step is to complete a short assessment — your application moves to review once it&apos;s in.'
+      ? 'Your next step is to complete a short assessment. Your application moves to review once it&apos;s in.'
       : hasAssessment
         ? 'You can complete an optional assessment to strengthen your application, or just track its status.'
         : "We've received your application and will be in touch.";

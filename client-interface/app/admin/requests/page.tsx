@@ -320,12 +320,12 @@ function AdminClanRequestsInner() {
                       )}
                       {r.status === 'pending' && r.toClanOpen === false && (
                         <p className="mt-1 text-[11px] text-amber-700">
-                          {r.toClan} has closed since this was asked. Approve to choose where they go instead — its standing clan is suggested.
+                          {r.toClan} has closed since this was asked. Approve to choose where they go instead. Its standing clan is suggested.
                         </p>
                       )}
                       {r.origin === 'mentor' && r.status === 'pending' && r.toClanOpen !== false && (
                         <p className="mt-1 text-[11px] text-slate-400">
-                          Waiting on {r.toClan}&apos;s mentors — approve here only if you want to decide it for them.
+                          Waiting on {r.toClan}&apos;s mentors. Approve here only if you want to decide it for them.
                         </p>
                       )}
                     </div>
@@ -534,7 +534,7 @@ function AdminClanRequestsInner() {
                   {deciding.request.toClanId && destinations && !destinations.some((c) => c.id === deciding.request.toClanId) ? (
                     <p className="text-[11px] text-amber-700 mt-1">
                       {deciding.request.toClan} was asked for, but it has closed and is not taking people.
-                      Choose where they go instead — its standing clan, if it has one, is at the top.
+                      Choose where they go instead. Its standing clan, if it has one, is at the top.
                     </p>
                   ) : deciding.request.toClanId ? (
                     <p className="text-[11px] text-slate-400 mt-1">
@@ -604,7 +604,7 @@ function EffectNote({ clan, fromClan, confirm, onConfirm }: {
         </p>
         <label className="mt-2 flex items-start gap-2 font-medium">
           <input type="checkbox" checked={confirm} onChange={(e) => onConfirm(e.target.checked)} className="mt-0.5" />
-          I understand — move them into {clan.programName || 'the other program'}
+          I understand. Move them into {clan.programName || 'the other program'}
         </label>
       </div>
     );
@@ -612,7 +612,7 @@ function EffectNote({ clan, fromClan, confirm, onConfirm }: {
   const text = clan.effect === 'join'
     ? `${clan.name} is a standing clan: they are added to it, and ${from} stays exactly as it is.`
     : clan.effect === 'placement'
-      ? `${from} has closed or is a standing clan, so this adds them to ${clan.name} and leaves that record untouched — including any certificates from it.`
+      ? `${from} has closed or is a standing clan, so this adds them to ${clan.name} and leaves that record untouched, including any certificates from it.`
       : `They leave ${from}. Their tasks, submissions, feedback and day log come with them; the old clan\u2019s record is left as it is.`;
   return <p className="text-xs text-slate-500">{text}</p>;
 }

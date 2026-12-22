@@ -81,7 +81,7 @@ export function LevelCriteriaEditor({ cohortId }: { cohortId: string }) {
   if (!rules) return null;
 
   if (!rules.cohortLevels.length) {
-    return <p className="text-xs text-slate-500">Add levels to this cohort first — then you can set what qualifies someone for each one.</p>;
+    return <p className="text-xs text-slate-500">Add levels to this cohort first. Then you can set what qualifies someone for each one.</p>;
   }
 
   return (
@@ -90,9 +90,9 @@ export function LevelCriteriaEditor({ cohortId }: { cohortId: string }) {
         <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
         <p className="text-xs text-slate-600">
           The AI checks each criterion against the applicant&apos;s own answers and quotes the evidence; these rules then decide the level.
-          Levels are checked top-down — the first one whose bar is cleared wins, otherwise they land at{' '}
+          Levels are checked top-down: the first one whose bar is cleared wins, otherwise they land at{' '}
           <strong>{labelOf(rules.baseLevelKey || '')}</strong>.
-          {rules.seeded && <span className="text-slate-500"> These are the starting defaults — edit them to match how you actually judge people.</span>}
+          {rules.seeded && <span className="text-slate-500"> These are the starting defaults. Edit them to match how you actually judge people.</span>}
         </p>
       </div>
 
@@ -109,12 +109,12 @@ export function LevelCriteriaEditor({ cohortId }: { cohortId: string }) {
               onChange={(e) => patchRule(rule.levelKey, { minMet: Math.max(1, Number(e.target.value) || 1) })}
               className="w-14 rounded-lg border border-slate-200 px-2 py-1 text-sm text-center bg-card focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
-            <span className="text-xs text-slate-500">of these — or any one marked &ldquo;on its own&rdquo;</span>
+            <span className="text-xs text-slate-500">of these, or any one marked &ldquo;on its own&rdquo;</span>
           </div>
 
           <div className="mt-3 space-y-3">
             {rule.criteria.length === 0 && (
-              <p className="text-xs text-slate-500">No criteria — nobody will reach this level.</p>
+              <p className="text-xs text-slate-500">No criteria. Nobody will reach this level.</p>
             )}
             {rule.criteria.map((c) => (
               <div key={c.key} className="rounded-lg border border-slate-200 p-3">

@@ -381,7 +381,7 @@ class NotificationOrchestrator {
         bodyHtml: `<p style="margin:0 0 14px;">Hi ${escHtml(user.firstName || 'there')}, we got a request to reset your Pathment password. Click below to choose a new one.</p>`,
         cta: { label: 'Reset password', url: resetUrl },
         preheader: 'Reset your Pathment password',
-        footerNote: "For your security this link expires soon and works once. Didn't request it? Ignore this email — your password stays the same.",
+        footerNote: "For your security this link expires soon and works once. Didn't request it? Ignore this email and your password stays the same.",
       }),
     });
   }
@@ -412,7 +412,7 @@ class NotificationOrchestrator {
         bodyHtml: `<p style="margin:0 0 14px;">Hi ${escHtml(user.firstName || 'there')}, tap below and you are in. No password needed.</p>`,
         cta: { label: 'Sign in', url },
         preheader: 'Your Pathment sign-in link',
-        footerNote: "This link works once and expires in 15 minutes. Didn't ask for it? Ignore this email — nobody can sign in without opening the link."
+        footerNote: "This link works once and expires in 15 minutes. Didn't ask for it? Ignore this email. Nobody can sign in without opening the link."
       })
     });
   }

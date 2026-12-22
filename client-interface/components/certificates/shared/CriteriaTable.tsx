@@ -79,7 +79,7 @@ export function CriteriaTable({ criteria, onAdd, onEdit, onDelete, onReorder }: 
           <div>
             <h2 className="text-sm font-bold text-foreground">Certificate Criteria</h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Drag to reorder tiers — top row is the <strong>best</strong> certificate. Define AI evaluation keywords and hard-constraint rules per tier.
+              Drag to reorder tiers. Top row is the <strong>best</strong> certificate. Define AI evaluation keywords and hard-constraint rules per tier.
             </p>
           </div>
         </div>

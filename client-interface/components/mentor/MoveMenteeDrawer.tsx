@@ -238,7 +238,7 @@ export function MoveMenteeDrawer({
 
           {clans.length === 0 ? (
             <p className="py-10 text-center text-sm text-slate-400">
-              {query ? 'No clan matches that search.' : 'No other clan is taking people right now — the handover pool above is the way to hand them on.'}
+              {query ? 'No clan matches that search.' : 'No other clan is taking people right now. The handover pool above is the way to hand them on.'}
             </p>
           ) : (
             <div className="space-y-4">
@@ -289,7 +289,7 @@ export function MoveMenteeDrawer({
 
           <p className="text-xs text-slate-500">
             Nothing changes yet. {picked?.leadMentor?.name || 'The receiving lead mentor'} (and any co-mentor
-            they&apos;ve given this permission) gets a notification and decides — {name} only moves if they accept.
+            they&apos;ve given this permission) gets a notification and decides. {name} only moves if they accept.
           </p>
         </div>
       )}

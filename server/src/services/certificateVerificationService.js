@@ -154,7 +154,7 @@ class CertificateVerificationService {
 
     const results = Array.isArray(template.aiEvaluation?.results) ? template.aiEvaluation.results : [];
     if (!results.length) {
-      throw new ValidationError('Run the AI evaluation first — there are no grades to review yet.');
+      throw new ValidationError('Run the AI evaluation first. There are no grades to review yet.');
     }
 
     // An admin can send to a subset of clans; everyone else is confined to
@@ -1355,14 +1355,14 @@ class CertificateVerificationService {
     await this._assertCanReview(user, row);
 
     if (await authzService.hasAdminAccess(user)) {
-      throw new ValidationError('You can change this grade directly — there is nobody to ask.');
+      throw new ValidationError('You can change this grade directly. There is nobody to ask.');
     }
 
     const issued = await models.CertificateInstance.findOne({
       where: { templateId, menteeId }, attributes: ['id', 'tier', 'certificateNumber', 'createdAt']
     });
     if (row.stage !== 'admin_approved' && !issued) {
-      throw new ValidationError('This certificate has not been approved yet — change the grade directly instead.');
+      throw new ValidationError('This certificate has not been approved yet. Change the grade directly instead.');
     }
 
     const nextDecision = decision || (finalTier ? 'award' : null);
@@ -1498,7 +1498,7 @@ class CertificateVerificationService {
     });
     if (!template) throw new NotFoundError('Certificate template not found');
     if (await authzService.hasAdminAccess(user)) {
-      throw new ValidationError('You already have the report — open the issuance history.');
+      throw new ValidationError('You already have the report. Open the issuance history.');
     }
 
     const mine = await authzService.clansWhereCan(user, PERMISSIONS.MENTEE_VIEW);
@@ -1527,7 +1527,7 @@ class CertificateVerificationService {
 
     await this._tellAdmins(template, {
       title: 'A mentor requested the certificate report',
-      message: `${clan?.name || 'A clan'} — "${created.question}"`,
+      message: `${clan?.name || 'A clan'}: "${created.question}"`,
       actionUrl: `/admin/certificates/${templateId}/edit`,
       actionLabel: 'Open the cycle'
     });
@@ -1764,7 +1764,7 @@ class CertificateVerificationService {
         payload: {
           title: `${clan?.name || 'A clan'} has verified its certificates`,
           message: overrides > 0
-            ? `All grades for "${template?.name}" are signed off — ${overrides} were changed from the AI's assignment.`
+            ? `All grades for "${template?.name}" are signed off, and ${overrides} were changed from the AI's assignment.`
             : `All grades for "${template?.name}" are signed off with no changes.`,
           actionUrl: `/admin/certificates/${templateId}/edit`,
           actionLabel: 'Open template',

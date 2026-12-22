@@ -695,7 +695,7 @@ class LinearRoadmapService {
         totalSteps: total,
         completed: !!p.completed,
         percent: total > 0 ? Math.round((completedCount / total) * 100) : 0,
-        currentStepTitle: !p.completed && finalSteps[currentStep] ? finalSteps[currentStep].title : (p.completed ? 'Roadmap Completed 🎉' : null),
+        currentStepTitle: !p.completed && finalSteps[currentStep] ? finalSteps[currentStep].title : (p.completed ? 'Roadmap completed' : null),
         nextMilestoneDueDate,
         mentorCheckInDate,
         earnedRoadmapPoints,
@@ -1150,9 +1150,9 @@ class LinearRoadmapService {
       const who = mentee ? `${mentee.firstName} ${mentee.lastName}`.trim() : 'A mentee';
       const fromName = fromRm?.name || 'a roadmap';
       const msg = mode === 'auto'
-        ? `${who} finished "${fromName}" — "${nextRm?.name || 'the next roadmap'}" was assigned automatically.`
+        ? `${who} finished "${fromName}", and "${nextRm?.name || 'the next roadmap'}" was assigned automatically.`
         : mode === 'paused'
-          ? `${who} finished "${fromName}". Auto-advance is off for them — assign their next roadmap when ready.`
+          ? `${who} finished "${fromName}". Auto-advance is off for them. Assign their next roadmap when ready.`
           : `${who} finished "${fromName}". Choose their next roadmap (${optionIds.length} options).`;
       await notificationOrchestrator.dispatch({
         eventKey: NOTIFICATION_EVENTS.ROADMAP_ADVANCED,

@@ -194,7 +194,7 @@ export default function MentorReports() {
       ] : []),
       report.band === null
         ? 'Progress score: not enough reviewed work to place this clan yet'
-        : `Progress score: ${report.health}/100 (${report.band.label}) — the clan average`,
+        : `Progress score: ${report.health}/100 (${report.band.label}), the clan average`,
       `Avg progress: ${report.avgProgress}%   On-time: ${report.avgOnTime}%${report.avgRating ? `   Quality: ${report.avgRating}★` : ''}`,
       `Momentum: ${report.rising} rising · ${report.steady} steady · ${report.slipping} slipping`,
       `Open work: ${report.pending} pending review${report.pending === 1 ? '' : 's'}, ${report.openBlockers} roadblock${report.openBlockers === 1 ? '' : 's'}`,
@@ -487,7 +487,7 @@ export default function MentorReports() {
                 different three people from the podium one tab away. */}
             {report.highlights.length === 0 ? (
               <p className="text-sm text-slate-500">
-                Nobody is ranked yet — the score places a mentee once there is enough reviewed work behind them.
+                Nobody is ranked yet. The score places a mentee once there is enough reviewed work behind them.
               </p>
             ) : (
               <div className="space-y-1">

@@ -204,7 +204,7 @@ export default function MentorCockpit() {
           <span className="inline-flex items-center gap-2 text-sm text-brand-900 dark:text-brand-100">
             <Inbox className="w-4 h-4 shrink-0 text-brand-600 dark:text-brand-300" />
             <strong className="font-semibold">{noTaskCount}</strong> mentee
-            {noTaskCount === 1 ? ' has' : 's have'} no tasks yet — assign work
+            {noTaskCount === 1 ? ' has' : 's have'} no tasks yet. Assign work
             to get them started.
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand-700 dark:text-brand-300">

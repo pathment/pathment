@@ -397,7 +397,7 @@ class PoolService {
    */
   assertActive(pool, what = 'change') {
     if (pool.archivedAt || pool.status === 'closed') {
-      throw new ValidationError(`This pool is closed — it cannot ${what}`);
+      throw new ValidationError(`This pool is closed, so it cannot ${what}`);
     }
   }
 

@@ -272,7 +272,7 @@ class InterviewKitService {
     const kit = await models.InterviewKit.findByPk(kitId, { transaction });
     if (!kit) throw new NotFoundError('Interview kit not found');
     if (kit.status !== 'published') {
-      throw new ValidationError("This interview kit isn't published yet — publish it before assigning.");
+      throw new ValidationError("This interview kit isn't published yet. Publish it before assigning.");
     }
 
     const questionCount = await models.InterviewQuestion.count({ where: { kitId }, transaction });

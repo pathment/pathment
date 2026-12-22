@@ -119,7 +119,7 @@ class PoolReviewService {
     if (member.userId && member.userId === actor.id) throw new ForbiddenError('You cannot review your own work');
     const rating = Number(body.rating);
     if (body.rating === undefined || body.rating === null || body.rating === '' || !Number.isFinite(rating) || rating < 0 || rating > 5) {
-      throw new ValidationError('Give a rating from 0 to 5 — it is what the pool score is built from');
+      throw new ValidationError('Give a rating from 0 to 5. It is what the pool score is built from');
     }
     const decision = body.decision || (body.isApproved ? 'approved' : 'changes');
     if (!['approved', 'approved_notes', 'changes', 'rejected'].includes(decision)) throw new ValidationError('Unknown decision');

@@ -142,7 +142,7 @@ class AdminMeetingService {
     const ids = await this.audienceUserIds(meeting);
     if (!ids.length) return;
     const copy = {
-      live: { title: 'Meeting is live', message: `"${meeting.title}" is live now — join.`, label: 'Join meeting' },
+      live: { title: 'Meeting is live', message: `"${meeting.title}" is live now. Join in.`, label: 'Join meeting' },
       cancelled: { title: 'Meeting cancelled', message: `"${meeting.title}" has been cancelled.`, label: 'Open Pathment' },
     }[kind];
     await notificationOrchestrator.dispatch({
@@ -215,8 +215,8 @@ class AdminMeetingService {
     const end = new Date(start.getTime() + (meeting.durationMinutes || 60) * 60000);
     const H = {
       invite: { subject: `Invite: ${title}`, lead: 'You’re invited to a live meeting.' },
-      '24h': { subject: `Tomorrow: ${title}`, lead: 'Reminder — this live meeting is in about 24 hours.' },
-      '1h': { subject: `Starting soon: ${title}`, lead: 'Heads up — this live meeting starts in about an hour.' },
+      '24h': { subject: `Tomorrow: ${title}`, lead: 'Reminder: this live meeting is in about 24 hours.' },
+      '1h': { subject: `Starting soon: ${title}`, lead: 'Heads up: this live meeting starts in about an hour.' },
     }[kind];
 
     for (const u of users) {
@@ -236,9 +236,9 @@ class AdminMeetingService {
           `<p style="margin:0 0 14px;">${escHtml(H.lead)}</p>` +
           (meeting.description ? `<p style="margin:0 0 14px;color:#475569;">${escHtml(meeting.description)}</p>` : '') +
           `<p style="margin:0 0 6px;"><strong>When:</strong> ${escHtml(when)}</p>` +
-          `<p style="margin:0 0 14px;color:#94a3b8;font-size:12px;">Shown in your timezone (${escHtml(tz)}). A calendar invite is attached — a Join button appears in Pathment when it goes live.</p>`,
+          `<p style="margin:0 0 14px;color:#94a3b8;font-size:12px;">Shown in your timezone (${escHtml(tz)}). A calendar invite is attached, and a Join button appears in Pathment when it goes live.</p>`,
         cta: { label: 'Open Pathment', url: joinUrl },
-        preheader: `${title} — ${when}`,
+        preheader: `${title} · ${when}`,
       });
       const text = plainText({ heading: title, bodyText: `${H.lead}\nWhen: ${when} (${tz})`, cta: { label: 'Open Pathment', url: joinUrl } });
       await emailService.enqueue({

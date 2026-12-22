@@ -47,7 +47,7 @@ export default function AdminRewardsPage() {
         <div>
           <h1 className="text-slate-900 mb-1 flex items-center gap-2"><GiftIcon className="w-5 h-5 text-brand-600" /> Rewards & badges</h1>
           <p className="text-slate-600 text-sm">
-            Gifts cost Coins (from approved tasks). Badges recognize XP, lifetime coins, or task milestones — redeeming never removes a badge.
+            Gifts cost Coins (from approved tasks). Badges recognize XP, lifetime coins, or task milestones. Redeeming never removes a badge.
           </p>
         </div>
         {tab === 'gifts' ? (

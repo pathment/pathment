@@ -31,7 +31,7 @@ class PromotionService {
     // Data-driven strength suggestions (quick-add chips) — only ones the mentee's
     // real stats actually support, so they're honest, not generic.
     const suggestedStrengths = [];
-    if ((row?.onTimeRate ?? 0) >= 90) suggestedStrengths.push('Reliable — consistently on time');
+    if ((row?.onTimeRate ?? 0) >= 90) suggestedStrengths.push('Reliable: consistently on time');
     if ((row?.absoluteProgress ?? 0) >= 60) suggestedStrengths.push('Strong progress through the program');
     if (resilience >= 60) suggestedStrengths.push('Resilient under pressure');
     if (communication >= 60) suggestedStrengths.push('Communicates clearly');
@@ -105,7 +105,7 @@ class PromotionService {
       `Progress through the program: ${c.absoluteProgress}%`,
       `On-time delivery: ${c.onTimeRate}%`,
       `Readiness score: ${c.readiness}/100; willingness score: ${c.willingness}/100`,
-      `Working style — resilience ${c.traits.resilience}/100, communication ${c.traits.communication}/100, consistency ${c.traits.consistency}/100`,
+      `Working style: resilience ${c.traits.resilience}/100, communication ${c.traits.communication}/100, consistency ${c.traits.consistency}/100`,
       `Open blockers: ${c.openBlockers}; momentum: ${c.momentum || 'steady'}; last active: ${c.lastActive || 'unknown'}`,
       c.signals?.length ? `Signals: ${c.signals.join('; ')}` : null,
     ].filter(Boolean).join('\n');
@@ -137,7 +137,7 @@ class PromotionService {
     // Rule-based fallback so the button always returns something useful.
     if (!motivation) {
       motivation = `${c.name.split(' ')[0]} is ${c.absoluteProgress}% through the program with ${c.onTimeRate}% on-time delivery` +
-        `${c.openBlockers === 0 ? ' and no open blockers' : ''} — a dependable candidate ready to help guide others.`;
+        `${c.openBlockers === 0 ? ' and no open blockers' : ''}, a dependable candidate ready to help guide others.`;
     }
     if (!strengths) {
       strengths = (c.suggestedStrengths || []).slice(0, 3).join('; ') || 'Consistent, reliable delivery.';
@@ -431,10 +431,10 @@ class PromotionService {
         eventKey: NOTIFICATION_EVENTS.PROMOTION_NOMINATED,
         recipients: [{ userId: candidate.menteeId }],
         payload: {
-          title: 'You\'re now a co-mentor! 🎉',
+          title: 'You\'re now a co-mentor',
           message: targetClan
-            ? 'Congratulations — you\'ve been promoted to co-mentor and added to a clan team. Switch to the Mentor view to get started.'
-            : 'Congratulations — you\'ve been promoted to co-mentor. Switch to the Mentor view to get started.',
+            ? 'Congratulations, you\'ve been promoted to co-mentor and added to a clan team. Switch to the Mentor view to get started.'
+            : 'Congratulations, you\'ve been promoted to co-mentor. Switch to the Mentor view to get started.',
           actionUrl: '/mentor/clan-team',
           actionLabel: 'Open Mentor view',
           relatedEntityType: 'promotion_candidate',

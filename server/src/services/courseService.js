@@ -107,7 +107,7 @@ function enrollError(error) {
   if (code === 'NOT_ALLOWED') return new AppError('Enrollment in this course is currently switched off for your workspace on Edorax.', 409, 'COURSE_NOT_ALLOWED');
   if (code === 'NOT_ALLOCATED' || status === 404) return new AppError('This course is not available to your workspace on Edorax.', 409, 'COURSE_NOT_AVAILABLE');
   if (status === 409) return new AppError('This learner is already enrolled in this course through a different organization.', 409, 'COURSE_ENROLLED_ELSEWHERE');
-  if (status === 400) return new ValidationError('Edorax rejected the enrollment — check the mentee\'s email address.');
+  if (status === 400) return new ValidationError('Edorax rejected the enrollment. Check the mentee\'s email address.');
   return error;
 }
 
@@ -560,7 +560,7 @@ class CourseService {
    */
   async prepareEnrolled(courseId, assignmentId, menteeId, { moduleScope = null, force = false, clanId = null } = {}) {
     const { connection, course } = await this.prepare(courseId, { checkSeats: false });
-    const notEnrolled = () => new AppError('This mentee is not enrolled in the course on Edorax yet — enroll them first.', 409, 'COURSE_NOT_ENROLLED');
+    const notEnrolled = () => new AppError('This mentee is not enrolled in the course on Edorax yet. Enroll them first.', 409, 'COURSE_NOT_ENROLLED');
     if (!UUID.test(assignmentId || '')) throw notEnrolled();
     if (await models.AssignedTask.findByPk(assignmentId, { attributes: ['id'] })) {
       throw new AppError('This mentee already has this course assigned as a task.', 409, 'COURSE_ALREADY_ASSIGNED');
@@ -601,7 +601,7 @@ class CourseService {
       try {
         await this._assertCanAssign(user, menteeId, requestedClanId);
         if (await models.AssignedTask.findByPk(assignmentId, { attributes: ['id'] })) {
-          throw new ValidationError('This enrollment belongs to a task — cancel the task instead');
+          throw new ValidationError('This enrollment belongs to a task. Cancel the task instead');
         }
         const learnerEmail = await this._learnerEmail(menteeId);
         await this._orNull(() => this._cancelUpstream(connection, { courseId, learnerEmail, assignedTaskId: assignmentId }));
@@ -912,7 +912,7 @@ class CourseService {
    * longer reviews this clan) the task stays 'submitted' for a mentor to approve.
    */
   async _completeTask(row, task) {
-    const lessons = row.totalLessons ? ` — ${row.completedLessons ?? row.totalLessons}/${row.totalLessons} lessons` : '';
+    const lessons = row.totalLessons ? ` (${row.completedLessons ?? row.totalLessons}/${row.totalLessons} lessons)` : '';
     const note = `Course completed on Edorax: ${row.courseTitle}${lessons}.`;
     try {
       await require('./clanLifecycleService').assertTaskWritable(task);
@@ -1020,7 +1020,7 @@ class CourseService {
   // ── unassign = cancel ───────────────────────────────────────────────────
   async _cancelUpstream(connection, { courseId, learnerEmail, assignedTaskId }) {
     const orgSlug = connection.metadata?.organizationSlug;
-    if (!orgSlug) throw new AppError('Edorax connection is missing its organization — reconnect it in Settings → Apps.', 409, 'COURSES_NOT_CONNECTED');
+    if (!orgSlug) throw new AppError('Edorax connection is missing its organization. Reconnect it in Settings → Apps.', 409, 'COURSES_NOT_CONNECTED');
     return this._call(connection, (c) => buildmentClient.cancel(c, {
       orgSlug, email: learnerEmail, courseId, externalAssignmentId: assignedTaskId,
     }));
@@ -1056,7 +1056,7 @@ class CourseService {
       } catch (error) {
         if (!(error instanceof BuildmentError) || error.upstreamStatus !== 404) {
           if (error instanceof BuildmentError) {
-            throw new AppError(`Could not cancel the Edorax enrollment (${error.message}). The task was not changed — try again.`, 502, 'BUILDMENT_ERROR');
+            throw new AppError(`Could not cancel the Edorax enrollment (${error.message}). The task was not changed. Try again.`, 502, 'BUILDMENT_ERROR');
           }
           throw error;
         }

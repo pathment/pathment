@@ -198,7 +198,7 @@ describe('a preference', () => {
   test('...and dropped, with the reason, when it is full', () => {
     const out = suggest({ preferredClanId: 'Busy', preferredLabel: 'Chosen clan' }, [clan('Busy', { seated: 25, active: 25 }), clan('Empty')]);
     expect(out.clanId).toBe('Empty');
-    expect(out.reason).toMatch(/Busy: full — moved/);
+    expect(out.reason).toMatch(/Busy: full, moved/);
   });
 });
 

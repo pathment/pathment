@@ -209,7 +209,7 @@ export default function ReviewLockTab() {
             <div className="min-w-0 flex-1">
               <h2 className="text-slate-900 flex items-center gap-2">Lock cohort-review deletion</h2>
               <p className="text-slate-500 text-sm mt-1 max-w-2xl">
-                When locked, mentors can&apos;t delete or reopen saved cohort-review records — protecting attendance and review history for compliance and audit integrity. Mentors can request time-boxed access, which you approve below.
+                When locked, mentors can&apos;t delete or reopen saved cohort-review records, protecting attendance and review history for compliance and audit integrity. Mentors can request time-boxed access, which you approve below.
               </p>
               <p className="text-slate-500 text-sm mt-1 max-w-2xl">
                 This switch covers the whole workspace. To protect one programme or one clan
@@ -251,7 +251,7 @@ export default function ReviewLockTab() {
         <h2 className="text-slate-900 flex items-center gap-2"><Target className="w-5 h-5 text-brand-600" /> Locked programmes and clans</h2>
         <p className="text-slate-500 text-sm mt-0.5 mb-4">
           Protect one programme or one clan without locking the whole workspace. These apply
-          on top of the switch above — they add, they never undo it.
+          on top of the switch above. They add, they never undo it.
         </p>
 
         <div className="rounded-2xl border border-slate-200 bg-card p-4 dark:border-slate-700">
@@ -356,7 +356,7 @@ export default function ReviewLockTab() {
         {grants.length === 0 ? (
           <div className="bg-slate-50 rounded-2xl border border-dashed border-slate-200 p-10 text-center">
             <Lock className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-            <p className="text-slate-600">No active grants — deletion is locked for everyone.</p>
+            <p className="text-slate-600">No active grants. Deletion is locked for everyone.</p>
           </div>
         ) : (
           <div className="space-y-2">

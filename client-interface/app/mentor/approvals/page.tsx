@@ -283,7 +283,7 @@ export default function MentorApprovals() {
       await handleExtension(item.submissionId, approved, newDate);
       toast.success(
         approved
-          ? `Extension approved — new due date ${new Date(`${newDate}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+          ? `Extension approved. New due date: ${new Date(`${newDate}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
           : 'Extension declined'
       );
     } catch {
@@ -515,8 +515,8 @@ export default function MentorApprovals() {
                   {/* A mentor works in one clan now, so there is no merged
                       scope to jump to — say where the rest are instead. */}
                   <p className="text-slate-400 text-sm mt-1">
-                    {hiddenByClan} item{hiddenByClan === 1 ? '' : 's'} in your other clans
-                    — switch clan in the sidebar to see {hiddenByClan === 1 ? 'it' : 'them'}.
+                    {hiddenByClan} item{hiddenByClan === 1 ? '' : 's'} in your other clans.
+                    Switch clan in the sidebar to see {hiddenByClan === 1 ? 'it' : 'them'}.
                   </p>
                 </>
               ) : (

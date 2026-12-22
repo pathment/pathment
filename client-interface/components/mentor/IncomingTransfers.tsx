@@ -120,7 +120,7 @@ function RespondDrawer({ request, onClose, onDone }: {
       await mentorApi.transfers.respond(request.id, accept, note.trim() || undefined);
       toast.success(accept
         ? `${request.mentee?.name} is now in ${request.toClan?.name}`
-        : 'Request declined — the other mentor has been told why');
+        : 'Request declined. The other mentor has been told why');
       onDone();
     } catch (e) {
       toast.error(extractApiErrorMessage(e, 'Could not save your decision'));
@@ -188,15 +188,15 @@ function RespondDrawer({ request, onClose, onDone }: {
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={3}
-            placeholder="e.g. Happy to take them — send over any context on their current roadmap."
+            placeholder="e.g. Happy to take them. Send over any context on their current roadmap."
             className="w-full rounded-xl border border-slate-200 bg-card px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
           />
         </div>
 
         <p className="text-xs text-slate-500">
           Accepting moves {request.mentee?.name?.split(' ')[0] || 'them'} into your clan right away and tells them
-          and {request.requester?.name?.split(' ')[0] || 'the other mentor'}. Their progress comes with them
-          — unless the two clans run different programs, in which case they start that program fresh.
+          and {request.requester?.name?.split(' ')[0] || 'the other mentor'}. Their progress comes with them,
+          unless the two clans run different programs, in which case they start that program fresh.
         </p>
       </div>
     </Drawer>

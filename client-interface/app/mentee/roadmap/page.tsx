@@ -92,11 +92,11 @@ export default function MenteeRoadmapPage() {
   const nextStep = nextStepIdx !== -1 && nextStepIdx < steps.length ? steps[nextStepIdx] : null;
 
   const currentPhaseName = isAllCompleted
-    ? 'Roadmap Completed 🎉'
+    ? 'Roadmap completed'
     : activeStep?.title || activeRoadmap.currentStepTitle || 'In Progress';
 
   const nextMilestoneTitle = isAllCompleted
-    ? 'All Completed! 🎉'
+    ? 'All completed'
     : nextStep?.title || 'Roadmap Completion';
 
   const formatShortDate = (isoStr?: string | null, fallback = 'Pending') => {

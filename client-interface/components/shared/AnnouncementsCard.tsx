@@ -49,7 +49,7 @@ export function AnnouncementsCard({
         {newest.pinned && <Pin className="h-3 w-3 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />}
         <span className="min-w-0 flex-1 truncate text-sm text-foreground">
           <span className="font-medium">{newest.title}</span>
-          <span className="text-muted-foreground"> — {stripHtml(newest.body)}</span>
+          <span className="text-muted-foreground"> · {stripHtml(newest.body)}</span>
         </span>
         {more > 0 && (
           <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">

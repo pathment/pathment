@@ -567,7 +567,7 @@ function MenteeDashboardInner() {
                   <Clock className="w-5 h-5 text-orange-600" />
                 </div>
                 <div className="flex-1">
-                  <h3 className="text-orange-900 mb-1">Ready to complete 🎯</h3>
+                  <h3 className="text-orange-900 mb-1">Ready to complete</h3>
                   <div className="space-y-2">
                     {pendingCompletionEnrollments.map((e) => (
                       <div key={e.id}>
@@ -601,7 +601,7 @@ function MenteeDashboardInner() {
                 <div className="flex-1">
                   <h3 className="text-green-900 mb-1">
                     Level{levelCompletedEnrollments.length > 1 ? "s" : ""}{" "}
-                    Completed! 🎉
+                    completed
                   </h3>
                   <div className="space-y-1">
                     {levelCompletedEnrollments.map((e) => (
@@ -757,7 +757,7 @@ function MenteeDashboardInner() {
           {/* Completed Programs - Rate Your Mentor prompt */}
           {!standing && completedEnrollments.length > 0 && (
             <div>
-              <h2 className="text-slate-900 mb-4">Completed Programs 🎓</h2>
+              <h2 className="text-slate-900 mb-4">Completed programs</h2>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {completedEnrollments.map((e) => {
                   const reviewed = reviewedEnrollmentIds.has(e.id);

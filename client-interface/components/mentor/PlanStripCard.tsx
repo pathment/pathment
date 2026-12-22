@@ -76,7 +76,7 @@ export function PlanStripCard({
           <span className="shrink-0 text-sm font-medium text-slate-900 dark:text-slate-100">Today&rsquo;s plan</span>
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
             {blocks.length === 0
-              ? 'No blocks yet — give the day a shape'
+              ? 'No blocks yet. Give the day a shape'
               : `${blocks.length} block${blocks.length === 1 ? '' : 's'} · ${done}/${planned} done`}
             {!!strip?.unplanned && ` · ${strip.unplanned} not in a block`}
           </span>
@@ -126,7 +126,7 @@ export function PlanStripCard({
           // A mentee with no blocks is the case a mentor most needs to act on,
           // so it says so instead of rendering nothing.
           <p className="text-xs text-muted-foreground">
-            No blocks yet{readOnly ? '.' : ' — give them a shape for the day, or assign one from a template.'}
+            No blocks yet{readOnly ? '.' : '. Give them a shape for the day, or assign one from a template.'}
           </p>
         ) : (
           <ul className="flex flex-wrap gap-2">

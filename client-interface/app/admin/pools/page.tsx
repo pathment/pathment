@@ -119,7 +119,7 @@ function CreateRoundDrawer({ onClose }: { onClose: () => void }) {
         <div>
           <label className={label} htmlFor="round-intake">Intake</label>
           <select id="round-intake" value={form.cohortId} onChange={set('cohortId')} disabled={!form.programId} className={field}>
-            <option value="">Not attached — add candidates by hand</option>
+            <option value="">Not attached (add candidates by hand)</option>
             {(options?.cohorts || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -151,7 +151,7 @@ function RoundCard({ round }: { round: RoundSummary }) {
       ]}
       footer={round.levelRules
         ? `Work set for ${round.levelRules} level${round.levelRules === 1 ? '' : 's'}`
-        : 'No work set yet — nobody is being given anything'}
+        : 'No work set yet. Nobody is being given anything'}
       actions={(
         <Link href={workspacePath(`/admin/clans?clan=${round.id}`)} className={entityCardSecondaryBtn}>
           <UsersRound className="h-4 w-4" /> The clan

@@ -156,7 +156,7 @@ const optNum = (v: unknown): number | null | 'bad' => {
 export function parseAssessmentJson(text: string): Parsed {
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch (e) {
-    return { ok: false, error: `That isn't valid JSON — ${(e as Error).message}. Check for missing commas or quotes.` };
+    return { ok: false, error: `That isn't valid JSON: ${(e as Error).message}. Check for missing commas or quotes.` };
   }
 
   let rawMeta: Record<string, unknown> = {};
@@ -205,7 +205,7 @@ export function parseAssessmentJson(text: string): Parsed {
       const unknown = correctOptionIds.filter((id) => !ids.has(id));
       if (unknown.length) return { ok: false, error: `${at}: correct answer "${unknown[0]}" is not one of its option ids.` };
       if (!correctOptionIds.length) return { ok: false, error: `${at}: mark the correct answer in "correctOptionIds".` };
-      if (type === 'mcq' && correctOptionIds.length > 1) return { ok: false, error: `${at}: a one-answer question has ${correctOptionIds.length} correct answers — use "multi_select".` };
+      if (type === 'mcq' && correctOptionIds.length > 1) return { ok: false, error: `${at}: a one-answer question has ${correctOptionIds.length} correct answers. Use "multi_select".` };
     } else if (type === 'true_false') {
       correctOptionIds = correctOptionIds.map((id) => id.toLowerCase());
       if (correctOptionIds.length !== 1 || !['true', 'false'].includes(correctOptionIds[0])) {

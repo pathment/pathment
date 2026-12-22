@@ -333,7 +333,7 @@ export default function FeedbackProvision({ params }: PageProps) {
         <div>
           <label className="block text-sm text-slate-700 mb-2">
             General Feedback {decision === 'revision'
-              ? <span className="text-slate-400 text-xs">(optional — your revision notes below cover the details)</span>
+              ? <span className="text-slate-400 text-xs">(optional, your revision notes below cover the details)</span>
               : <span className="text-red-500">*</span>}
           </label>
           <div className={feedbackError ? 'ring-2 ring-red-400 rounded-lg' : ''}>
@@ -375,9 +375,9 @@ export default function FeedbackProvision({ params }: PageProps) {
                     onChange={(e) => updateInlineFeedback(item.id, 'type', e.target.value)}
                     className="px-2 py-1 text-sm border border-slate-300 rounded"
                   >
-                    <option value="suggestion">💡 Suggestion</option>
-                    <option value="issue">⚠️ Issue</option>
-                    <option value="praise">👍 Praise</option>
+                    <option value="suggestion">Suggestion</option>
+                    <option value="issue">Issue</option>
+                    <option value="praise">Praise</option>
                   </select>
                   <button
                     type="button"

@@ -46,7 +46,7 @@ export function ClanLevelsField({
 
   if (!programId) return <p className="text-xs text-slate-400">Pick a program first.</p>;
   if (loading) return <p className="text-xs text-slate-400">Loading levels…</p>;
-  if (!opts.length) return <p className="text-xs text-slate-400">This program&apos;s cohorts have no levels — the clan will take candidates of any level.</p>;
+  if (!opts.length) return <p className="text-xs text-slate-400">This program&apos;s cohorts have no levels, so the clan will take candidates of any level.</p>;
 
   return (
     <div className="flex flex-wrap gap-1.5">

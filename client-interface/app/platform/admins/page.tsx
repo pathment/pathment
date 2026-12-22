@@ -108,7 +108,7 @@ export default function PlatformAdminsPage() {
               {(admins || []).map((admin) => <AdminRow key={admin.id} admin={admin} selfId={me.user.id} />)}
               {!admins?.length ? (
                 <p className="py-3 text-sm text-muted-foreground">
-                  No granted operators yet — access is running on the PLATFORM_ADMIN_EMAILS bootstrap list.
+                  No granted operators yet. Access is running on the PLATFORM_ADMIN_EMAILS bootstrap list.
                 </p>
               ) : null}
             </ul>

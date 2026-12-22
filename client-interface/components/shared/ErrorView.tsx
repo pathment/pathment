@@ -37,7 +37,7 @@ const SHAPES: Record<Kind, Shape> = {
     icon: CloudOff,
     tone: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300',
     title: 'You are offline',
-    body: 'We could not reach Pathment. Nothing you have done is lost — reconnect and try again.',
+    body: 'We could not reach Pathment. Nothing you have done is lost. Reconnect and try again.',
   },
   session: {
     icon: Lock,
@@ -62,7 +62,7 @@ const SHAPES: Record<Kind, Shape> = {
     icon: TriangleAlert,
     tone: 'bg-red-50 text-red-500 dark:bg-red-500/15 dark:text-red-300',
     title: 'Something went wrong',
-    body: 'This part of the page failed to load. Your work is saved — trying again usually fixes it, and the reference below tells us exactly what happened.',
+    body: 'This part of the page failed to load. Your work is saved. Trying again usually fixes it, and the reference below tells us exactly what happened.',
   },
 };
 

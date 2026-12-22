@@ -31,14 +31,14 @@ export function AssessmentJsonPanel({ current, onLoad, onClose }: {
     if (!(await onLoad(res.data))) return;
     const n = res.data.questions.length;
     const points = res.data.questions.reduce((s, q) => s + q.points, 0);
-    toast.success(`Loaded ${n} question${n === 1 ? '' : 's'} (${points} pts) — review, then Save`);
+    toast.success(`Loaded ${n} question${n === 1 ? '' : 's'} (${points} pts). Review, then save.`);
     setText('');
     onClose();
   };
   const copy = async () => {
     const json = assessmentToJsonString(current());
     try { await navigator.clipboard.writeText(json); toast.success('Assessment JSON copied'); }
-    catch { setText(json); toast.message('Put it in the box below — select it and copy'); }
+    catch { setText(json); toast.message('Put it in the box below. Select it and copy.'); }
   };
   const download = () => {
     const data = current();

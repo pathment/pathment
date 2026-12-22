@@ -54,7 +54,7 @@ describe('Quiz module fixes (Bugs 2/3/4)', () => {
     expect(a2.pointsAwarded).toBe(3);
     expect(a2.isCorrect).toBe(false); // partial, not fully correct
     const sub = await models.TaskSubmission.findOne({ where: { assignedTaskId: task.id }, order: [['version', 'DESC']] });
-    expect(sub.submissionText).toBe('Quiz completed — 8/15 points (53%).');
+    expect(sub.submissionText).toBe('Quiz completed: 8/15 points (53%).');
   });
 
   it('Bug 4: mentor per-question override clamps to the question max', async () => {
@@ -76,7 +76,7 @@ describe('Quiz module fixes (Bugs 2/3/4)', () => {
     // The mentee-facing submission line is rewritten to the final reviewed score
     // (was the stale "Quiz completed — 8/15 (53%)").
     const sub = await models.TaskSubmission.findOne({ where: { assignedTaskId: task.id }, order: [['version', 'DESC']] });
-    expect(sub.submissionText).toBe('Quiz reviewed — 10/15 points (67%).');
+    expect(sub.submissionText).toBe('Quiz reviewed: 10/15 points (67%).');
     // Score→stars kept per product decision: derived from the raw % (66.667/100*5) = 3.33.
     const fb = await models.TaskFeedback.findOne({ where: {}, order: [['created_at', 'DESC']] });
     expect(Number(fb.rating)).toBeCloseTo(3.33, 2);

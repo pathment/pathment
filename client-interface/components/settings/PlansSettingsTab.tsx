@@ -151,7 +151,7 @@ export function PlansSettingsTab() {
                   <span className="font-medium text-brand-700 dark:text-brand-300">
                     {unlimited ? 'No cap here' : `Set to ${limit} here`}
                   </span>
-                  {published ? ` — ${subscription.plan.name} publishes ${published}` : ''}
+                  {published ? ` (${subscription.plan.name} publishes ${published})` : ''}
                 </p>
               )}
             </div>
@@ -195,11 +195,11 @@ export function PlansSettingsTab() {
             ))}</ul>
             {active && shownOverrides.length > 0 && (
               <p className="mt-2 text-xs text-brand-700 dark:text-brand-300">
-                Your workspace runs on its own limits — see the figures above.
+                Your workspace runs on its own limits. See the figures above.
               </p>
             )}
             <ul className="mt-5 space-y-2 text-sm">{Object.entries(plan.features).filter(([, enabled]) => enabled).map(([key]) => <li key={key} className="flex items-center gap-2"><Check className="h-4 w-4 text-emerald-600" />{LABELS[key] || key}</li>)}</ul>
-            {!active && canManage && <button onClick={() => request(plan)} disabled={requesting !== null || pending} className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-brand-300 px-4 py-2.5 text-sm font-medium text-brand-700 hover:bg-brand-50 disabled:opacity-50">{requesting === plan.key ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}{pending ? 'Requested — awaiting activation' : `Request ${plan.name}`}</button>}
+            {!active && canManage && <button onClick={() => request(plan)} disabled={requesting !== null || pending} className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-brand-300 px-4 py-2.5 text-sm font-medium text-brand-700 hover:bg-brand-50 disabled:opacity-50">{requesting === plan.key ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}{pending ? 'Requested, awaiting activation' : `Request ${plan.name}`}</button>}
           </article>
         ); })}
       </div>
