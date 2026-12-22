@@ -162,6 +162,8 @@ jobs:
         run: npm ci
       - name: Syntax check
         run: npm run lint
+      - name: Mobile route contract
+        run: npm run contract:mobile
       - name: Audit (critical)
         continue-on-error: true
         run: npm audit --audit-level=critical

@@ -34,11 +34,16 @@ The marketing site and the mobile app are **separate repositories**, not folders
 6. **Never commit secrets.** `.env*` files are blocked by CI (gitleaks + a tracked-file
    check). `OPS-RUNBOOK.local.md`, `articles/` and `infrastructure/` are deliberately
    untracked — do not copy their contents into tracked files.
+7. **The mobile app shares this API.** Every route in `server/contracts/mobile-api-routes.json`
+   is in use on phones that update slowly. Add fields and routes freely; never remove or
+   rename one of these. `npm run contract:mobile` (in CI) fails if one goes missing. A
+   removal waits until a released app has stopped calling it.
 
 ## Verifying a change
 
 ```bash
 cd server && npm run lint              # syntax check (what CI runs)
+cd server && npm run contract:mobile   # every route the mobile app calls still exists (CI runs it)
 cd server && npm test                  # Jest; needs DATABASE_URL containing "test" in .env.test
 cd client-interface && npx tsc --noEmit && npm run build
 cd client-interface && node --test tests/<name>.test.cjs

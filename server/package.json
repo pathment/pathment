@@ -26,7 +26,8 @@
     "test": "jest --runInBand",
     "test:watch": "jest --runInBand --watch",
     "test:coverage": "jest --runInBand --coverage",
-    "lint": "node scripts/syntaxCheck.js"
+    "lint": "node scripts/syntaxCheck.js",
+    "contract:mobile": "node scripts/checkMobileContract.js"
   },
   "dependencies": {
     "axios": "^1.13.2",

@@ -1,0 +1,11 @@
+{
+  "about": "Routes the mobile app calls that this server no longer serves. Each waits on a mobile fix. scripts/checkMobileContract.js reports these instead of failing, and fails if one is served again or no longer called. Never add a route here to make a new removal pass: that is the breakage the check exists to stop.",
+  "gaps": [
+    { "method": "POST", "path": "/gamification/setup-badges", "reason": "automatic default badges removed in 92e1940c, 2026-10-11", "since": "2026-10-11" },
+    { "method": "GET", "path": "/changelog/manage", "reason": "What's New authoring moved to the operator console in 4f1b5c86", "since": "2026-10-18" },
+    { "method": "POST", "path": "/changelog", "reason": "What's New authoring moved to the operator console in 4f1b5c86", "since": "2026-10-18" },
+    { "method": "PATCH", "path": "/changelog/:param", "reason": "What's New authoring moved to the operator console in 4f1b5c86", "since": "2026-10-18" },
+    { "method": "DELETE", "path": "/changelog/:param", "reason": "What's New authoring moved to the operator console in 4f1b5c86", "since": "2026-10-18" },
+    { "method": "POST", "path": "/changelog/import", "reason": "What's New authoring moved to the operator console in 4f1b5c86", "since": "2026-10-18" }
+  ]
+}
