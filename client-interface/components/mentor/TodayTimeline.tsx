@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import {
   CalendarClock, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Loader2, Lock, Pencil, Plus, X,
@@ -177,6 +178,7 @@ export function TodayTimeline<P extends Pending>({
     return next;
   });
   const clearPicked = () => setPicked(new Set());
+  const sectionRef = useRef<HTMLElement>(null);
   // A row that cannot be picked keeps the tick box's space, so the list lines
   // up, except under Completed, where nothing can be picked.
   const unpickable = (key: string, row: ReactNode, className?: string) => (everything > 0 && filter !== 'done'
@@ -247,7 +249,7 @@ export function TodayTimeline<P extends Pending>({
 
   return (
     <>
-      <section className="rounded-2xl border border-slate-200 bg-card dark:border-slate-800" aria-label={`${first_}’s day and work`}>
+      <section ref={sectionRef} className="rounded-2xl border border-slate-200 bg-card dark:border-slate-800" aria-label={`${first_}’s day and work`}>
         {/* Header: the day at a glance, the filters, and the two ways to change it. */}
         <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -326,20 +328,6 @@ export function TodayTimeline<P extends Pending>({
             <div className="mt-2">
               <ActiveFilters parts={[typeLabel(kind)]} onClear={() => setKind('all')} />
             </div>
-          )}
-          {pickedCount > 0 && (
-            <BulkBar
-              count={chosen.length}
-              total={everything}
-              ids={chosen}
-              subs={chosenSubs}
-              titleOf={(id) => { const t = byId.get(id); return t?.roadmapTask?.title || t?.title || 'Task'; }}
-              slots={slots}
-              clanId={clanId}
-              menteeFirst={first_}
-              onDone={async () => { clearPicked(); await onChanged?.(); void refetch(); }}
-              onClose={clearPicked}
-            />
           )}
         </div>
 
@@ -442,6 +430,27 @@ export function TodayTimeline<P extends Pending>({
           )}
         </div>
       </section>
+      {/* The bulk actions float at the bottom of the screen (see BulkBar), so
+          they stay in reach however far down the list the mentor has scrolled.
+          The spacer keeps the last rows from sitting under the bar. */}
+      {pickedCount > 0 && <div className="h-20 max-lg:h-36" aria-hidden />}
+      {pickedCount > 0 && (
+        <BulkBar
+          count={chosen.length}
+          total={everything}
+          allChosen={allChosen}
+          onSelectAll={toggleAll}
+          anchor={sectionRef}
+          ids={chosen}
+          subs={chosenSubs}
+          titleOf={(id) => { const t = byId.get(id); return t?.roadmapTask?.title || t?.title || 'Task'; }}
+          slots={slots}
+          clanId={clanId}
+          menteeFirst={first_}
+          onDone={async () => { clearPicked(); await onChanged?.(); void refetch(); }}
+          onClose={clearPicked}
+        />
+      )}
 
       <Drawer
         open={planOpen}
@@ -514,8 +523,10 @@ const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
  * endpoint the row's own buttons use, so the rules (who may, which statuses)
  * stay the server's, and a task that refuses is counted, never hidden.
  */
-function BulkBar({ count, total, ids, subs, titleOf, slots, clanId, menteeFirst, onDone, onClose }: {
-  count: number; total: number;
+function BulkBar({ count, total, allChosen, onSelectAll, anchor, ids, subs, titleOf, slots, clanId, menteeFirst, onDone, onClose }: {
+  count: number; total: number; allChosen: boolean; onSelectAll: () => void;
+  /** The work list: the bar sits under it, not across the sidebar. */
+  anchor: RefObject<HTMLElement | null>;
   ids: string[]; subs: Pending[]; titleOf: (id: string) => string;
   slots: PlanSlot[]; clanId: string | null; menteeFirst: string;
   onDone: () => Promise<void>; onClose: () => void;
@@ -589,11 +600,43 @@ function BulkBar({ count, total, ids, subs, titleOf, slots, clanId, menteeFirst,
   const btn = 'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium disabled:opacity-40';
   const quiet = `${btn} border border-slate-200 bg-card text-slate-700 dark:border-slate-700 dark:text-slate-200`;
 
-  return (
-    <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2 dark:border-brand-500/30 dark:bg-brand-500/10">
-      <span className="text-xs font-medium text-slate-700 dark:text-slate-200">{picked} of {total} selected</span>
+  // Line the bar up with the work list; it only moves sideways when the
+  // layout does, so a resize (window or list) is all that needs watching.
+  const [span, setSpan] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = anchor.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      // On a narrow screen the list is the page: use the full width instead.
+      setSpan(window.innerWidth < 640 ? null : { left: r.left, width: r.width });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener('resize', measure);
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure); };
+  }, [anchor]);
 
-      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+  // Pinned to the bottom of the viewport, out of the list's own layout, so it
+  // follows the mentor down a long list. Below dialogs (z-50 and up). Under
+  // lg, Clan Review has its own Prev / Next bar at the bottom: sit above it.
+  return createPortal(
+    <div className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 lg:bottom-4"
+      style={span ? { left: span.left, width: span.width, right: 'auto', paddingLeft: 0, paddingRight: 0 } : undefined}>
+    <div role="toolbar" aria-label="Actions for the selected work"
+      className="@container pointer-events-auto w-full rounded-2xl border border-brand-200 bg-card px-3 py-2.5 shadow-xl animate-in fade-in slide-in-from-bottom-2 dark:border-brand-500/30 dark:shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
+      {/* One row when the list is wide; when it is narrow, the count, Select
+          all and the close button share the first row and the actions wrap below. */}
+      <div className="flex flex-wrap items-center gap-2">
+      <span className="order-1 text-xs font-medium text-slate-700 dark:text-slate-200">{picked} of {total} selected</span>
+      {!allChosen && (
+        <button type="button" onClick={onSelectAll} className="order-1 text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline">
+          Select all {total}
+        </button>
+      )}
+
+      <div className="order-3 flex w-full flex-wrap items-center gap-1.5 @2xl:order-2 @2xl:ml-auto @2xl:w-auto">
         {subs.length > 0 && (
           <form className="inline-flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); void approve(); }}>
             <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for all (optional)" aria-label="Note sent with each approval"
@@ -647,12 +690,15 @@ function BulkBar({ count, total, ids, subs, titleOf, slots, clanId, menteeFirst,
         <button type="button" disabled={none || !!busy} onClick={remove} className={`${btn} bg-rose-600 text-white hover:bg-rose-700`}>
           {busy === 'remove' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Remove
         </button>
-        <button type="button" onClick={onClose} aria-label="Clear selection" title="Clear selection"
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 dark:hover:bg-white/10">
-          <X className="h-3.5 w-3.5" />
-        </button>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Clear selection" title="Clear selection"
+        className="order-2 ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 @2xl:order-3 @2xl:ml-0 dark:hover:bg-white/10">
+        <X className="h-3.5 w-3.5" />
+      </button>
       </div>
     </div>
+    </div>,
+    document.body,
   );
 }
 
