@@ -76,10 +76,10 @@ export function CourseRepeatDialog({ courseTitle, repeat, blocked, clearCount, b
 
         {moved.length > 0 && (
           <div className="mt-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Already assigned in their previous clan</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Already assigned in another clan</p>
             <ul className="mt-1 rounded-lg border border-border">{moved.map((r) => rowOf(r, History, 'text-amber-600'))}</ul>
             <p className="mt-1.5 text-xs text-slate-500">
-              Assigning it here gives them a task in this clan on the same Edorax course, so they carry on from where they are rather than starting again. The task in their previous clan stays there as a record.
+              Assigning it here gives them a task in this clan on the same Edorax course, so they carry on from where they are rather than starting again. The other clan&apos;s task stays with that clan&apos;s mentor.
             </p>
           </div>
         )}

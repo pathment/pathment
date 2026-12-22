@@ -227,6 +227,24 @@ describe('a mentee who moved clans', () => {
     expect((await rowOf(again)).learnerEmail).toBe('ada@test.com');
   });
 
+  it('is asked about, not refused, when they are in both clans at once', async () => {
+    const old = await assign(null);
+    const otherMentor = await seed.createMentor({ email: 'other-mentor@test.com' });
+    const program = await models.Program.findOne();
+    const second = await seed.createClan({ programId: program.id, leadMentor: otherMentor, mentees: [], name: 'Second clan' });
+    await models.ClanMembership.create({ clanId: second.id, userId: mentee.id, role: 'mentee', status: 'active' });
+    const inSecond = (force) => taskService.createCustomTask({
+      menteeId: mentee.id, clanId: second.id, title: 'Solve the Real Problem', type: 'course', difficulty: 'medium',
+      course: { courseId: COURSE.course_id, ...(force ? { force: true } : {}) },
+    }, otherMentor.id);
+
+    await expect(inSecond(false)).rejects.toMatchObject({ code: 'COURSE_ASSIGNED_IN_PREVIOUS_CLAN' });
+    const again = await inSecond(true);
+    expect(again.clanId).toBe(second.id);
+    expect(callsTo('POST /enrollments')).toHaveLength(1);
+    expect((await models.AssignedTask.findByPk(old.id)).status).not.toBe('cancelled');
+  });
+
   it('is still refused a second copy in the clan they are in', async () => {
     await assign(null);
     await expect(assign(null)).rejects.toMatchObject({ code: 'COURSE_ALREADY_ASSIGNED' });

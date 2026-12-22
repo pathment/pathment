@@ -17,7 +17,7 @@ export interface CourseStanding {
   progress?: number;
   completedAt?: string | null;
   taskId?: string | null;
-  /** For `previous_clan`: the clan they were assigned it in before they moved. */
+  /** For `previous_clan`: the other clan it is assigned in (one they left, or one they are also in). */
   clanName?: string | null;
   /** Only some modules are assigned/finished here, not the whole course. */
   partial?: boolean;
@@ -81,7 +81,7 @@ export function canAssignAgain(s: CourseStanding): boolean {
   return s.state === 'completed' || (s.state === 'assigned' && s.where === 'previous_clan');
 }
 
-/** Someone assigned the course in a clan they have since left. */
+/** Someone assigned the course in another clan (left, or also in). */
 export const fromPreviousClan = (s: CourseStanding | undefined | null) => !!s && s.state === 'assigned' && s.where === 'previous_clan';
 
 /** Split the mentees about to be assigned into: go ahead, ask first (forcible), and cannot be given it. */

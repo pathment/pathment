@@ -10,7 +10,7 @@ const authzService = require('./authzService');
 const buildmentClient = require('./buildmentClient');
 const { resolveMenteeClanId } = require('./menteeClanScope');
 const { VISIBLE_MEMBERSHIP_STATUSES } = require('../config/membership');
-const { isProgrammeClan, isPoolClan } = require('../config/clanKinds');
+const { isPoolClan } = require('../config/clanKinds');
 const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 const { requireWorkspaceId } = require('../utils/workspaceExecution');
 const { PERMISSIONS } = require('../config/permissions');
@@ -129,13 +129,14 @@ function alreadyCompleted({ where = 'this_workspace', completedAt = null } = {})
 }
 
 /**
- * The course is open in a clan the mentee has since left. Never given again
+ * The course is open in another clan of the mentee's (one they left, or one
+ * they are also in). Never given again
  * silently: the new clan's mentor is told where and how far they got, and
  * assigns it on purpose (`force`). The new task shares the Edorax seat, so
  * that progress carries over.
  */
 function assignedInPreviousClan({ clanName = null, progress = 0 } = {}) {
-  const where = clanName ? ` in ${clanName}` : ' in a previous clan';
+  const where = clanName ? ` in ${clanName}` : ' in another clan';
   const error = new AppError(
     `This mentee was already assigned this course${where}${progress ? ` and is ${progress}% through it` : ''}. Assign it on purpose to give it to them in this clan; their progress carries over.`,
     409, 'COURSE_ASSIGNED_IN_PREVIOUS_CLAN',
@@ -406,33 +407,18 @@ class CourseService {
   }
 
   /**
-   * Of these clans, the ones the mentee's course work stays behind in when
-   * they are assigned it in `forClanId`: a clan they have left (no longer an
-   * active or paused member) or one whose programme closed. That task stays
-   * where it is, read-only under its own clan's rules, and does not stop the
-   * new clan's mentor assigning the course again. It shares the same Edorax
-   * seat, so progress carries over rather than starting from zero.
+   * Of these clans, the ones whose course work does not stop `forClanId`
+   * assigning the course: every OTHER clan. Each clan's mentors manage their
+   * own work. A mentee moved on, or is in two clans at once (a standing clan
+   * and the one they were added to), and the other clan's task stays with
+   * that clan's mentor. The new clan is told and assigns on purpose; the two
+   * tasks share the one Edorax seat, so progress is never counted from zero.
+   * Inside one clan a second copy is still refused.
    */
-  /** Where an open task left behind is, and how far along: the clan's name and the furthest progress. */
-  async _previousClanFacts(rows) {
-    const progress = Math.max(0, ...rows.map((r) => Math.max(0, Math.min(100, Math.round(Number(r.overallProgress) || 0)))));
-    const clan = rows[0]?.taskClanId ? await models.Clan.findByPk(rows[0].taskClanId, { attributes: ['name'] }) : null;
-    return { clanName: clan?.name || null, progress };
+  async _clansLeftBehind(menteeId, clanIds, forClanId) {
+    return new Set(clanIds.filter((id) => id && id !== forClanId));
   }
 
-  async _clansLeftBehind(menteeId, clanIds, forClanId) {
-    const ids = [...new Set(clanIds.filter((id) => id && id !== forClanId))];
-    if (!ids.length) return new Set();
-    const [clans, memberships] = await Promise.all([
-      models.Clan.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'kind', 'frozenAt'] }),
-      models.ClanMembership.findAll({
-        where: { userId: menteeId, clanId: { [Op.in]: ids }, role: 'mentee', status: { [Op.in]: VISIBLE_MEMBERSHIP_STATUSES } },
-        attributes: ['clanId'],
-      }),
-    ]);
-    const stillIn = new Set(memberships.map((m) => m.clanId));
-    return new Set(clans.filter((c) => (isProgrammeClan(c) && c.frozenAt) || !stillIn.has(c.id)).map((c) => c.id));
-  }
 
   /**
    * The seat a new task on this course would use, from the mentee's rows in
@@ -446,9 +432,9 @@ class CourseService {
     if (!live.length) return null;
     const open = live.filter((row) => row.taskStatus !== 'completed');
     const done = live.filter((row) => row.taskStatus === 'completed');
-    // An open task left behind in a clan they moved out of does not block
-    // for good: the new clan can assign the course afresh on the same seat,
-    // but only on purpose, once its mentor has seen where it stands.
+    // An open task in another clan does not block for good: this clan can
+    // assign the course on the same seat, but only on purpose, once its
+    // mentor has seen where it stands.
     const blocking = open.filter((row) => !row.leftBehind);
     if (blocking.length) this.assertShareable(blocking, moduleScope);
     const behind = open.filter((row) => row.leftBehind);
@@ -1134,7 +1120,7 @@ class CourseService {
       return { state: 'completed', where: 'this_workspace', progress: 100, completedAt: wholeDone.updatedAt, taskId: wholeDone.assignedTaskId, partial: false, canForce: true };
     }
 
-    // Assigned in a clan they have since left: asked about before anything
+    // Assigned in another clan: asked about before anything
     // Edorax says, so the mentor sees that it was assigned, where, and how far
     // they got, rather than only a percentage. They can still give it here.
     const behind = here.filter((row) => row.taskStatus !== 'completed' && row.leftBehind);
