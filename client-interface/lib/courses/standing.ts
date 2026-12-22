@@ -8,7 +8,7 @@
  */
 
 export type CourseStandingState = 'none' | 'assigned' | 'started' | 'completed' | 'unknown';
-export type CourseStandingWhere = 'this_workspace' | 'other_workspace' | 'edorax' | null;
+export type CourseStandingWhere = 'this_workspace' | 'previous_clan' | 'other_workspace' | 'edorax' | null;
 
 export interface CourseStanding {
   menteeId: string;
@@ -17,6 +17,8 @@ export interface CourseStanding {
   progress?: number;
   completedAt?: string | null;
   taskId?: string | null;
+  /** For `previous_clan`: the clan they were assigned it in before they moved. */
+  clanName?: string | null;
   /** Only some modules are assigned/finished here, not the whole course. */
   partial?: boolean;
   /** False where assigning again cannot work: a live task here, or another organization's Edorax seat. */
@@ -28,6 +30,7 @@ export type StandingTone = 'neutral' | 'info' | 'warning' | 'success';
 
 const WHERE: Record<Exclude<CourseStandingWhere, null>, string> = {
   this_workspace: '',
+  previous_clan: ' in a previous clan',
   other_workspace: ' in another workspace',
   edorax: ' on Edorax',
 };
@@ -46,6 +49,9 @@ export function standingLabel(s: CourseStanding | undefined | null): { label: st
     case 'completed':
       return { label: `Completed${dateOf(s.completedAt)}${where}`.trim(), tone: 'success' };
     case 'assigned':
+      if (s.where === 'previous_clan') {
+        return { label: `Assigned in ${s.clanName || 'a previous clan'} · ${s.progress ? `${s.progress}% done` : 'not started'}`, tone: 'warning' };
+      }
       return { label: s.partial ? 'Part of this course is already assigned' : `Already assigned${s.progress ? ` · ${s.progress}% done` : ''}`, tone: 'warning' };
     case 'started':
       return { label: `${s.progress ? `${s.progress}% done` : 'Started'}${where}${s.partial ? ' (some modules)' : ''}`, tone: 'info' };
@@ -62,13 +68,21 @@ export function standingLabel(s: CourseStanding | undefined | null): { label: st
  * shown but does not ask — it carries over, which is the point.
  */
 export function needsDecision(s: CourseStanding | undefined | null): boolean {
-  return !!s && (s.state === 'completed' || (s.state === 'assigned' && !s.partial));
+  return !!s && (s.state === 'completed' || (s.state === 'assigned' && (!s.partial || s.where === 'previous_clan')));
 }
 
-/** Of those, who can be given the course again on purpose. */
+/**
+ * Of those, who can be given the course again on purpose: one they finished,
+ * or one a clan they have since left assigned them (the new task shares their
+ * Edorax seat, so their progress carries over).
+ */
 export function canAssignAgain(s: CourseStanding): boolean {
-  return s.state === 'completed' && s.canForce !== false;
+  if (s.canForce === false) return false;
+  return s.state === 'completed' || (s.state === 'assigned' && s.where === 'previous_clan');
 }
+
+/** Someone assigned the course in a clan they have since left. */
+export const fromPreviousClan = (s: CourseStanding | undefined | null) => !!s && s.state === 'assigned' && s.where === 'previous_clan';
 
 /** Split the mentees about to be assigned into: go ahead, ask first (forcible), and cannot be given it. */
 export function triage(ids: string[], byId: Record<string, CourseStanding | undefined>) {

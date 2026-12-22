@@ -68,3 +68,16 @@ test('the assign drawer asks before giving a course again, and sends force only 
   assert.match(drawer, /opts\.force \? \{ force: true \}/);
   assert.match(drawer, /COURSE_ALREADY_COMPLETED/);
 });
+
+test('a course assigned in a clan they left is shown, asked about, and can be given here', () => {
+  const moved = st({ state: 'assigned', where: 'previous_clan', clanName: 'Static Stream Clan 2026', progress: 40 });
+  const label = s.standingLabel(moved);
+  assert.equal(label.label, 'Assigned in Static Stream Clan 2026 · 40% done');
+  assert.equal(label.tone, 'warning');
+  assert.equal(s.needsDecision(moved), true, 'the mentor must see it before assigning');
+  assert.equal(s.needsDecision({ ...moved, partial: true }), true, 'some modules of it still ask');
+  assert.equal(s.canAssignAgain(moved), true, 'and can give it in the new clan');
+  assert.deepEqual(plain(s.triage(['a', 'b'], { a: moved })), { clear: ['b'], repeat: ['a'], blocked: [] });
+  // An open whole course in THIS clan is still a block.
+  assert.equal(s.canAssignAgain(st({ state: 'assigned', where: 'this_workspace', canForce: false })), false);
+});

@@ -570,7 +570,9 @@ export function AssignTaskDrawer({
   const { byMentee: standing } = useCourseStanding(isCourse && !forLevel ? courseId : null, standingIds, clanId);
   // Asked before a course goes to someone who already has it.
   const [repeatAsk, setRepeatAsk] = useState<{ repeat: string[]; blocked: string[]; clear: string[] } | null>(null);
-  const standingOf = (id: string): CourseStanding => standing[id] || { menteeId: id, state: 'completed', where: null, canForce: true };
+  // What the server said when it refused, for a mentee the check above had not answered yet.
+  const [refusedStanding, setRefusedStanding] = useState<Record<string, CourseStanding>>({});
+  const standingOf = (id: string): CourseStanding => standing[id] || refusedStanding[id] || { menteeId: id, state: 'completed', where: null, canForce: true };
   const firstName = mentee?.name?.split(' ')[0] || 'the mentee';
 
   // Single-mode roadmap where the one mentee already has this roadmap.
@@ -735,7 +737,12 @@ export function AssignTaskDrawer({
     } catch (error: any) {
       // The check above missed it (it was still loading, or it changed since):
       // the server refuses with the same question, so ask it now.
-      if (isCourse && mentee && getErrorCode(error) === 'COURSE_ALREADY_COMPLETED' && !opts.force) {
+      const repeatCode = getErrorCode(error);
+      if (isCourse && mentee && (repeatCode === 'COURSE_ALREADY_COMPLETED' || repeatCode === 'COURSE_ASSIGNED_IN_PREVIOUS_CLAN') && !opts.force) {
+        if (repeatCode === 'COURSE_ASSIGNED_IN_PREVIOUS_CLAN') {
+          const detail = (error?.response?.data?.errors?.[0] ?? {}) as { clanName?: string | null; progress?: number };
+          setRefusedStanding((cur) => ({ ...cur, [mentee.id]: { menteeId: mentee.id, state: 'assigned', where: 'previous_clan', clanName: detail.clanName ?? null, progress: detail.progress ?? 0, canForce: true } }));
+        }
         setRepeatAsk({ repeat: [mentee.id], blocked: [], clear: [] });
       } else {
         setRepeatAsk(null);

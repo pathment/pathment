@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { CheckCircle2, AlertTriangle, GraduationCap } from 'lucide-react';
-import { standingLabel, type CourseStanding } from '@/lib/courses/standing';
+import { CheckCircle2, AlertTriangle, GraduationCap, History } from 'lucide-react';
+import { fromPreviousClan, standingLabel, type CourseStanding } from '@/lib/courses/standing';
 import { Avatar } from '@/components/shared/Avatar';
 
 interface Row {
@@ -44,6 +44,8 @@ export function CourseRepeatDialog({ courseTitle, repeat, blocked, clearCount, b
   }, [onCancel]);
 
   const total = repeat.length + blocked.length;
+  const finished = repeat.filter((r) => !fromPreviousClan(r.standing));
+  const moved = repeat.filter((r) => fromPreviousClan(r.standing));
   const others = clearCount;
   const rowOf = (r: Row, Icon: typeof CheckCircle2, cls: string) => (
     <li key={r.id} className="flex items-center gap-2 px-2 py-1.5 text-sm">
@@ -72,10 +74,19 @@ export function CourseRepeatDialog({ courseTitle, repeat, blocked, clearCount, b
           </div>
         </div>
 
-        {repeat.length > 0 && (
+        {moved.length > 0 && (
+          <div className="mt-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Already assigned in their previous clan</p>
+            <ul className="mt-1 rounded-lg border border-border">{moved.map((r) => rowOf(r, History, 'text-amber-600'))}</ul>
+            <p className="mt-1.5 text-xs text-slate-500">
+              Assigning it here gives them a task in this clan on the same Edorax course, so they carry on from where they are rather than starting again. The task in their previous clan stays there as a record.
+            </p>
+          </div>
+        )}
+        {finished.length > 0 && (
           <div className="mt-4">
             <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Already completed</p>
-            <ul className="mt-1 rounded-lg border border-border">{repeat.map((r) => rowOf(r, CheckCircle2, 'text-emerald-600'))}</ul>
+            <ul className="mt-1 rounded-lg border border-border">{finished.map((r) => rowOf(r, CheckCircle2, 'text-emerald-600'))}</ul>
             <p className="mt-1.5 text-xs text-slate-500">
               Assigning it again gives them a task that completes straight away from their finished course on Edorax.
             </p>
@@ -105,7 +116,7 @@ export function CourseRepeatDialog({ courseTitle, repeat, blocked, clearCount, b
           {repeat.length > 0 && (
             <button ref={firstButton} type="button" onClick={onAssignAgain} disabled={busy}
               className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
-              Assign again anyway
+              {finished.length ? 'Assign again anyway' : 'Assign in this clan'}
             </button>
           )}
         </div>

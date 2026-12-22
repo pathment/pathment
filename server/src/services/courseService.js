@@ -9,6 +9,8 @@ const externalAppService = require('./externalAppService');
 const authzService = require('./authzService');
 const buildmentClient = require('./buildmentClient');
 const { resolveMenteeClanId } = require('./menteeClanScope');
+const { VISIBLE_MEMBERSHIP_STATUSES } = require('../config/membership');
+const { isProgrammeClan } = require('../config/clanKinds');
 const { requireWorkspaceId } = require('../utils/workspaceExecution');
 const { PERMISSIONS } = require('../config/permissions');
 const {
@@ -122,6 +124,22 @@ function alreadyCompleted({ where = 'this_workspace', completedAt = null } = {})
     409, 'COURSE_ALREADY_COMPLETED',
   );
   error.errors = [{ field: 'course', message: 'already_completed', where, completedAt }];
+  return error;
+}
+
+/**
+ * The course is open in a clan the mentee has since left. Never given again
+ * silently: the new clan's mentor is told where and how far they got, and
+ * assigns it on purpose (`force`). The new task shares the Edorax seat, so
+ * that progress carries over.
+ */
+function assignedInPreviousClan({ clanName = null, progress = 0 } = {}) {
+  const where = clanName ? ` in ${clanName}` : ' in a previous clan';
+  const error = new AppError(
+    `This mentee was already assigned this course${where}${progress ? ` and is ${progress}% through it` : ''}. Assign it on purpose to give it to them in this clan; their progress carries over.`,
+    409, 'COURSE_ASSIGNED_IN_PREVIOUS_CLAN',
+  );
+  error.errors = [{ field: 'course', message: 'assigned_in_previous_clan', clanName, progress }];
   return error;
 }
 
@@ -298,6 +316,7 @@ class CourseService {
     if (!await authzService.can(user, PERMISSIONS.TASK_ASSIGN, await authzService.scopeOfClan(clanId))) {
       throw new ForbiddenError('You cannot assign work in this clan');
     }
+    return clanId;
   }
 
   // ── enroll first, assign second ─────────────────────────────────────────
@@ -362,21 +381,56 @@ class CourseService {
    * released). Read from the task side, which is workspace-scoped, so another
    * workspace's rows for the same course can never be counted.
    */
-  async liveTasksOnCourse(menteeId, courseId, { exceptTaskId = null } = {}) {
+  async liveTasksOnCourse(menteeId, courseId, { exceptTaskId = null, forClanId = null } = {}) {
     if (!menteeId || !courseId) return [];
     const tasks = await models.AssignedTask.scope('withPoolWork').findAll({
       where: { menteeId, status: { [Op.ne]: 'cancelled' }, ...(exceptTaskId ? { id: { [Op.ne]: exceptTaskId } } : {}) },
-      attributes: ['id', 'status'],
+      attributes: ['id', 'status', 'clanId'],
     });
     if (!tasks.length) return [];
-    const statusOf = new Map(tasks.map((t) => [t.id, t.status]));
+    const byId = new Map(tasks.map((t) => [t.id, t]));
     const rows = await models.CourseEnrollment.findAll({
       where: { assignedTaskId: { [Op.in]: tasks.map((t) => t.id) }, courseId, lifecycle: { [Op.ne]: 'CANCELLED' } },
     });
     // The task's own status rides along: a finished task's seat is still held,
     // but what it covers is done rather than "assigned".
-    for (const row of rows) row.taskStatus = statusOf.get(row.assignedTaskId) || null;
+    const left = forClanId ? await this._clansLeftBehind(menteeId, rows.map((r) => byId.get(r.assignedTaskId)?.clanId), forClanId) : new Set();
+    for (const row of rows) {
+      const task = byId.get(row.assignedTaskId);
+      row.taskStatus = task?.status || null;
+      row.taskClanId = task?.clanId || null;
+      row.leftBehind = Boolean(row.taskClanId && left.has(row.taskClanId));
+    }
     return rows;
+  }
+
+  /**
+   * Of these clans, the ones the mentee's course work stays behind in when
+   * they are assigned it in `forClanId`: a clan they have left (no longer an
+   * active or paused member) or one whose programme closed. That task stays
+   * where it is, read-only under its own clan's rules, and does not stop the
+   * new clan's mentor assigning the course again. It shares the same Edorax
+   * seat, so progress carries over rather than starting from zero.
+   */
+  /** Where an open task left behind is, and how far along: the clan's name and the furthest progress. */
+  async _previousClanFacts(rows) {
+    const progress = Math.max(0, ...rows.map((r) => Math.max(0, Math.min(100, Math.round(Number(r.overallProgress) || 0)))));
+    const clan = rows[0]?.taskClanId ? await models.Clan.findByPk(rows[0].taskClanId, { attributes: ['name'] }) : null;
+    return { clanName: clan?.name || null, progress };
+  }
+
+  async _clansLeftBehind(menteeId, clanIds, forClanId) {
+    const ids = [...new Set(clanIds.filter((id) => id && id !== forClanId))];
+    if (!ids.length) return new Set();
+    const [clans, memberships] = await Promise.all([
+      models.Clan.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'kind', 'frozenAt'] }),
+      models.ClanMembership.findAll({
+        where: { userId: menteeId, clanId: { [Op.in]: ids }, role: 'mentee', status: { [Op.in]: VISIBLE_MEMBERSHIP_STATUSES } },
+        attributes: ['clanId'],
+      }),
+    ]);
+    const stillIn = new Set(memberships.map((m) => m.clanId));
+    return new Set(clans.filter((c) => (isProgrammeClan(c) && c.frozenAt) || !stillIn.has(c.id)).map((c) => c.id));
   }
 
   /**
@@ -386,12 +440,21 @@ class CourseService {
    * new task would — and then only until the assigner says `force`.
    * Returns the row whose seat to share, or null when Edorax must be asked.
    */
-  async seatFor(menteeId, courseId, moduleScope, { force = false, exceptTaskId = null } = {}) {
-    const live = await this.liveTasksOnCourse(menteeId, courseId, { exceptTaskId });
+  async seatFor(menteeId, courseId, moduleScope, { force = false, exceptTaskId = null, clanId = null } = {}) {
+    const live = await this.liveTasksOnCourse(menteeId, courseId, { exceptTaskId, forClanId: clanId });
     if (!live.length) return null;
     const open = live.filter((row) => row.taskStatus !== 'completed');
     const done = live.filter((row) => row.taskStatus === 'completed');
-    if (open.length) this.assertShareable(open, moduleScope);
+    // An open task left behind in a clan they moved out of does not block
+    // for good: the new clan can assign the course afresh on the same seat,
+    // but only on purpose, once its mentor has seen where it stands.
+    const blocking = open.filter((row) => !row.leftBehind);
+    if (blocking.length) this.assertShareable(blocking, moduleScope);
+    const behind = open.filter((row) => row.leftBehind);
+    if (behind.length && !force && shareRefusal(behind, moduleScope)) {
+      const { clanName, progress } = await this._previousClanFacts(behind);
+      throw assignedInPreviousClan({ clanName, progress });
+    }
     const clash = completedClash(done, moduleScope);
     if (clash.length && !force) {
       const at = clash.map((row) => row.updatedAt).filter(Boolean).sort().pop() || null;
@@ -438,8 +501,8 @@ class CourseService {
    * task gets an id of its own. Edorax reads progress by course and learner,
    * so every task on the seat sees the same report.
    */
-  async enrollAhead(courseId, menteeId, mentorId, { moduleScope = null, force = false } = {}) {
-    const holder = await this.seatFor(menteeId, courseId, moduleScope, { force });
+  async enrollAhead(courseId, menteeId, mentorId, { moduleScope = null, force = false, clanId = null } = {}) {
+    const holder = await this.seatFor(menteeId, courseId, moduleScope, { force, clanId });
     if (holder) {
       const { course } = await this.prepare(courseId, { checkSeats: false });
       return { courseId: course.courseId, assignmentId: crypto.randomUUID(), learnerEmail: holder.learnerEmail, shared: true };
@@ -494,7 +557,7 @@ class CourseService {
    * enrollment with Buildment (right course, right learner, seat still held)
    * instead of creating one. The task is then created with `assignmentId` as its id.
    */
-  async prepareEnrolled(courseId, assignmentId, menteeId, { moduleScope = null, force = false } = {}) {
+  async prepareEnrolled(courseId, assignmentId, menteeId, { moduleScope = null, force = false, clanId = null } = {}) {
     const { connection, course } = await this.prepare(courseId, { checkSeats: false });
     const notEnrolled = () => new AppError('This mentee is not enrolled in the course on Edorax yet — enroll them first.', 409, 'COURSE_NOT_ENROLLED');
     if (!UUID.test(assignmentId || '')) throw notEnrolled();
@@ -503,7 +566,7 @@ class CourseService {
     }
     // Another part of a course the mentee already holds a seat on: the seat is
     // the one their other task recorded, so there is nothing to ask Edorax.
-    const holder = await this.seatFor(menteeId, course.courseId, moduleScope, { force });
+    const holder = await this.seatFor(menteeId, course.courseId, moduleScope, { force, clanId });
     if (holder) {
       return {
         connection,
@@ -583,7 +646,7 @@ class CourseService {
     // task would then cancel it under the other. They assign automatically
     // with nobody to ask, so a finished course is given on purpose (`force`)
     // and completes from the finished record.
-    const holder = await this.seatFor(assignedTask.menteeId, course.courseId, moduleScope, { force, exceptTaskId: assignedTask.id });
+    const holder = await this.seatFor(assignedTask.menteeId, course.courseId, moduleScope, { force, exceptTaskId: assignedTask.id, clanId: assignedTask.clanId || null });
     if (holder) {
       return this._record(assignedTask, course, {
         learnerEmail: holder.learnerEmail, externalEnrollmentId: holder.externalEnrollmentId, lifecycle: holder.lifecycle,
@@ -962,8 +1025,8 @@ class CourseService {
     }
     const one = async (menteeId) => {
       try {
-        await this._assertCanAssign(user, menteeId, requestedClanId);
-        return { menteeId, ...(await this._standingOne(connection, organizationId, courseId, menteeId)) };
+        const clanId = await this._assertCanAssign(user, menteeId, requestedClanId);
+        return { menteeId, ...(await this._standingOne(connection, organizationId, courseId, menteeId, clanId)) };
       } catch (error) {
         if (error.code === 'COURSES_NOT_CONNECTED') throw error;
         if (!error.isOperational) logger.error('Course standing failed', { menteeId, message: error.message });
@@ -985,12 +1048,12 @@ class CourseService {
     return { courseId, results };
   }
 
-  async _standingOne(connection, organizationId, courseId, menteeId) {
+  async _standingOne(connection, organizationId, courseId, menteeId, clanId = null) {
     const pct = (n) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
 
     // 1. Here: this workspace's course tasks (scoped as every read is).
-    const here = await this.liveTasksOnCourse(menteeId, courseId);
-    const open = here.filter((row) => row.taskStatus !== 'completed');
+    const here = await this.liveTasksOnCourse(menteeId, courseId, { forClanId: clanId });
+    const open = here.filter((row) => row.taskStatus !== 'completed' && !row.leftBehind);
     if (open.length) {
       const scoped = open.every((row) => isScoped(row.moduleScope));
       return {
@@ -1004,6 +1067,17 @@ class CourseService {
       return { state: 'completed', where: 'this_workspace', progress: 100, completedAt: wholeDone.updatedAt, taskId: wholeDone.assignedTaskId, partial: false, canForce: true };
     }
 
+    // Assigned in a clan they have since left: asked about before anything
+    // Edorax says, so the mentor sees that it was assigned, where, and how far
+    // they got, rather than only a percentage. They can still give it here.
+    const behind = here.filter((row) => row.taskStatus !== 'completed' && row.leftBehind);
+    if (behind.length) {
+      const { clanName, progress } = await this._previousClanFacts(behind);
+      return {
+        state: 'assigned', where: 'previous_clan', clanName, progress, completedAt: null, taskId: null,
+        partial: behind.every((r) => isScoped(r.moduleScope)), canForce: true,
+      };
+    }
     // 2. Another Pathment workspace. A person is one account across
     // workspaces and Edorax is one platform, so a course they finished in
     // another programme is still finished. Deliberately unscoped

@@ -247,7 +247,7 @@ class TaskService {
          * Either way the error says exactly what state things were left in.
          * Another part of a course the mentee already has shares their seat.
          */
-        const seat = await courseService.enrollAhead(data.course?.courseId, menteeId, mentorId, { moduleScope, force });
+        const seat = await courseService.enrollAhead(data.course?.courseId, menteeId, mentorId, { moduleScope, force, clanId });
         try {
           return await this.createCustomTask({ ...data, course: { courseId: seat.courseId, assignmentId: seat.assignmentId, moduleKeys, force } }, mentorId);
         } catch (error) {
@@ -259,7 +259,7 @@ class TaskService {
         }
       }
       // Enrolled ahead (the seat above, or an older client's "Enroll"): confirm it.
-      coursePrepared = await courseService.prepareEnrolled(data.course.courseId, data.course.assignmentId, menteeId, { moduleScope, force });
+      coursePrepared = await courseService.prepareEnrolled(data.course.courseId, data.course.assignmentId, menteeId, { moduleScope, force, clanId });
     }
     if (data.schedule) {
       return require('./customTaskScheduleService').create({ ...data, enrollmentId }, mentorId, clanId);

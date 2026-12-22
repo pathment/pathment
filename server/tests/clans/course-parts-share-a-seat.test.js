@@ -198,6 +198,41 @@ describe('a course given out in parts', () => {
   });
 });
 
+describe('a mentee who moved clans', () => {
+  it('is shown to the new clan\'s mentor, given on purpose on the same seat, and the old task stays where it was', async () => {
+    const old = await assign(null);
+    expect(old.clanId).toBeTruthy();
+
+    // Moved: removed from the old clan, a member of a new one with its own mentor.
+    const newMentor = await seed.createMentor({ email: 'new-mentor@test.com' });
+    const program = await models.Program.findOne();
+    await models.ClanMembership.update({ status: 'removed' }, { where: { clanId: old.clanId, userId: mentee.id } });
+    const moved = await seed.createClan({ programId: program.id, leadMentor: newMentor, mentees: [mentee], name: 'New clan' });
+
+    const inNewClan = (force) => taskService.createCustomTask({
+      menteeId: mentee.id, clanId: moved.id, title: 'Solve the Real Problem', type: 'course', difficulty: 'medium',
+      course: { courseId: COURSE.course_id, ...(force ? { force: true } : {}) },
+    }, newMentor.id);
+
+    // The new mentor is told first: where it was assigned, and that it is on purpose.
+    const standing = await courseService._standingOne(null, mentee.organizationId, COURSE.course_id, mentee.id, moved.id);
+    expect(standing).toMatchObject({ state: 'assigned', where: 'previous_clan', clanName: 'Clan', canForce: true });
+    await expect(inNewClan(false)).rejects.toMatchObject({ code: 'COURSE_ASSIGNED_IN_PREVIOUS_CLAN' });
+
+    const again = await inNewClan(true);
+
+    expect(again.clanId).toBe(moved.id);
+    expect(callsTo('POST /enrollments')).toHaveLength(1); // the seat is shared, not taken twice
+    expect((await models.AssignedTask.findByPk(old.id)).status).not.toBe('cancelled');
+    expect((await rowOf(again)).learnerEmail).toBe('ada@test.com');
+  });
+
+  it('is still refused a second copy in the clan they are in', async () => {
+    await assign(null);
+    await expect(assign(null)).rejects.toMatchObject({ code: 'COURSE_ALREADY_ASSIGNED' });
+  });
+});
+
 describe('optional work', () => {
   it('is shown and can be completed, but never moves the progress bar', async () => {
     const required = await taskService.createCustomTask({ menteeId: mentee.id, title: 'Core reading', type: 'reading', difficulty: 'medium' }, mentor.id);
