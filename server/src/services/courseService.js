@@ -419,6 +419,12 @@ class CourseService {
     return new Set(clanIds.filter((id) => id && id !== forClanId));
   }
 
+  /** Where an open task in another clan is, and how far along: the clan's name and the furthest progress. */
+  async _previousClanFacts(rows) {
+    const progress = Math.max(0, ...rows.map((r) => Math.max(0, Math.min(100, Math.round(Number(r.overallProgress) || 0)))));
+    const clan = rows[0]?.taskClanId ? await models.Clan.findByPk(rows[0].taskClanId, { attributes: ['name'] }) : null;
+    return { clanName: clan?.name || null, progress };
+  }
 
   /**
    * The seat a new task on this course would use, from the mentee's rows in
