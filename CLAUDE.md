@@ -36,8 +36,10 @@ The marketing site and the mobile app are **separate repositories**, not folders
    untracked — do not copy their contents into tracked files.
 7. **The mobile app shares this API.** Every route in `server/contracts/mobile-api-routes.json`
    is in use on phones that update slowly. Add fields and routes freely; never remove or
-   rename one of these. `npm run contract:mobile` (in CI) fails if one goes missing. A
-   removal waits until a released app has stopped calling it.
+   rename one of these. `npm run contract:mobile` (in CI) fails if one goes missing, or if a
+   request or response the app describes no longer fits the schemas in
+   `server/src/contracts/mobile/`. A removal waits until a released app has stopped
+   calling it. See [`docs/features/mobile-contract.md`](docs/features/mobile-contract.md).
 
 ## Verifying a change
 

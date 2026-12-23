@@ -19,10 +19,19 @@
  * stay true: a gap that mobile no longer calls, or that the server serves
  * again, fails the check until it is removed.
  *
+ * Where the mobile list also carries a route's `request` (what the app sends)
+ * and `response` (the fields it reads), the server's own Joi schemas for that
+ * route, in src/contracts/mobile, must fit them: the server must accept what
+ * the app sends and send what the app reads. The rule is src/contracts/fit.js.
+ * Each side's schemas must cover the same routes, so neither can go stale.
+ *
  *   npm run contract:mobile
  */
 const fs = require('fs');
 const path = require('path');
+const joiToJson = require('joi-to-json');
+const { fits } = require('../src/contracts/fit');
+const serverSchemas = require('../src/contracts/mobile');
 
 const ROOT = path.resolve(__dirname, '..');
 const CONTRACT = path.join(ROOT, 'contracts', 'mobile-api-routes.json');
@@ -46,6 +55,42 @@ function handles(stack, method, requestPath) {
     }
   }
   return false;
+}
+
+/**
+ * Compare the app's request and response schemas with the server's.
+ * @returns {string[]} problems, each prefixed with its route
+ */
+function schemaProblems(routes) {
+  const problems = [];
+  const described = new Set();
+  for (const route of routes) {
+    if (!route.request && !route.response) continue;
+    const key = `${route.method} ${route.path}`;
+    described.add(key);
+    const server = serverSchemas[key];
+    if (!server) {
+      problems.push(`${key}: the app describes it; add its schemas to src/contracts/mobile`);
+      continue;
+    }
+    for (const part of ['request', 'response']) {
+      if (!route[part]) continue;
+      if (!server[part]) {
+        problems.push(`${key}: the app describes its ${part}; the server has no ${part} schema`);
+        continue;
+      }
+      const serverJson = joiToJson(server[part]);
+      const found =
+        part === 'request'
+          ? fits(route.request, serverJson, { app: 'producer' })
+          : fits(serverJson, route.response, { app: 'consumer' });
+      for (const problem of found) problems.push(`${key} ${part}: ${problem}`);
+    }
+  }
+  for (const key of Object.keys(serverSchemas)) {
+    if (!described.has(key)) problems.push(`${key}: has server schemas, but the app no longer describes it; remove them`);
+  }
+  return { problems, described: described.size };
 }
 
 function readJson(file, fallback) {
@@ -108,6 +153,19 @@ function main() {
     for (const g of staleGaps) console.error(`  ${g.method} ${g.path}`);
   }
   if (!failed) console.log('\nNo route mobile depends on is missing.');
+
+  const shapes = schemaProblems(contract.routes);
+  if (shapes.problems.length) {
+    failed = true;
+    console.error(`\nWhat the app sends or reads no longer fits this server (${shapes.problems.length}):`);
+    for (const problem of shapes.problems) console.error(`  ${problem}`);
+    console.error(
+      '\nAdd rather than change: keep the old field alongside a new one until a released app stops ' +
+        'using it. If the app changed, refresh contracts/mobile-api-routes.json from the mobile repo.',
+    );
+  } else if (shapes.described) {
+    console.log(`Requests and responses fit for the ${shapes.described} routes the app describes.`);
+  }
   return failed ? 1 : 0;
 }
 
@@ -122,4 +180,4 @@ if (require.main === module) {
   process.exit(code);
 }
 
-module.exports = { handles };
+module.exports = { handles, schemaProblems };
