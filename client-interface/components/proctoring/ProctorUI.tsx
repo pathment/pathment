@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, Laptop, Loader2, Maximize2, Monitor, MonitorOff, MonitorX, RotateCcw, ShieldCheck, VideoOff, WifiOff } from 'lucide-react';
 import type { ScreenShare, ScreenShareProblem } from '@/lib/proctoring/useScreenShare';
 
@@ -152,27 +152,52 @@ export function OverlayButton({ onClick, disabled, busy, icon, children }: {
 
 const hint = 'mt-4 text-xs leading-relaxed text-slate-500';
 
-/** The required camera went off: stop here until it's back. */
-export function CameraOffOverlay({ noun, onRetry }: { noun: Noun; onRetry: () => void }) {
+/** The way on for somebody whose camera has really broken. */
+function WithoutCamera({ onClick }: { onClick: () => void }) {
+  return (
+    <p className={hint}>
+      Camera not working any more?{' '}
+      <button type="button" onClick={onClick} className="font-medium text-slate-700 underline hover:text-slate-900">Continue without it</button>
+      . The reviewers will see that.
+    </p>
+  );
+}
+
+/** The camera went off: stop here until it's back, or (where the host allows) until a retry has failed. */
+export function CameraOffOverlay({ noun, onRetry, onWithout }: { noun: Noun; onRetry: () => Promise<void> | void; onWithout?: () => void }) {
+  const [tried, setTried] = useState(false);
   return (
     <BlockOverlay
       icon={<VideoOff className="h-8 w-8" />}
       title="Your camera is off"
-      action={<OverlayButton onClick={onRetry} icon={<RotateCcw className="h-5 w-5" />}>Turn the camera back on</OverlayButton>}
-      footnote={<p className={hint}>Nothing happens? Click the camera icon in the address bar, allow the camera for this site, then press the button again.</p>}
+      action={<OverlayButton onClick={async () => { await onRetry(); setTried(true); }} icon={<RotateCcw className="h-5 w-5" />}>Turn the camera back on</OverlayButton>}
+      footnote={(
+        <>
+          <p className={hint}>Nothing happens? Click the camera icon in the address bar, allow the camera for this site, then press the button again.</p>
+          {tried && onWithout && <WithoutCamera onClick={onWithout} />}
+        </>
+      )}
     >
-      This {noun} needs your camera on the whole time. It was turned off or disconnected, so your questions are hidden until it&apos;s back.
+      {`Your camera should stay on for the whole ${noun}. It was turned off or disconnected, so your questions are hidden until it’s back.`}
     </BlockOverlay>
   );
 }
 
 /** The camera is on but the picture is black: stop here until something shows. */
-export function CameraCoveredOverlay({ noun }: { noun: Noun }) {
+export function CameraCoveredOverlay({ noun, onWithout }: { noun: Noun; onWithout?: () => void }) {
+  // Uncovering a lens takes a moment; still black after that may be a broken camera.
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => { const id = setTimeout(() => setStuck(true), 15_000); return () => clearTimeout(id); }, []);
   return (
     <BlockOverlay
       icon={<VideoOff className="h-8 w-8" />}
       title="Your camera is covered"
-      footnote={<p className={hint}>This goes away by itself as soon as your camera shows a picture.</p>}
+      footnote={(
+        <>
+          <p className={hint}>This goes away by itself as soon as your camera shows a picture.</p>
+          {stuck && onWithout && <WithoutCamera onClick={onWithout} />}
+        </>
+      )}
     >
       We can&apos;t see anything from your camera, so your questions are hidden. Open its privacy cover, take away anything in front of it, or turn on a light.
     </BlockOverlay>

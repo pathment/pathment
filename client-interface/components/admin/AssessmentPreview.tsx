@@ -166,7 +166,7 @@ export function AssessmentPreview({
               {(timed || a.proctored || hasVideo || hasAudio) && (
                 <ul className="mt-4 space-y-2 text-sm text-slate-600">
                   {timed && <li className="flex gap-2"><Timer className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />You have {a.timeLimitMins} minutes once you start. The clock keeps running if you close the page, and it submits by itself at zero.</li>}
-                  {a.proctored && <li className="flex gap-2"><Monitor className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Proctored: your camera stays on and your entire screen is shared the whole time. Pictures of both are taken at random moments, and leaving the page is noted.</li>}
+                  {a.proctored && <li className="flex gap-2"><Monitor className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Proctored: your entire screen is shared the whole time, and your camera stays on if you have one. Pictures of both are taken at random moments, and each time you leave the page is recorded.</li>}
                   {hasVideo && <li className="flex gap-2"><Video className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Some questions are answered on camera: you record a short video.</li>}
                   {hasAudio && <li className="flex gap-2"><Mic className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />Some questions are answered out loud: you record your voice.</li>}
                   {oneSitting && <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />One sitting: once you submit, you can&apos;t change your answers.</li>}

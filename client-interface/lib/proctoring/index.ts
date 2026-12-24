@@ -14,7 +14,7 @@ export { useVideoTake } from './useVideoTake';
 export { useAnswerUploads, type UploadStatus, type RecordingKind, type AnswerUploadTargets } from './useAnswerUploads';
 export { useOfflineSave, readUnsent } from './useOfflineSave';
 export { useExamLockdown, type ExamLockdown } from './useExamLockdown';
-export { LEAVE_LIMIT, LONG_AWAY_MS, LEAVE_RULE_TEXT, type LeaveEnd } from './leaving';
+export { LEAVE_RULE_TEXT, leftTimes } from './leaving';
 export { useOnline } from './useOnline';
 export { uploadVideoAnswer, type VideoUploadEndpoints } from './videoUpload';
 export { browserCapabilities, deviceProblemFor } from './capabilities';

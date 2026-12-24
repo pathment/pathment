@@ -16,7 +16,7 @@ const HIGH = new Set([
 ]);
 const MEDIUM = new Set([
   'focus_loss', 'window_blur', 'fullscreen_exit', 'not_fullscreen', 'screenshot_key', 'paste_blocked', 'drop_blocked',
-  'camera_frozen', 'screen_share_wrong_surface', 'page_closed',
+  'camera_frozen', 'screen_share_wrong_surface', 'page_closed', 'camera_unavailable',
 ]);
 /** Said by another event already, or good news. */
 const QUIET = new Set([
@@ -56,7 +56,8 @@ export function buildTimeline(events: LogEvent[], snapshots: ProctorSnapshot[]):
     const t = ms(e.at);
     if (e.type === 'returned_to_assessment') {
       const left = [...rows].reverse().find((r) => r.type === 'left_assessment');
-      if (left && left.awayMs === undefined) left.awayMs = Number(e.meta?.awayMs) || 0;
+      // A reopened page can report it twice, once from the server's guess: the longer one is right.
+      if (left) left.awayMs = Math.max(left.awayMs ?? 0, Number(e.meta?.awayMs) || 0);
       continue;
     }
     if (QUIET.has(e.type)) continue;
@@ -70,12 +71,31 @@ export function buildTimeline(events: LogEvent[], snapshots: ProctorSnapshot[]):
   return rows;
 }
 
-export const RISK_RULE = 'High: submitted for leaving, a virtual camera, or three or more serious events. Medium: any serious event, or three or more smaller ones. Low: everything else.';
+/** 2h 05m · 3m 10s · 12s */
+export function fmtDuration(value: number): string {
+  const s = Math.round(value / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+}
+
+/** Leaving, totalled: how often, how often they came back, and for how long. */
+export function leaveTotals(rows: TimelineRow[]) {
+  const left = rows.filter((r) => r.type === 'left_assessment');
+  const away = left.filter((r) => r.awayMs !== undefined).map((r) => r.awayMs as number);
+  return { left: left.length, back: away.length, awayMs: away.reduce((n, v) => n + v, 0), longestMs: Math.max(0, ...away) };
+}
+
+/** Away this long in total is serious on its own. */
+const LONG_AWAY_MS = 2 * 60_000;
+
+export const RISK_RULE = 'High: a virtual camera, two minutes or more away in total, or three or more serious events. Medium: any serious event, or three or more smaller ones. Low: everything else.';
 
 /** One word for the attempt, by RISK_RULE. */
 export function attemptRisk(rows: TimelineRow[]): Risk {
   const high = rows.filter((r) => r.risk === 'high').length;
   const medium = rows.filter((r) => r.risk === 'medium').reduce((n, r) => n + r.times, 0);
-  if (rows.some((r) => r.type === 'auto_submitted_left_page' || r.type === 'virtual_camera') || high >= 3) return 'high';
+  if (rows.some((r) => r.type === 'auto_submitted_left_page' || r.type === 'virtual_camera') || leaveTotals(rows).awayMs >= LONG_AWAY_MS || high >= 3) return 'high';
   return high > 0 || medium >= 3 ? 'medium' : 'low';
 }

@@ -322,7 +322,7 @@ export function AssessmentDrawer({
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input type="checkbox" checked={meta.proctored} onChange={(e) => setMeta({ ...meta, proctored: e.target.checked })} className="mt-0.5 accent-brand-600" />
                 <span className="text-sm text-slate-700"><Eye className="inline w-3.5 h-3.5 mr-1 text-brand-600" />Full proctoring
-                  <span className="block text-xs text-slate-400">Camera on and entire screen shared the whole time; random snapshots of both; leaving the page is noted. Needs a laptop or desktop. One sitting.</span>
+                  <span className="block text-xs text-slate-400">Entire screen shared the whole time, and the camera on if they have one; random snapshots of both; leaving the page warns them and is recorded. Needs a laptop or desktop. One sitting.</span>
                 </span>
               </label>
             </div>

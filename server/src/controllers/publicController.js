@@ -44,7 +44,7 @@ const getStatus = catchAsync(async (req, res) => {
 });
 
 const submitAssessment = catchAsync(async (req, res) => {
-  const result = await publicIntakeService.submitAssessment(req.params.token, req.body?.answers || {}, { leftPage: req.body?.leftPage === true });
+  const result = await publicIntakeService.submitAssessment(req.params.token, req.body?.answers || {});
   res.status(200).json(successResponse('Assessment submitted', result));
 });
 

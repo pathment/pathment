@@ -146,13 +146,12 @@ export const publicApi = {
   getStatus: (token: string) =>
     apiClient.get<any>(`/public/applications/${encodeURIComponent(token)}`).then((r) => r.data),
 
-  /** `leftPage`: they left a proctored attempt, so it goes in as it stands. */
-  submitAssessment: (token: string, answers: Record<string, AssessmentAnswer>, { leftPage = false }: { leftPage?: boolean } = {}) =>
-    apiClient.post<any>(`/public/applications/${encodeURIComponent(token)}/assessment`, { answers, ...(leftPage ? { leftPage } : {}) }).then((r) => r.data),
+  submitAssessment: (token: string, answers: Record<string, AssessmentAnswer>) =>
+    apiClient.post<any>(`/public/applications/${encodeURIComponent(token)}/assessment`, { answers }).then((r) => r.data),
 
   /** Begin: starts the clock (timed), checks the browser can run it (proctored / video). */
   startAssessment: (token: string, capabilities: string[]) =>
-    apiClient.post<{ data: { status: string; startedAt: string; deadlineAt: string | null; serverNow: string; leaves?: number; endedReason?: 'left_again' | 'away_too_long' | null } }>(`/public/applications/${encodeURIComponent(token)}/assessment/start`, { capabilities })
+    apiClient.post<{ data: { status: string; startedAt: string; deadlineAt: string | null; serverNow: string; leaves?: number } }>(`/public/applications/${encodeURIComponent(token)}/assessment/start`, { capabilities })
       .then((r) => r.data),
 
   /** Autosave while answering. */

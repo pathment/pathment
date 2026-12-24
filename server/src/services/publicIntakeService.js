@@ -488,12 +488,8 @@ class PublicIntakeService {
    * they like UNTIL the deadline (the cohort's apply-closes date) — the stored row
    * is always their latest answers, so the admin reviews the final version. Locked
    * once decided, graded, or past the deadline.
-   *
-   * `leftPage`: the browser is submitting a proctored attempt because they left
-   * it. What they had goes in, finished or not. Without this the required
-   * question check refused it and the applicant simply carried on.
    */
-  async submitAssessment(rawToken, answers, { leftPage = false } = {}) {
+  async submitAssessment(rawToken, answers) {
     const application = await this._findByAccessToken(rawToken);
     const cohort = application.cohort;
 
@@ -533,8 +529,7 @@ class PublicIntakeService {
     const clean = this._withServerVideos(questions, answers && typeof answers === 'object' ? answers : {}, existing?.answers);
     // The clock ran out: what they had is submitted even if it's incomplete.
     const timedOut = Boolean(attemptDeadline(full, existing) && now > attemptDeadline(full, existing));
-    const endedForLeaving = Boolean(full.proctored && leftPage);
-    if (!timedOut && !endedForLeaving) assessmentService.validateAnswers(questions, clean);
+    if (!timedOut) assessmentService.validateAnswers(questions, clean);
     const { autoScore, maxScore, hasManual } = assessmentService.gradeAuto(questions, clean);
 
     const submissionCount = existing && existing.status !== 'in_progress' ? (existing.submissionCount || 0) + 1 : 1;
@@ -616,24 +611,20 @@ class PublicIntakeService {
   }
 
   /**
-   * Coming back to a proctored attempt: the leave rule, decided from the log
-   * the server holds, so a refresh, cleared storage or another device does not
-   * start the count again. A page that died without leaving first (a crash, a
-   * power cut) is not a leave; the reviewer sees the gap instead.
+   * Coming back to a proctored attempt: how often they have left, counted from
+   * the log the server holds. A leave that never reported a return is closed
+   * here with how long the log was silent, so the reviewer sees the time away.
+   * A page that died without leaving first (a crash, a power cut) is not a
+   * leave; the reviewer sees the gap instead.
    */
-  async _finalizeIfLeft(submission, assessment, application) {
-    if (!assessment.proctored || submission.status !== 'in_progress') return { row: submission, leaves: 0, endedReason: null };
-    const gapMs = Math.max(0, Date.now() - new Date(submission.updatedAt).getTime());
-    const verdict = proctoring.leaveVerdict(submission.proctorLog || [], { gapMs });
-    if (!verdict.end) {
-      // Close the leave, so a later crash is not mistaken for still being away.
-      if (verdict.open) await media.appendProctorEvents('assessment_submissions', submission.id, [{ type: 'returned_to_assessment', at: new Date().toISOString(), meta: { awayMs: gapMs, closed: true } }]);
-      return { row: submission, leaves: verdict.leaves, endedReason: null };
+  async _leavesSoFar(submission, assessment) {
+    if (!assessment.proctored || submission.status !== 'in_progress') return 0;
+    const { leaves, open } = proctoring.countLeaves(submission.proctorLog || []);
+    if (open) {
+      const awayMs = Math.max(0, Date.now() - new Date(submission.updatedAt).getTime());
+      await media.appendProctorEvents('assessment_submissions', submission.id, [{ type: 'returned_to_assessment', at: new Date().toISOString(), meta: { awayMs, closed: true } }]);
     }
-    const row = await this._submitAsItStands(submission, assessment, application, new Date(), { type: 'auto_submitted_left_page', meta: { reason: verdict.reason, leaves: verdict.leaves } });
-    const automation = require('./poolAutomationService');
-    automation.safely('process assessed application', () => automation.processApplication(application.id, { review: true }));
-    return { row, leaves: verdict.leaves, endedReason: verdict.reason };
+    return leaves;
   }
 
   /**
@@ -662,11 +653,10 @@ class PublicIntakeService {
     }
     if (!application.assessmentStartedAt) await application.update({ assessmentStartedAt: row.startedAt || new Date() });
     row = await this._finalizeIfExpired(row, assessment, application);
-    const left = await this._finalizeIfLeft(row, assessment, application);
-    row = left.row;
+    const leaves = await this._leavesSoFar(row, assessment);
     return {
       status: row.status, startedAt: row.startedAt, deadlineAt: attemptDeadline(assessment, row), serverNow: new Date().toISOString(),
-      leaves: left.leaves, endedReason: left.endedReason,
+      leaves,
     };
   }
 

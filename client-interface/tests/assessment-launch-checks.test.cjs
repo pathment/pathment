@@ -147,11 +147,12 @@ test('a proctored attempt locks down: paste, shortcuts and leaving', () => {
   assert.match(lock, /key === 'f12'/);
 });
 
-test('leaving: one warning, and the applicant is told before they start', () => {
+test('leaving is warned about and recorded, and the applicant is told before they start', () => {
   const source = read(RUNNER);
-  assert.match(source, /submitRef\.current\(\{ force: true, left: true \}\)/, 'leaving no longer submits');
-  assert.match(source, /leftPage: left/, 'the server has to be told, or it refuses unfinished answers');
   const text = launch.buildInstructionSteps(facts()).map((s) => s.body).join(' ');
-  assert.match(text, /you get one warning\. If you leave a second time, or stay away for more than 30 seconds/);
+  assert.match(text, /you get a warning when you come back/);
+  assert.match(text, /If one is missing or broken you can still take the assessment/);
+  assert.doesNotMatch(launch.buildInstructionSteps(facts({ mustRecord: true })).map((s) => s.body).join(' '), /missing or broken you can still/);
+  assert.doesNotMatch(text, /stay away for more than|leave a second time/);
   assert.doesNotMatch(source + read('components/proctoring/ProctorUI.tsx'), /Duplicate/, 'a duplicated display is a second screen the check cannot see');
 });

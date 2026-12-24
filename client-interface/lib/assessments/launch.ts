@@ -1,4 +1,4 @@
-import { LONG_AWAY_MS } from '@/lib/proctoring/leaving';
+import { LEAVE_RULE_TEXT } from '@/lib/proctoring/leaving';
 
 /**
  * What an applicant reads before starting an intake assessment: the facts the
@@ -32,6 +32,8 @@ export interface LaunchFacts {
   hasAudio: boolean;
   /** A recorded answer may be typed by someone without a camera or mic. */
   anyTypable: boolean;
+  /** Some answer can only be recorded, so the camera or microphone is required. */
+  mustRecord?: boolean;
   /** Once submitted (or the clock runs out) the answers are final. */
   oneSitting: boolean;
   needsCheck: boolean;
@@ -49,13 +51,13 @@ export function buildInstructionSteps(f: LaunchFacts): InstructionStep[] {
   if (f.needsCheck) {
     steps.push({
       title: 'Check your setup',
-      body: `On the next screen we turn on your ${f.hasAudio || f.hasVideo ? 'camera and microphone' : 'camera'} to make sure they really work. You will see yourself and a sound bar that moves when you speak. Nothing is recorded during this check.`,
+      body: `On the next screen we turn on your ${f.hasAudio || f.hasVideo ? 'camera and microphone' : 'camera'} to make sure they really work. You will see yourself and a sound bar that moves when you speak. Nothing is recorded during this check. ${f.mustRecord ? 'This assessment has answers that must be recorded, so both have to work.' : 'If one is missing or broken you can still take the assessment, and the reviewers will see that you continued without it.'}`,
     });
   }
   if (f.proctored) {
     steps.push({
       title: 'Use one screen and share it',
-      body: 'Disconnect any second monitor or TV before you start, even one that only shows a copy of your screen. You will share your entire screen (if your browser shows a small sharing bar, press Hide on it before you begin), and your camera stays on until you submit. Pictures of your camera and screen are taken at random moments.',
+      body: 'Disconnect any second monitor or TV before you start, even one that only shows a copy of your screen. You will share your entire screen (if your browser shows a small sharing bar, press Hide on it before you begin), and your camera, if you have a working one, stays on until you submit. Pictures of both are taken at random moments.',
     });
   }
   if (f.timed && f.minutes) {
@@ -74,13 +76,13 @@ export function buildInstructionSteps(f: LaunchFacts): InstructionStep[] {
   if (f.hasAudio || f.hasVideo) {
     steps.push({
       title: f.hasVideo ? 'Record your spoken answers' : 'Speak your answers out loud',
-      body: `Some questions ask you to answer out loud. Press Record, speak clearly in English, then press Stop. Your recording uploads in the background, so keep this page open until it has sent.${f.anyTypable ? ' If your microphone stops working, you can type that answer instead.' : ''}`,
+      body: `Some questions ask you to answer out loud. Press Record, speak clearly in English, then press Stop. Your recording uploads in the background, so keep this page open until it has sent.${f.anyTypable ? ' If your microphone is missing or stops working, you can type that answer instead.' : ''}`,
     });
   }
   if (f.proctored) {
     steps.push({
       title: 'Stay on this page',
-      body: `The assessment runs in fullscreen. Close your other apps and turn off notifications first. If you leave the page, switch tabs, refresh or open another app, you get one warning. If you leave a second time, or stay away for more than ${LONG_AWAY_MS / 1000} seconds, your assessment is submitted automatically. Do not take screenshots, and do not use your phone, another person, or AI tools.`,
+      body: `The assessment runs in fullscreen. Close your other apps and turn off notifications first. Switching tabs, refreshing or opening another app counts as leaving. ${LEAVE_RULE_TEXT} Do not take screenshots, and do not use your phone, another person, or AI tools.`,
     });
   }
   steps.push({

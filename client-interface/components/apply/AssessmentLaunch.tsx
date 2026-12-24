@@ -74,7 +74,7 @@ export function AssessmentReadyCard({ facts, resuming, blocker, onStart }: {
             <Laptop className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
             <span>
               Use a laptop or desktop computer with Chrome or Edge
-              {facts.proctored ? ', a working camera and microphone, and only one screen connected' : ''}. Find a quiet place
+              {facts.proctored ? ', your camera and microphone if you have them, and only one screen connected' : ''}. Find a quiet place
               {facts.minutes ? ` where you can stay for ${facts.minutes} minutes` : ''}.
             </span>
           </div>

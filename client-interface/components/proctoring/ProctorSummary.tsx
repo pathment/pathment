@@ -4,7 +4,10 @@ import { useState } from 'react';
 import { AlertTriangle, Camera, Eye, Loader2, Monitor, RotateCcw, Trash2 } from 'lucide-react';
 import { ImageLightbox } from '@/components/shared/ImageLightbox';
 import type { ProctorSnapshot } from '@/lib/proctoring/types';
-import { attemptRisk, buildTimeline, RISK_RULE, type LogEvent, type Risk } from '@/lib/proctoring/review';
+import { attemptRisk, buildTimeline, fmtDuration, leaveTotals, RISK_RULE, type LogEvent, type Risk, type TimelineRow } from '@/lib/proctoring/review';
+import { DEVICE_MISSING_TEXT } from '@/lib/proctoring/devices';
+
+export { fmtDuration };
 
 /**
  * How a reviewer reads a proctored attempt, for any host: the interruptions
@@ -31,6 +34,8 @@ export const FLAG_LABEL: Record<string, string> = {
   camera_frozen: 'Camera picture frozen',
   virtual_camera: 'Used a virtual camera, which can play a recording',
   attempt_opened: 'Opened the page again',
+  camera_unavailable: 'Continued without a camera',
+  mic_unavailable: 'Continued without a microphone',
   camera_off: 'Camera turned off',
   camera_restored: 'Camera restored',
   // From the phone app — same log, different vocabulary.
@@ -61,15 +66,6 @@ export interface ProctorStats {
   fullscreenExits: number;
   fullscreenOutMs: number;
   fullscreenUnavailable: boolean;
-}
-
-/** 2h 05m · 3m 10s · 12s */
-export function fmtDuration(ms: number): string {
-  const s = Math.round(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`;
-  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
 }
 
 /** "Came back 1× (away 3m 10s) · Offline 2× (1m 05s) · Out of fullscreen 1× (12s)" */
@@ -149,6 +145,43 @@ const LEFT_HOW: Record<string, string> = {
 };
 const ENDED_WHY: Record<string, string> = { left_again: 'second leave', away_too_long: 'away too long' };
 
+/** Leaving in four numbers, and any device they had to do without. */
+function LeaveFacts({ rows }: { rows: TimelineRow[] }) {
+  const t = leaveTotals(rows);
+  const without = (type: string) => rows.filter((r) => r.type === type).pop();
+  const missing = [
+    { row: without('camera_unavailable'), name: 'camera' },
+    { row: without('mic_unavailable'), name: 'microphone' },
+  ].filter((m) => m.row);
+  return (
+    <>
+      {t.left > 0 && (
+        <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            ['Left the page', `${t.left}×`],
+            ['Came back', `${t.back}×`],
+            ['Total time away', fmtDuration(t.awayMs)],
+            ['Longest time away', fmtDuration(t.longestMs)],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-lg border border-slate-200 px-3 py-2">
+              <dt className="text-[11px] text-slate-500">{label}</dt>
+              <dd className="mt-0.5 text-base font-semibold tabular-nums text-slate-900">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {missing.map(({ row, name }) => {
+        const why = DEVICE_MISSING_TEXT[String(row!.meta?.problem)];
+        return (
+          <p key={name} className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+            <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />Continued without a {name}{why ? `: ${why}` : ''}.
+          </p>
+        );
+      })}
+    </>
+  );
+}
+
 /** How risky the attempt looks, and what happened in order with the pictures taken at that moment. */
 export function ProctorTimeline({ events, snapshots }: { events: LogEvent[]; snapshots: ProctorSnapshot[] }) {
   const [all, setAll] = useState(false);
@@ -164,6 +197,7 @@ export function ProctorTimeline({ events, snapshots }: { events: LogEvent[]; sna
         <span className={`h-1.5 w-1.5 rounded-full ${RISK_STYLE[risk].dot}`} />{RISK_STYLE[risk].label}
       </span>
       <p className="mt-1.5 text-[11px] text-slate-400">{RISK_RULE} This only helps you decide what to look at first.</p>
+      <LeaveFacts rows={rows} />
       {shown.length > 0 && (
         <ol className="mt-3 space-y-2.5">
           {shown.map((r, i) => {

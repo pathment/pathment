@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, CalendarClock, Check, CheckCircle2, Clock, Code2, Eye, FileUp, Flag, Globe, Keyboard, ListChecks, Loader2, Send,
+  ArrowLeft, ArrowRight, CalendarClock, Check, CheckCircle2, Clock, Code2, Eye, FileUp, Flag, Globe, Keyboard, ListChecks, Loader2, Send,
   Maximize2, Mic, MonitorX, Pencil, Play, RotateCcw, ShieldCheck, Timer, Upload, Video, VideoOff, Wifi,
 } from 'lucide-react';
 import {
@@ -29,12 +29,12 @@ import {
   listDevices, pictureProblemText, useCameraPicture, useMicHeard, useSecondScreen, type DeviceOption,
 } from '@/lib/proctoring/checks';
 import { useExamGuard } from '@/components/proctoring/useExamGuard';
-import { LEAVE_END_TEXT, LEAVE_LIMIT, type LeaveEnd } from '@/lib/proctoring/leaving';
+import { leftTimes } from '@/lib/proctoring/leaving';
 import { promptParts } from '@/lib/assessments/prompt';
 import { ExamShell, ExamTimer, FlagButton, QuestionNav, WarnLine, type NavItem } from '@/components/apply/AssessmentExam';
 import { useOfflineSave, readUnsent } from '@/lib/proctoring/useOfflineSave';
 import { useOnline } from '@/lib/proctoring/useOnline';
-import { requestDevice, mediaProblemText, slowConnection, type MediaProblem } from '@/lib/proctoring/devices';
+import { canGoWithout, requestDevice, mediaProblemText, slowConnection, type MediaProblem } from '@/lib/proctoring/devices';
 import { useAudioLevel } from '@/lib/hooks/mentee/useAudioLevel';
 import {
   answered, cannotRecordReason, isRecorded, typedAllowed, type TypedReason,
@@ -42,7 +42,7 @@ import {
 
 /** Shown above a typed stand-in for a recording: why they are typing. */
 const TYPING_BECAUSE: Record<TypedReason, string> = {
-  no_camera: 'There’s no camera on this device.',
+  no_camera: 'Your camera isn’t available.',
   no_mic: 'Your microphone isn’t working.',
   cannot_record: 'This browser can’t record.',
   chose_to_type: '',
@@ -125,15 +125,16 @@ export function AssessmentRunner({
   const [serverLeaves, setServerLeaves] = useState(0);
   /*
    * Wanted vs required. A recorded question may be typed instead unless it says
-   * otherwise, so a camera or mic is only REQUIRED by proctoring or by a
-   * question that must be recorded. Everyone with a camera or mic still uses
-   * it; somebody without one types those answers rather than being turned away.
+   * otherwise, so a camera or mic is only REQUIRED by a question that must be
+   * recorded. Proctoring wants the camera too, but a missing or broken one
+   * doesn't stop them: it is logged for the reviewers. The screen share is
+   * what proctoring always requires.
    */
   const mustRecordVideo = questions.some((q) => q.type === 'video' && !typedAllowed(q));
   const mustRecordAudio = questions.some((q) => q.type === 'audio' && !typedAllowed(q));
   const anyTypable = questions.some((q) => typedAllowed(q));
   const cameraWanted = proctored || hasVideo;
-  const cameraRequired = proctored || mustRecordVideo;
+  const cameraRequired = mustRecordVideo;
   const micWanted = hasVideo || hasAudio;
   const micRequired = mustRecordVideo || mustRecordAudio;
   const needsSetup = cameraWanted || micWanted;
@@ -192,6 +193,8 @@ export function AssessmentRunner({
   const [timeNote, setTimeNote] = useState<string | null>(null);
   // What setup found, and what the attempt runs with.
   const [devices, setDevices] = useState<{ camera: DeviceState; mic: DeviceState }>({ camera: null, mic: null });
+  /** How often each device was asked for and blocked (see canGoWithout). */
+  const [blocked, setBlocked] = useState({ camera: 0, mic: 0 });
   const [asking, setAsking] = useState(false);
   const [sessionCamera, setSessionCamera] = useState(false);
   const [micOk, setMicOk] = useState(true);
@@ -243,12 +246,12 @@ export function AssessmentRunner({
   const proctor = useProctor({
     // The private link stands in for a session id: these endpoints are keyed on it.
     sessionId: attempt ? token : null,
-    // Watched when the attempt runs with a camera (proctoring, or video
-    // answers on a device that has one).
-    active: attempt && sessionCamera,
+    // Watched when it is proctored, with or without a camera, or when video
+    // answers run on a device that has one.
+    active: attempt && (proctored || sessionCamera),
     videoRef,
     cameraRequired: sessionCamera,
-    cameraSnapshots: proctored,
+    cameraSnapshots: proctored && sessionCamera,
     screenStream: proctored && !previewing ? screen.stream : null,
     currentQuestionId: focusedId,
     transport: proctorApi,
@@ -274,15 +277,8 @@ export function AssessmentRunner({
   const saveDraft = draftSaves.save;
   const clearDraft = draftSaves.clear;
   useEffect(() => { logRef.current = proctor.log; }, [proctor.log]);
-  // Submitted for leaving: kept for this tab so the page can say why after it reloads.
-  const [leftOut, setLeftOut] = useState<LeaveEnd | null>(() => {
-    const v = typeof window !== 'undefined' ? window.sessionStorage.getItem(`${posKey}.leftOut`) : null;
-    return v === 'away_too_long' || v === 'left_again' ? v : v ? 'left_again' : null;
-  });
-  const markLeftOut = (why: LeaveEnd) => { setLeftOut(why); try { window.sessionStorage.setItem(`${posKey}.leftOut`, why); } catch { /* private mode */ } };
-  const submitRef = useRef<(o?: { auto?: boolean; force?: boolean; left?: boolean }) => Promise<void>>(async () => { });
-  // Every rule of a proctored attempt and every cover they can meet: one warning
-  // for leaving, then it is submitted with what they have.
+  // Every rule of a proctored attempt and every cover they can meet. Leaving
+  // warns them and is recorded; it never submits.
   const guard = useExamGuard({
     noun: 'assessment',
     active: answering,
@@ -295,12 +291,12 @@ export function AssessmentRunner({
     preview: previewing,
     watermark: previewing ? 'The applicant’s name' : applicantName,
     onRecoverCamera: () => recoverCamera(),
-    onEnd: (why) => {
-      markLeftOut(why);
-      // Offline: nothing can be sent. This is called again until it gets through,
-      // and the server ends it from its own log if they reopen it instead.
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      void submitRef.current({ force: true, left: true });
+    onWithoutCamera: cameraRequired ? undefined : () => {
+      camRef.current?.getTracks().forEach((t) => t.stop());
+      camRef.current = null;
+      setCamStream(null);
+      setSessionCamera(false);
+      proctor.log('camera_unavailable', { problem: 'stopped' });
     },
   });
 
@@ -406,6 +402,7 @@ export function AssessmentRunner({
     setupRef.current = stream;
     setSetupStream(stream);
     setDevices(found);
+    setBlocked((n) => ({ camera: n.camera + (found.camera === 'denied' ? 1 : 0), mic: n.mic + (found.mic === 'denied' ? 1 : 0) }));
     setAsking(false);
     // Names show only once a device was allowed; list them for "use another".
     if (cameraWanted) setCameras(await listDevices('videoinput'));
@@ -451,7 +448,6 @@ export function AssessmentRunner({
     try {
       const res = await publicApi.startAssessment(token, browserCapabilities());
       if (res.serverNow) skewRef.current = Date.parse(res.serverNow) - Date.now();
-      if (res.endedReason) { markLeftOut(res.endedReason); onChanged(); return false; }
       if (res.status !== 'in_progress') { toast.message('Time is up. Your saved answers were submitted.'); onChanged(); return false; }
       setDeadlineAt(res.deadlineAt);
       setServerLeaves(res.leaves || 0);
@@ -469,7 +465,7 @@ export function AssessmentRunner({
     if (proctored && extendedScreen === true) { toast.error('Disconnect your second screen to start.'); return; }
     const video = camSkipped ? [] : (setupRef.current?.getVideoTracks() ?? []);
     if (cameraRequired && !video.length) { toast.error('Turn your camera on to start.'); return; }
-    if (cameraRequired && picture !== 'ok') { toast.error(pictureProblemText(picture) || 'Wait for your camera picture to appear.'); return; }
+    if (video.length > 0 && picture !== 'ok') { toast.error(pictureProblemText(picture) || 'Wait for your camera picture to appear.'); return; }
     if (micRequired && devices.mic !== 'ok') { toast.error(mediaProblemText('mic', (devices.mic || 'unknown') as MediaProblem)); return; }
     if (micRequired && !micHeard) { toast.error('Say something so we can check your microphone picks you up.'); return; }
     // The session camera is the setup's own video track; the preview is only let
@@ -482,6 +478,9 @@ export function AssessmentRunner({
     setMicOk(!micWanted || (devices.mic === 'ok' && !micSkipped));
     if (proctored) await proctor.requestFullscreen(); // must ride this click
     if (await begin()) {
+      // What they had to do without, for the reviewers.
+      if (cameraWanted && !video.length) proctor.log('camera_unavailable', { problem: devices.camera === 'ok' ? picture : devices.camera });
+      if (micWanted && (devices.mic !== 'ok' || micSkipped)) proctor.log('mic_unavailable', { problem: devices.mic === 'ok' ? 'not_heard' : devices.mic });
       setupRef.current?.getAudioTracks().forEach((t) => t.stop());
       if (camSkipped) setupRef.current?.getVideoTracks().forEach((t) => t.stop());
       setupRef.current = null;
@@ -542,7 +541,7 @@ export function AssessmentRunner({
 
 
   // ── Submit ─────────────────────────────────────────────────────────────────
-  const submit = async ({ auto = false, force = false, left = false }: { auto?: boolean; force?: boolean; left?: boolean } = {}) => {
+  const submit = async ({ auto = false, force = false }: { auto?: boolean; force?: boolean } = {}) => {
     if (submittingRef.current) return;
     if (!auto && !force) {
       const gaps = questions.filter((q) => q.required && !answered(q, answers[q.id], takeOf(q.id))).map((q) => q.id);
@@ -572,7 +571,7 @@ export function AssessmentRunner({
         return;
       }
       await proctor.flush();
-      await publicApi.submitAssessment(token, answersRef.current, { leftPage: left });
+      await publicApi.submitAssessment(token, answersRef.current);
       guard.clear();
       autoRetryAt.current = 0;
       clearDraft();
@@ -580,7 +579,7 @@ export function AssessmentRunner({
       screen.stop();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
       setPhase('done');
-      if (!left) toast.success('Assessment submitted');
+      toast.success('Assessment submitted');
       if (unsent.length) void uploads.flush(token);
       onChanged();
     } catch (e) {
@@ -589,12 +588,10 @@ export function AssessmentRunner({
       // The clock tries again by itself, but not every second.
       if (auto) autoRetryAt.current = Date.now() + 15_000;
       if (/time is up|already submitted/i.test(msg)) { toast.message(msg); setPhase('done'); onChanged(); return; }
-      if (!left) toast.error(msg); // the cover already says it is being sent, and tries again
+      toast.error(msg);
       setPhase('answering');
     }
   };
-
-  useEffect(() => { submitRef.current = submit; });
 
   // ── Header bits shared by every phase ──────────────────────────────────────
   const meta = (
@@ -624,12 +621,6 @@ export function AssessmentRunner({
         {title}
         {meta}
         <div className="mt-4">
-          {(submitted || phase === 'done') && leftOut && (
-            <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-              <span>Your assessment was submitted automatically because {LEAVE_END_TEXT[leftOut]}. The answers you gave up to then were saved and will be reviewed.</span>
-            </div>
-          )}
           {submitted || phase === 'done' ? (
             <p className="inline-flex items-center gap-1.5 text-sm text-emerald-700">
               <CheckCircle2 className="w-4 h-4" /> Submitted{submission?.submittedAt ? ` · ${fmt(submission.submittedAt)}` : ''}.
@@ -666,6 +657,7 @@ export function AssessmentRunner({
     hasVideo,
     hasAudio,
     anyTypable,
+    mustRecord: mustRecordVideo || mustRecordAudio,
     oneSitting,
     needsCheck: needsSetup,
     dueAt: assessmentDeadline,
@@ -706,12 +698,20 @@ export function AssessmentRunner({
     const camReady = !camSkipped && !!setupStream?.getVideoTracks().length;
     const micReady = devices.mic === 'ok' && !micSkipped;
     const pictureOk = camReady && picture === 'ok';
-    const cameraPass = !cameraWanted || pictureOk || (!cameraRequired && (camSkipped || (!asking && !setupStream?.getVideoTracks().length)));
-    const micPass = !micWanted || (micReady && micHeard) || (!micRequired && (micSkipped || (!asking && devices.mic !== 'ok')));
+    // A device that isn't there passes by itself; one that is there but blocked,
+    // busy or broken is passed over only when they say so.
+    const cameraPass = !cameraWanted || pictureOk || (!cameraRequired && (camSkipped || devices.camera === 'not_found'));
+    const micPass = !micWanted || (micReady && micHeard) || (!micRequired && (micSkipped || devices.mic === 'not_found'));
+    const camProblem = devices.camera && devices.camera !== 'ok' ? devices.camera : null;
+    const micProblem = devices.mic && devices.mic !== 'ok' ? devices.mic : null;
+    const maySkipCam = !cameraRequired && !camSkipped && !asking
+      && (camProblem ? camProblem !== 'not_found' && canGoWithout(camProblem, blocked.camera) : camReady && (picture === 'blank' || picture === 'frozen'));
+    const maySkipMic = !micRequired && !micSkipped && !asking && !!micProblem && micProblem !== 'not_found' && canGoWithout(micProblem, blocked.mic);
     const screensPass = !proctored || extendedScreen !== true;
     const checkPass = previewing || (!asking && cameraPass && micPass && screensPass);
     const screenPass = screen.live && screensPass;
-    const typingFallback = !previewing && !asking && ((cameraWanted && !camReady && !cameraRequired) || (micWanted && !micReady && !micRequired));
+    const noCam = !previewing && cameraWanted && !camReady && cameraPass;
+    const noMic = !previewing && micWanted && !micReady && micPass;
 
     const canGo = step === 'rules' ? agreed : step === 'check' ? checkPass : screenPass;
     const picker = (device: 'camera' | 'mic', options: DeviceOption[]) => (options.length > 1 ? (
@@ -800,8 +800,8 @@ export function AssessmentRunner({
                     {devices.camera && devices.camera !== 'ok' && <p className="mt-0.5 text-xs text-slate-600">{mediaProblemText('camera', devices.camera)}</p>}
                     {camReady && (picture === 'blank' || picture === 'frozen') && <p className="mt-0.5 text-xs text-slate-600">{pictureProblemText(picture)}</p>}
                     {!camSkipped && picker('camera', cameras)}
-                    {!cameraRequired && camReady && (picture === 'blank' || picture === 'frozen') && (
-                      <button type="button" onClick={() => setCamSkipped(true)} className="mt-2 text-xs font-medium text-brand-700 hover:text-brand-800">Continue without the camera</button>
+                    {maySkipCam && (
+                      <button type="button" onClick={() => setCamSkipped(true)} className="mt-2 text-xs font-medium text-brand-700 hover:text-brand-800">My camera doesn&apos;t work. Continue without it</button>
                     )}
                   </CheckRow>
                 )}
@@ -813,6 +813,9 @@ export function AssessmentRunner({
                     detail={previewing ? 'we can hear you' : asking && !devices.mic ? 'turning on…' : micSkipped ? 'you will type instead' : devices.mic && devices.mic !== 'ok' ? 'not working' : micHeard ? 'we can hear you' : 'say something'}
                   >
                     {devices.mic && devices.mic !== 'ok' && <p className="mt-0.5 text-xs text-slate-600">{mediaProblemText('mic', devices.mic)}</p>}
+                    {maySkipMic && (
+                      <button type="button" onClick={() => setMicSkipped(true)} className="mt-2 text-xs font-medium text-brand-700 hover:text-brand-800">My microphone doesn&apos;t work. I&apos;ll type my spoken answers</button>
+                    )}
                     {devices.mic === 'ok' && !micSkipped && (
                       <>
                         <div className="mt-2 flex items-center gap-2">
@@ -859,10 +862,13 @@ export function AssessmentRunner({
                 <RotateCcw className="h-4 w-4" />Check again
               </button>
             )}
-            {typingFallback && (
+            {(noCam || noMic) && (
               <p className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 p-3.5 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
                 <Keyboard className="mt-0.5 h-4 w-4 shrink-0" />
-                You can still take it. The questions you can&apos;t record will ask you to type your answer instead, and the reviewers will see they were typed.
+                <span>
+                  You can continue without a {noCam && noMic ? 'camera or microphone' : noCam ? 'camera' : 'microphone'}, and the reviewers will see that.
+                  {(noMic || (noCam && hasVideo)) && ' Questions you can’t record will ask you to type your answer instead.'}
+                </span>
               </p>
             )}
           </div>
@@ -881,7 +887,7 @@ export function AssessmentRunner({
               <ScreenShareStep screen={screen} tone="light" />
               <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-card p-4 text-sm text-slate-600">
                 <Maximize2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-                <span>When you press Begin, the assessment opens in fullscreen{timed ? ' and the clock starts' : ''}. Stay in fullscreen and keep your camera and screen sharing on until you submit.</span>
+                <span>When you press Begin, the assessment opens in fullscreen{timed ? ' and the clock starts' : ''}. Stay in fullscreen and keep your {previewing || camReady ? 'camera and screen sharing' : 'screen sharing'} on until you submit.</span>
               </div>
               <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-card p-4 text-sm text-slate-600">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
@@ -1074,8 +1080,8 @@ export function AssessmentRunner({
               <p className="text-xs text-slate-500 tabular-nums">{total - unansweredCount} answered</p>
             </div>
             {proctored && (
-              <span title="Camera and screen are being recorded" className={`hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium md:inline-flex ${guard.leaves ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200' : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>
-                <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />Proctored{guard.leaves ? ` · left ${guard.leaves} of ${LEAVE_LIMIT}` : ''}
+              <span title={sessionCamera || previewing ? 'Camera and screen are being recorded' : 'Your screen is being recorded'} className={`hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium md:inline-flex ${guard.leaves ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200' : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>
+                <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />Proctored{guard.leaves ? ` · ${leftTimes(guard.leaves)}` : ''}
               </span>
             )}
             {remaining !== null ? <ExamTimer remaining={remaining} total={assessment.timeLimitMins} /> : (

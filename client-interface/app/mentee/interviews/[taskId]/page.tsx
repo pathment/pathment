@@ -15,7 +15,7 @@ import {
   ScreenShareStep, DeviceProblemNotice, UploadProblemDialog, ConnectionBanner, browserCapabilities, deviceProblemFor,
 } from '@/components/proctoring/ProctorUI';
 import { useExamGuard } from '@/components/proctoring/useExamGuard';
-import { LEAVE_END_TEXT, LEAVE_LIMIT, LEAVE_RULE_TEXT, type LeaveEnd } from '@/lib/proctoring/leaving';
+import { LEAVE_RULE_TEXT, leftTimes } from '@/lib/proctoring/leaving';
 import { useSecondScreen } from '@/lib/proctoring/checks';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useOfflineSave, readUnsent } from '@/lib/proctoring/useOfflineSave';
@@ -166,9 +166,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
   // Full proctoring: the same rules and covers as an intake assessment.
   const { user } = useAuth();
   const secondScreen = useSecondScreen();
-  const [leaving, setLeaving] = useState<{ leaves: number; endedReason: LeaveEnd | null }>({ leaves: 0, endedReason: null });
-  const [leftOut, setLeftOut] = useState<LeaveEnd | null>(null);
-  const endRef = useRef<() => void>(() => { });
+  const [serverLeaves, setServerLeaves] = useState(0);
   const guard = useExamGuard({
     noun: 'interview',
     active: phase === 'active',
@@ -177,15 +175,9 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
     proctor,
     screen,
     attemptId: sessionId ? `interview.${sessionId}` : null,
-    initialLeaves: leaving.leaves,
-    initialEnd: leaving.endedReason,
+    initialLeaves: serverLeaves,
     watermark: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email : null,
     onRecoverCamera: () => recoverCamera(),
-    onEnd: (why) => {
-      setLeftOut(why);
-      // Offline: called again until it gets through.
-      if (typeof navigator === 'undefined' || navigator.onLine !== false) endRef.current();
-    },
   });
 
   // Answers are kept on the device until the server has them (offline, a crash, a power cut).
@@ -576,7 +568,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
       const res: any = await interviewApi.startInterview(taskId, browserCapabilities());
       const session = res?.data?.session;
       setSessionId(session?.id);
-      setLeaving({ leaves: session?.leaves || 0, endedReason: session?.endedReason || null });
+      setServerLeaves(session?.leaves || 0);
       const startedAt = session?.startedAt || sessionStartedAt;
       setSessionStartedAt(startedAt || null);
       finishingRef.current = false;
@@ -642,7 +634,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
    * the page keeps trying in the background, which the server accepts for a
    * short while after submit.
    */
-  const finish = async ({ force = false, left = false }: { force?: boolean; left?: boolean } = {}) => {
+  const finish = async ({ force = false }: { force?: boolean } = {}) => {
     if (!sessionId || finishingRef.current) return;
     finishingRef.current = true;
     setUploadProblem(null);
@@ -669,13 +661,11 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
       setPhase('done');
       if (unsent.length) void uploads.flush(sessionId);
     } catch (e: any) {
-      if (!left) toast.error(extractApiErrorMessage(e, 'Could not submit the interview'));
+      toast.error(extractApiErrorMessage(e, 'Could not submit the interview'));
       finishingRef.current = false;
       setPhase('active');
     }
   };
-
-  useEffect(() => { endRef.current = () => void finish({ force: true, left: true }); });
 
   // Cleanup media on unmount.
   useEffect(() => () => {
@@ -727,11 +717,6 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
           </div>
           <h1 className="text-xl font-semibold text-slate-100">Interview submitted</h1>
           <p className="text-slate-400 mt-2">Nice work. {interviewerName}&apos;s done. Your mentor will review your answers and share feedback on your task page.</p>
-          {leftOut && (
-            <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-left text-sm text-amber-200">
-              It was submitted automatically because {LEAVE_END_TEXT[leftOut]}. The answers you gave up to then are included.
-            </p>
-          )}
           {uploads.unsent > 0 && (
             <p className="mt-3 inline-flex items-center gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
               <Loader2 className="w-4 h-4 animate-spin" />Still sending {uploads.unsent} recording{uploads.unsent === 1 ? '' : 's'}. Keep this page open a moment.
@@ -895,7 +880,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
           className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ${proctor.focusLosses ? 'bg-amber-500/15 text-amber-300' : 'bg-slate-800 text-slate-400'}`}
         >
           <Eye className="w-3.5 h-3.5" />Proctored{screenRequired
-            ? guard.leaves > 0 && <span className="tabular-nums">· left {guard.leaves} of {LEAVE_LIMIT}</span>
+            ? guard.leaves > 0 && <span className="tabular-nums">· {leftTimes(guard.leaves)}</span>
             : proctor.focusLosses > 0 && <span className="tabular-nums">· {proctor.focusLosses}</span>}
         </div>
       </div>

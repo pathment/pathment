@@ -171,7 +171,7 @@ export function VideoAnswer({
             <p className={`inline-flex items-center gap-1.5 text-xs ${t.saved}`}><CheckCircle2 className="h-3.5 w-3.5" />Saved</p>
           ) : (
             <p className={`inline-flex items-center gap-2 text-xs ${t.failed}`}>
-              <AlertTriangle className="h-3.5 w-3.5" />Your {noun} didn&apos;t send.
+              <AlertTriangle className="h-3.5 w-3.5" />{`Your ${noun} didn’t send.`}
               <button type="button" onClick={onRetry} className="rounded-md bg-amber-600 px-2 py-0.5 font-medium text-white hover:bg-amber-700">Try again</button>
             </p>
           )

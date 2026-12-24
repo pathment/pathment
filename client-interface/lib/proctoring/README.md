@@ -14,7 +14,7 @@ The package knows nothing about any host. A host gives it a **transport**, the p
 
 ### While an attempt runs
 
-- **Camera.** Snapshots are taken at random moments, about every 25 s. If the camera goes off, the questions are covered (`CameraOffOverlay`) until it's back.
+- **Camera.** Snapshots are taken at random moments, about every 25 s. If the camera goes off, the questions are covered (`CameraOffOverlay`) until it's back. A host that passes `onWithoutCamera` (intake assessments) lets them continue without it once a retry has failed; that is logged as `camera_unavailable`.
 - **Entire screen.** Only a whole-monitor share is accepted, and screen snapshots are taken at random moments. When the candidate leaves the tab or window, the screen is captured on the spot. If sharing stops, the questions are covered (`ScreenOffOverlay`).
 - **Fullscreen.** `fullscreen: 'required'`:
   - Esc is locked (Chrome and Edge), so leaving needs a press-and-hold.
@@ -24,9 +24,8 @@ The package knows nothing about any host. A host gives it a **transport**, the p
   - `'track'` only logs, and `'off'` ignores fullscreen.
 - **A covered camera.** If the picture goes black, the questions are covered until it shows something. A frozen picture and a virtual camera (OBS and similar) are logged.
 - **Lockdown** (`useExamLockdown`). Copy, cut, paste, drag, right-click and shortcuts are refused and logged. The page goes blank the moment it loses focus, so a snipping tool finds nothing to capture, and a screenshot key covers the questions.
-- **Leaving** (`leaving.ts`). One warning. The second leave submits the attempt, and so does staying away for 30 seconds, even the first time. Another tab, another app, a refresh and closing the page all count.
-  - Reopening a closed page is allowed within 2 minutes, because the camera and screen have to be set up again.
-  - The count is kept on the device, and the server counts from its own log (`rules.leaveVerdict`) when an attempt is reopened, so another device does not start it over.
+- **Leaving** (`leaving.ts`). Never ends the attempt. Every time they come back they get a warning with how long they were away and how many times they have left. Another tab, another app, a refresh and closing the page all count, and each leave and its length is logged.
+  - The count is kept on the device, and the server counts from its own log (`rules.countLeaves`) when an attempt is reopened, so another device does not start it over.
   - A crash or a power cut is not a leave. The reviewer sees the gap.
 - **One screen.** A second monitor covers the questions. Only Chrome and Edge can report one, so full proctoring needs either of them.
 - **Watermark.** The candidate's name, faint, across the page.
@@ -41,7 +40,7 @@ The package knows nothing about any host. A host gives it a **transport**, the p
 
 | What happens | What the package does |
 | --- | --- |
-| **No camera or mic, or one that's blocked or busy** | Camera and mic are asked for separately (`requestDevice`), and a failure says which device and what to do (`mediaProblemText`: blocked, not found, in use, needs https). In intake assessments a recorded question can be typed instead unless it sets `config.allowTyped: false`; the answer carries `typedInstead` and `typedReason` and the reviewer sees it. |
+| **No camera or mic, or one that's blocked or busy** | Camera and mic are asked for separately (`requestDevice`), and a failure says which device and what to do (`mediaProblemText`: blocked, not found, in use, needs https). In intake assessments a recorded question can be typed instead unless it sets `config.allowTyped: false`; the answer carries `typedInstead` and `typedReason` and the reviewer sees it. A proctored intake assessment can also be started without a camera: a missing one passes by itself, a busy or broken one when they say so, and a blocked one only after a second check (`canGoWithout`). The reviewer sees which device was missing and why. |
 | **Connection lost** | The candidate keeps answering, and an offline banner (`ConnectionBanner`) says so. Answers are saved on the device (`useOfflineSave`) and sent when the connection is back; events wait the same way. The drop and its length are logged. |
 | **Crash, closed tab, power cut** | Unsent answers and events stay on the device (localStorage) and go out the next time the attempt opens. The clock lives on the host's server, so it kept running. Every opening is logged, and on the same device we also know how long they were away. |
 | **Reopened on another device** | The second opening is logged, so the reviewer still sees that they came back. |
@@ -50,6 +49,7 @@ The package knows nothing about any host. A host gives it a **transport**, the p
 
 `ProctorSummary` shows:
 - **Low, medium or high risk,** and a timeline of what happened with the camera and screen pictures taken nearest each moment (`review.ts` holds the rule, and the screen shows it).
+- **Leaving in numbers:** how many times they left, how many times they came back, the total time away and the longest.
 - **Interruptions:** coming back after closing the page (with time away), going offline (with how long), and leaving fullscreen (with how long).
 - **Flags in words:** for example "Left the tab · 2" or "Paste blocked · 1".
 - **Every snapshot,** marked as webcam or screen.
@@ -116,9 +116,9 @@ const proctor = useProctor({
 const guard = useExamGuard({
   noun: 'exam', active: running, proctored: true, cameraRequired: true, proctor, screen,
   attemptId: attempt ? `exam.${attempt.id}` : null, watermark: candidateName,
-  initialLeaves: started.leaves, initialEnd: started.endedReason, // rules.sessionLeaving(attempt), from your start endpoint
+  initialLeaves: started.leaves, // rules.sessionLeaving(attempt), from your start endpoint
   onRecoverCamera: reopenCamera,
-  onEnd: () => submit({ evenIfUnfinished: true }), // called again until it gets through
+  onWithoutCamera: carryOnWithoutIt, // optional: leave it out when the camera is required
 });
 const saves = useOfflineSave({
   storageKey: attempt ? `exam.${attempt.id}` : null,

@@ -23,7 +23,7 @@ import {
   ScreenShareStep, DeviceProblemNotice, UploadProblemDialog, ConnectionBanner, browserCapabilities, deviceProblemFor,
 } from '@/components/proctoring/ProctorUI';
 import { useExamGuard } from '@/components/proctoring/useExamGuard';
-import { LEAVE_END_TEXT, LEAVE_LIMIT, LEAVE_RULE_TEXT, type LeaveEnd } from '@/lib/proctoring/leaving';
+import { LEAVE_RULE_TEXT, leftTimes } from '@/lib/proctoring/leaving';
 import { useSecondScreen } from '@/lib/proctoring/checks';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useOfflineSave, readUnsent } from '@/lib/proctoring/useOfflineSave';
@@ -123,9 +123,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
   // Full proctoring: the same rules and covers as an intake assessment.
   const { user } = useAuth();
   const secondScreen = useSecondScreen();
-  const [leaving, setLeaving] = useState<{ leaves: number; endedReason: LeaveEnd | null }>({ leaves: 0, endedReason: null });
-  const [leftOut, setLeftOut] = useState<LeaveEnd | null>(null);
-  const endRef = useRef<() => void>(() => { });
+  const [serverLeaves, setServerLeaves] = useState(0);
   const guard = useExamGuard({
     noun: 'quiz',
     active: phase === 'active',
@@ -134,15 +132,9 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
     proctor,
     screen,
     attemptId: sessionId ? `quiz.${sessionId}` : null,
-    initialLeaves: leaving.leaves,
-    initialEnd: leaving.endedReason,
+    initialLeaves: serverLeaves,
     watermark: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email : null,
     onRecoverCamera: () => recoverCamera(),
-    onEnd: (why) => {
-      setLeftOut(why);
-      // Offline: called again until it gets through.
-      if (typeof navigator === 'undefined' || navigator.onLine !== false) endRef.current();
-    },
   });
   const online = useOnline();
 
@@ -331,11 +323,11 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
   // ── Start / resume ───────────────────────────────────────────────────────────
   const startQuiz = async () => {
     try {
-      const res: { data: { session?: { id: string; startedAt?: string; leaves?: number; endedReason?: LeaveEnd | null } } } = await quizApi.startQuiz(taskId, browserCapabilities());
+      const res: { data: { session?: { id: string; startedAt?: string; leaves?: number } } } = await quizApi.startQuiz(taskId, browserCapabilities());
       const session = res?.data?.session;
       if (!session?.id) throw new Error('No session returned');
       setSessionId(session.id);
-      setLeaving({ leaves: session.leaves || 0, endedReason: session.endedReason || null });
+      setServerLeaves(session.leaves || 0);
       const startedAt = session.startedAt || data?.state.sessionStartedAt || new Date().toISOString();
       setSessionStartedAt(startedAt);
       const resume = Math.min(Math.max(0, data?.state.currentPosition ?? 0), Math.max(0, questions.length - 1));
@@ -387,7 +379,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
    * it (`auto`) or they choose to (`force`), the quiz is submitted and the page
    * keeps trying, which the server accepts for a short while after submit.
    */
-  const submit = async ({ auto = false, force = false, confirmed = false, left = false }: { auto?: boolean; force?: boolean; confirmed?: boolean; left?: boolean } = {}) => {
+  const submit = async ({ auto = false, force = false, confirmed = false }: { auto?: boolean; force?: boolean; confirmed?: boolean } = {}) => {
     if (!sessionId || submittingRef.current) return;
     if (!auto && !force && !confirmed) {
       const blanks = questions.filter((qq) => qq.required && !isAnswered(qq)).length;
@@ -425,13 +417,11 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
       setPhase('done');
       if (unsent.length) void uploads.flush(sessionId);
     } catch (e) {
-      if (!left) toast.error(extractApiErrorMessage(e, 'Could not submit the quiz'));
+      toast.error(extractApiErrorMessage(e, 'Could not submit the quiz'));
       submittingRef.current = false;
       setPhase('active');
     }
   };
-
-  useEffect(() => { endRef.current = () => void submit({ force: true, left: true }); });
 
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -473,14 +463,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
   // ── Done ─────────────────────────────────────────────────────────────────────
   if (phase === 'done' && result) {
     return (
-      <>
-        {leftOut && (
-          <p role="status" className="mx-auto mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />This quiz was submitted automatically because {LEAVE_END_TEXT[leftOut]}. The answers you gave up to then are included.
-          </p>
-        )}
-        <ResultScreen result={result} onBack={backToTask} unsent={uploads.unsent} />
-      </>
+      <ResultScreen result={result} onBack={backToTask} unsent={uploads.unsent} />
     );
   }
 
@@ -655,9 +638,9 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
               </div>
               <div className="flex items-center gap-2">
                 {screenRequired && (
-                  <span title={`Proctored${guard.leaves ? ` · left the page ${guard.leaves} of ${LEAVE_LIMIT}` : ''}`}
+                  <span title={`Proctored${guard.leaves ? ` · ${leftTimes(guard.leaves)}` : ''}`}
                     className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg ${guard.leaves ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
-                    <Eye className="w-3.5 h-3.5" />Proctored{guard.leaves > 0 && <span className="tabular-nums">· left {guard.leaves} of {LEAVE_LIMIT}</span>}
+                    <Eye className="w-3.5 h-3.5" />Proctored{guard.leaves > 0 && <span className="tabular-nums">· {leftTimes(guard.leaves)}</span>}
                   </span>
                 )}
                 {remaining !== null && (

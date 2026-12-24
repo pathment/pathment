@@ -5,8 +5,8 @@ const path = require('node:path');
 const ts = require('typescript');
 
 /**
- * Leaving a proctored attempt: one warning, the second leave submits, and a
- * long absence submits the first time. The same guard runs assessments,
+ * Leaving a proctored attempt: a warning every time they come back, never an
+ * automatic submit, and every leave measured for the reviewer. The same guard runs assessments,
  * quizzes and interviews, and the reviewer reads the result as a timeline.
  */
 const root = path.resolve(__dirname, '..');
@@ -17,25 +17,28 @@ function load(file) {
   new Function('require', 'module', 'exports', js)((id) => (id.startsWith('@/') ? load(`${id.slice(2)}.ts`) : require(id)), mod, mod.exports);
   return mod.exports;
 }
-const leaving = load('lib/proctoring/leaving.ts');
+const devices = load('lib/proctoring/devices.ts');
 const review = load('lib/proctoring/review.ts');
 
-test('one short leave is a warning; the second, or a long one, ends it', () => {
-  assert.equal(leaving.leaveEnds(1, 5000), null);
-  assert.equal(leaving.leaveEnds(2, 0), 'left_again');
-  assert.equal(leaving.leaveEnds(1, 30_000), 'away_too_long');
+test('nothing submits an attempt because they left', () => {
+  for (const f of ['lib/proctoring/useExamLockdown.ts', 'components/proctoring/useExamGuard.tsx', 'components/apply/AssessmentRunner.tsx', 'app/mentee/quizzes/[taskId]/page.tsx', 'app/mentee/interviews/[taskId]/page.tsx']) {
+    assert.doesNotMatch(read(f), /onEnd: \(why|leftPage|auto_submitted/, f);
+  }
+  assert.match(read('components/proctoring/useExamGuard.tsx'), /lock\.awayOpen\) cover = <LeftOverlay/);
 });
 
-test('reopening a refreshed page gets time to set the camera and screen up again', () => {
-  assert.equal(leaving.leaveEnds(1, 60_000, true), null);
-  assert.equal(leaving.leaveEnds(1, 120_000, true), 'away_too_long');
-  assert.equal(leaving.leaveEnds(2, 1000, true), 'left_again');
+test('a missing or broken device is passed over, a blocked one only after checking again', () => {
+  for (const p of ['not_found', 'in_use', 'unknown']) assert.equal(devices.canGoWithout(p, 0), true, p);
+  assert.equal(devices.canGoWithout('denied', 1), false);
+  assert.equal(devices.canGoWithout('denied', 2), true);
 });
 
-test('the server and the browser hold the same numbers', () => {
-  const server = fs.readFileSync(path.join(root, '../server/src/proctoring/rules.js'), 'utf8');
-  assert.match(server, /LEAVING = \{ limit: 2, longAwayMs: 30 \* 1000, reopenMs: 2 \* 60 \* 1000 \}/);
-  assert.deepEqual([leaving.LEAVE_LIMIT, leaving.LONG_AWAY_MS, leaving.REOPEN_MS], [2, 30_000, 120_000]);
+test('only an intake assessment lets a broken camera go, and the reviewer is told', () => {
+  const runner = read('components/apply/AssessmentRunner.tsx');
+  assert.match(runner, /onWithoutCamera: cameraRequired \? undefined/);
+  assert.match(runner, /active: attempt && \(proctored \|\| sessionCamera\)/, 'without a camera the rest must still be watched');
+  assert.equal(runner.match(/log\('camera_unavailable'/g).length, 2);
+  for (const f of ['app/mentee/quizzes/[taskId]/page.tsx', 'app/mentee/interviews/[taskId]/page.tsx']) assert.doesNotMatch(read(f), /onWithoutCamera/);
 });
 
 test('every host uses the one guard, and none hand-rolls the covers', () => {
@@ -65,6 +68,17 @@ test('one leave is one row, with how long and the nearest pictures', () => {
   assert.deepEqual(rows[0].photos.map((p) => p.url), ['cam', 'scr']);
 });
 
+test('leaving is totalled: how often, how often they came back, how long', () => {
+  const rows = review.buildTimeline([
+    { type: 'left_assessment', at: at(0) }, { type: 'returned_to_assessment', at: at(10), meta: { awayMs: 10_000 } },
+    { type: 'left_assessment', at: at(60) },
+    { type: 'returned_to_assessment', at: at(100), meta: { awayMs: 38_000, closed: true } }, // the server's guess
+    { type: 'returned_to_assessment', at: at(101), meta: { awayMs: 40_000, closed: true } }, // the browser's own
+    { type: 'left_assessment', at: at(200) }, // never came back
+  ], []);
+  assert.deepEqual(review.leaveTotals(rows), { left: 3, back: 2, awayMs: 50_000, longestMs: 40_000 });
+});
+
 test('risk follows the written rule', () => {
   const risk = (types) => review.attemptRisk(review.buildTimeline(types.map((type, i) => ({ type, at: at(i * 120) })), []));
   assert.equal(risk(['context_menu_blocked', 'copy_blocked', 'connection_lost']), 'low');
@@ -72,4 +86,8 @@ test('risk follows the written rule', () => {
   assert.equal(risk(['left_assessment']), 'medium');
   assert.equal(risk(['camera_covered', 'left_assessment', 'multiple_monitors']), 'high');
   assert.equal(risk(['auto_submitted_left_page']), 'high');
+  assert.equal(risk(['camera_unavailable']), 'low', 'a broken camera alone is not held against them');
+  const away = (awayMs) => review.attemptRisk(review.buildTimeline([{ type: 'left_assessment', at: at(0) }, { type: 'returned_to_assessment', at: at(500), meta: { awayMs } }], []));
+  assert.equal(away(20_000), 'medium');
+  assert.equal(away(120_000), 'high');
 });

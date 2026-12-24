@@ -55,8 +55,9 @@ placement. See migration 031/043.
   The client mirror is `lib/assessments/recorded.ts`. The runner asks for the camera and the mic
   separately, shows each one's state with a fix (`lib/proctoring/devices.ts`) and a mic level
   meter, and a question it can't record switches to a textarea; the answer carries
-  `typedInstead` + `typedReason`, shown to the reviewer as a badge. Proctoring still needs a
-  camera, and a question with typing switched off still needs a recording.
+  `typedInstead` + `typedReason`, shown to the reviewer as a badge. Proctoring wants a
+  camera but does not require one (a missing or broken one is logged as `camera_unavailable` for the
+  reviewer; the entire screen share is required), and a question with typing switched off still needs a recording.
 - **Slow connections.** Recordings upload in resumable pieces, are recorded smaller on a slow
   line, survive a reload in IndexedDB, and time running out while offline waits for the
   connection (the server finalises at the deadline from what was saved) instead of retrying the
@@ -110,8 +111,8 @@ An intake assessment is a proctoring host like a quiz or an interview
 they are not the same gate:
 
 - **The browser's own**, in `components/apply/AssessmentRunner.tsx`: `startFromSetup`
-  refuses to call `start` until a screen share is **live** and a camera track actually
-  exists. Support is not permission — a browser that *can* share a screen on a page where
+  refuses to call `start` until a screen share is **live**, and until a camera track actually
+  exists where an answer must be filmed. Support is not permission — a browser that *can* share a screen on a page where
   nobody granted it would still declare itself capable.
 - **The server's**, in `publicIntakeService.startAssessment`: it reads the capabilities the
   browser declared and refuses with the one that is missing named (`screen` or `video`)
@@ -128,10 +129,10 @@ interruptions totalled — opens, resumes, time away, time offline, time out of 
 which is what tells a power cut apart from a second browser. The raw log never leaves the
 server.
 
-Leaving has one warning. The second leave submits the attempt, and so does staying away
-for 30 seconds the first time. The browser enforces it live (`leftPage: true` on submit, so
-unfinished answers are accepted), and `startAssessment` decides again from the stored log when
-the link is reopened. An admin can delete an attempt's pictures from the applicant's review
+Leaving never ends the attempt. The applicant is warned each time they come back, with how
+long they were away, and the reviewer sees how many times they left, the total and longest
+time away, and each leave in the timeline. `startAssessment` returns the count from the stored
+log when the link is reopened. An admin can delete an attempt's pictures from the applicant's review
 (`DELETE /intake/assessment-submissions/:id/snapshots`); the log stays.
 
 Covered by `server/tests/unit/leaving-an-attempt.test.js`,
