@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PackageOpen, X } from 'lucide-react';
 import { type ChangelogEntry } from '@/lib/services/changelog-api';
+import { sanitizeHtml } from '@/lib/utils/richText';
+import { safeHref } from '@/lib/utils/url';
 import { useChangelogFeed } from '@/lib/hooks/shared/useChangelogFeed';
 import { useScrollLock } from '@/lib/hooks/useScrollLock';
 
@@ -88,10 +90,10 @@ export default function ChangelogMount({ role }: ChangelogMountProps) {
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{e.title}</p>
               <div
                 className="prose prose-sm dark:prose-invert max-w-none mt-1 text-slate-600 dark:text-slate-300"
-                dangerouslySetInnerHTML={{ __html: e.body }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(e.body) }}
               />
               {e.actionUrl && (
-                <a href={e.actionUrl} onClick={dismiss} className="inline-block mt-2 text-sm font-medium text-brand-600 hover:text-brand-700">
+                <a href={safeHref(e.actionUrl)} onClick={dismiss} className="inline-block mt-2 text-sm font-medium text-brand-600 hover:text-brand-700">
                   {e.actionLabel || 'Check it out'} →
                 </a>
               )}

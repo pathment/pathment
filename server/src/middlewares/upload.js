@@ -21,12 +21,11 @@ const allowedTypes = [
   'text/plain',
   'text/csv',
   'text/markdown',
-  // Images
+  // Images (SVG excluded — active web content)
   'image/jpeg',
   'image/png',
   'image/gif',
   'image/webp',
-  'image/svg+xml',
   // Video (demo recordings)
   'video/mp4',
   'video/quicktime',
@@ -61,23 +60,19 @@ const allowedTypes = [
   'application/x-7z-compressed',
   'application/gzip',
   'application/x-tar',
-  // Code files
-  'text/html',
+  // Data / stylesheet files (active HTML/JS/XML excluded)
   'text/css',
-  'text/javascript',
-  'application/javascript',
   'application/json',
-  'application/xml',
 ];
 
 // Extension fallback for when the browser sends a vague/wrong MIME type.
 const allowedExtensions = [
   '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv', '.md',
-  '.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg',
+  '.jpg', '.jpeg', '.png', '.gif', '.webp',
   '.mp4', '.mov', '.webm', '.avi', '.mkv', '.mpeg', '.mpg', '.3gp',
   '.mp3', '.wav', '.ogg', '.m4a', '.aac', '.amr', '.caf',
   '.zip', '.rar', '.7z', '.gz', '.tar',
-  '.html', '.css', '.js', '.json', '.xml',
+  '.css', '.json',
 ];
 
 // File filter: accept by MIME type OR by extension (handles inconsistent
@@ -156,7 +151,7 @@ const mediaOnlyFilter = (req, file, cb) => {
   const mime = String(file.mimetype || '');
 
   const looksLikeMedia =
-    mime.startsWith('image/') ||
+    (mime.startsWith('image/') && mime !== 'image/svg+xml') ||
     mime.startsWith('video/') ||
     ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.mp4', '.mov', '.webm', '.3gp', '.mkv'].includes(ext);
 

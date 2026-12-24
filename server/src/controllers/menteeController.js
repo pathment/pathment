@@ -144,6 +144,17 @@ const getAllMentees = catchAsync(async (req, res) => {
 const getMenteeById = catchAsync(async (req, res) => {
   const { id } = req.params;
 
+  const programScope = await authzService.adminProgramScope(req.user, {
+    assignments: req.loadAssignments ? await req.loadAssignments() : undefined,
+  });
+  if (Array.isArray(programScope) && programScope.length) {
+    const inScope = await models.Enrollment.findOne({
+      where: { menteeId: id, programId: { [Op.in]: programScope } },
+      attributes: ['id'],
+    });
+    if (!inScope) throw new NotFoundError('Mentee not found');
+  }
+
   const mentee = await models.User.findOne({
     where: { id, role: 'mentee' },
     attributes: ['id', 'firstName', 'lastName', 'email', 'profilePictureUrl', 'createdAt', 'lastLoginAt'],

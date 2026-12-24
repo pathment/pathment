@@ -158,11 +158,17 @@ class PullService {
     }
     out.pullConfig = config;
 
+    const sameHost = (() => {
+      if (!existing?.pullConfig?.url) return false;
+      try { return new URL(existing.pullConfig.url).host === new URL(config.url).host; }
+      catch { return false; }
+    })();
+
     if (config.auth === 'none') out.pullSecretEncrypted = null;
     else if (typeof data.pullSecret === 'string' && data.pullSecret.trim()) {
       if (data.pullSecret.length > 4000) throw new ValidationError('That credential is too long');
       out.pullSecretEncrypted = encrypt(data.pullSecret.trim());
-    } else if (!existing?.pullSecretEncrypted || existing.pullConfig?.auth !== config.auth) {
+    } else if (!existing?.pullSecretEncrypted || existing.pullConfig?.auth !== config.auth || !sameHost) {
       throw new ValidationError(config.auth === 'basic' ? 'Give the password' : config.auth === 'bearer' ? 'Give the token' : 'Give the header value');
     }
 
@@ -239,7 +245,13 @@ class PullService {
     let secret = typeof pullSecret === 'string' && pullSecret.trim() ? pullSecret.trim() : null;
     if (!secret && config.auth !== 'none' && connectionId) {
       const row = await models.SyncConnection.findOne({ where: { id: connectionId, archivedAt: null } });
-      secret = await this._secretOf(row);
+      const storedHost = (() => {
+        try { return row?.pullConfig?.url ? new URL(row.pullConfig.url).host : null; }
+        catch { return null; }
+      })();
+      if (storedHost && storedHost === new URL(config.url).host) {
+        secret = await this._secretOf(row);
+      }
     }
     if (!secret && config.auth !== 'none') throw new ValidationError('Give the credential to test with');
     try {

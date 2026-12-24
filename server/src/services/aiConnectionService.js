@@ -38,16 +38,22 @@ const PROVIDER_DEFAULT_MODEL = {
 };
 const FEATURES = ['summary', 'delay', 'atrisk', 'nudge', 'stall', 'coaching', 'feedback', 'roadmap', 'assessment', 'rag_embedding', 'rag_generation', 'rag_grounding', 'certificates'];
 
-const isAdmin = (user) => {
-  const caps = Array.isArray(user?.capabilities) && user.capabilities.length ? user.capabilities : [user?.role];
-  return caps.includes('admin');
-};
-// The scope a user manages: org (null) for admins, personal (their id) otherwise.
-const ownerFor = (user) => (isAdmin(user) ? null : user.id);
+const authzService = require('./authzService');
+const { PERMISSIONS } = require('../config/permissions');
+const outboundHttp = require('../utils/outboundHttp');
+
+// Workspace-scoped check: only org-level settings administrators manage
+// workspace-wide AI connections (ownerId = null). Never trust global user.role.
+async function isOrgAiAdmin(user) {
+  if (!user) return false;
+  return authzService.can(user, PERMISSIONS.SYSTEM_SETTINGS, { orgWide: true });
+}
+const ownerFor = async (user) => ((await isOrgAiAdmin(user)) ? null : user.id);
 const routingKey = (ownerId) => (ownerId ? `ai.routing:${ownerId}` : 'ai.routing');
 
 function encKey() {
-  const secret = process.env.AI_ENCRYPTION_KEY || process.env.JWT_SECRET || 'pathment-ai-default-secret';
+  const secret = process.env.AI_ENCRYPTION_KEY || process.env.JWT_SECRET;
+  if (!secret) throw new Error('AI_ENCRYPTION_KEY or JWT_SECRET must be set to encrypt AI keys');
   return crypto.createHash('sha256').update(secret).digest(); // 32 bytes
 }
 function encrypt(plain) {
@@ -72,7 +78,8 @@ const publicShape = (c) => ({
 class AIConnectionService {
   // ── owner-scoped CRUD ───────────────────────────────────────────────────
   async list(user) {
-    const rows = await models.AIConnection.findAll({ where: { ownerId: ownerFor(user) }, order: [['created_at', 'DESC']] });
+    const ownerId = await ownerFor(user);
+    const rows = await models.AIConnection.findAll({ where: { ownerId }, order: [['created_at', 'DESC']] });
     return rows.map(publicShape);
   }
 
@@ -83,15 +90,18 @@ class AIConnectionService {
     if (!key || !key.trim()) throw new ValidationError('An API key is required');
     if (provider === 'custom' && !baseUrl) throw new ValidationError('Custom providers need a base URL');
 
+    const resolvedBase = baseUrl ? outboundHttp.checkUrl(baseUrl) : (PROVIDER_BASE[provider] || null);
+    const ownerId = await ownerFor(user);
+
     const row = await models.AIConnection.create({
       provider,
       label: label.trim(),
       model: model || null,
-      baseUrl: baseUrl || PROVIDER_BASE[provider] || null,
+      baseUrl: resolvedBase,
       keyEncrypted: encrypt(key.trim()),
       keyMasked: maskKey(key.trim()),
       status: 'untested',
-      ownerId: ownerFor(user),
+      ownerId,
       createdBy: user.id
     });
     return publicShape(row);
@@ -101,7 +111,8 @@ class AIConnectionService {
   async _ownedRow(id, user) {
     const row = await models.AIConnection.findByPk(id);
     if (!row) throw new NotFoundError('Connection not found');
-    if (row.ownerId !== ownerFor(user)) throw new ForbiddenError('Not your connection');
+    const ownerId = await ownerFor(user);
+    if (row.ownerId !== ownerId) throw new ForbiddenError('Not your connection');
     return row;
   }
 
@@ -126,19 +137,26 @@ class AIConnectionService {
   async _probe(row) {
     try {
       const key = decrypt(row.keyEncrypted);
-      const base = row.baseUrl || PROVIDER_BASE[row.provider];
+      const base = outboundHttp.checkUrl(row.baseUrl || PROVIDER_BASE[row.provider]).replace(/\/$/, '');
       let url; let headers = {};
       if (row.provider === 'gemini') {
-        url = `${base}/models?key=${encodeURIComponent(key)}`;
+        url = `${base}/models`;
+        headers = { 'x-goog-api-key': key };
       } else if (row.provider === 'anthropic') {
         url = `${base}/models`;
         headers = { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
       } else {
-        url = `${base.replace(/\/$/, '')}/models`;
+        url = `${base}/models`;
         headers = { Authorization: `Bearer ${key}` };
       }
-      const res = await fetch(url, { headers });
-      return res.ok;
+      const res = await outboundHttp.request(url, {
+        method: 'GET',
+        headers,
+        timeoutMs: 10_000,
+        maxBytes: 256_000,
+        maxRedirects: 0,
+      });
+      return res.status >= 200 && res.status < 300;
     } catch {
       return false;
     }
@@ -155,11 +173,11 @@ class AIConnectionService {
   }
 
   async getRouting(user) {
-    return this._readRouting(ownerFor(user));
+    return this._readRouting(await ownerFor(user));
   }
 
   async setRouting(user, routing) {
-    const ownerId = ownerFor(user);
+    const ownerId = await ownerFor(user);
     const clean = {};
     FEATURES.forEach((f) => { clean[f] = routing[f] || null; });
     const serialized = JSON.stringify(clean);
@@ -231,13 +249,13 @@ class AIConnectionService {
    * fix it on a page that only takes a personal key.
    */
   async resolveActiveConfig(feature = null, userId = null, { orgKey = false } = {}) {
-    // Check if caller is non-admin mentor
+    // Check if caller is a non-admin mentor in the active workspace
     let isMentorCaller = false;
     if (userId) {
       const callerUser = await models.User.findByPk(userId, { attributes: ['id', 'role', 'capabilities'] });
       if (callerUser) {
-        const caps = Array.isArray(callerUser.capabilities) && callerUser.capabilities.length ? callerUser.capabilities : [callerUser.role];
-        if (!caps.includes('admin') && callerUser.role === 'mentor') {
+        const isWorkspaceAdmin = await isOrgAiAdmin(callerUser);
+        if (!isWorkspaceAdmin) {
           isMentorCaller = true;
         }
       }

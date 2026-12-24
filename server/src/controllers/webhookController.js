@@ -59,17 +59,26 @@ async function suppress(email, reason, detail) {
   }
 }
 
+function verifySharedSecret(provided, expected) {
+  if (typeof provided !== 'string' || typeof expected !== 'string') return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 exports.handleResendWebhook = async (req, res) => {
   // Auth gate. whsec_… → verify the Svix signature; anything else → legacy
-  // shared secret; unset → open (dev).
+  // shared secret header; unset → allowed only in local development/test.
   const secret = process.env.RESEND_WEBHOOK_SECRET;
-  if (!secret && process.env.NODE_ENV === 'production') {
+  const allowUnconfigured = ['development', 'test'].includes(process.env.NODE_ENV);
+  if (!secret && !allowUnconfigured) {
     return res.status(503).json({ ok: false, error: 'webhook_not_configured' });
   }
   if (secret) {
     const ok = secret.startsWith('whsec_')
       ? verifySvixSignature(req, secret)
-      : (req.headers['x-webhook-secret'] === secret || req.query.secret === secret);
+      : verifySharedSecret(req.headers['x-webhook-secret'], secret);
     if (!ok) return res.status(401).json({ ok: false, error: 'unauthorized' });
   }
 

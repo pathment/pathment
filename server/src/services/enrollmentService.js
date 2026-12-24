@@ -267,7 +267,8 @@ class EnrollmentService {
       throw new NotFoundError('Enrollment not found');
     }
 
-    // Only admin or the mentee can update status
+    // Only admin or the mentee can update status. Mentees may only drop their
+    // own enrollment; progression/completion statuses require admin/mentor flows.
     if (userRole !== 'admin' && enrollment.menteeId !== userId) {
       throw new ForbiddenError('Not authorized to update this enrollment');
     }
@@ -275,6 +276,10 @@ class EnrollmentService {
     const validStatuses = ['pending_match', 'matched', 'active', 'approved', 'rejected', 'pending_completion', 'level_completed', 'program_completed', 'dropped'];
     if (!validStatuses.includes(status)) {
       throw new ValidationError('Invalid status');
+    }
+
+    if (userRole !== 'admin' && status !== 'dropped') {
+      throw new ForbiddenError('Only mentors or administrators can set this enrollment status');
     }
 
     await enrollment.update({ status });

@@ -514,6 +514,10 @@ class HandoverPoolService {
       `${s.menteeId}:${s.programId}`, s,
     ])).values()];
     const menteeIds = [...new Set(uniqueSubjects.map((s) => s.menteeId))];
+    const organizationId = require('../utils/auditContext').getRequestContext().organizationId;
+    const orgFilterAt = organizationId ? 'AND at.organization_id = :organizationId' : '';
+    const orgFilterRt = organizationId ? 'AND rt.organization_id = :organizationId' : '';
+    const orgFilterR = organizationId ? 'AND r.organization_id = :organizationId' : '';
     const [rows] = await sequelize.query(`
       SELECT at.mentee_id, r.program_id, r.id AS roadmap_id,
              COALESCE(r.name, 'Custom work') AS roadmap_name,
@@ -523,12 +527,13 @@ class HandoverPoolService {
              GREATEST(COALESCE(at.submitted_at, 'epoch'::timestamptz),
                       COALESCE(at.started_at, 'epoch'::timestamptz)) AS last_active_at
         FROM assigned_tasks at
-        JOIN roadmap_tasks rt ON rt.id = at.roadmap_task_id
-        LEFT JOIN roadmaps r ON r.id = rt.roadmap_id
+        JOIN roadmap_tasks rt ON rt.id = at.roadmap_task_id ${orgFilterRt}
+        LEFT JOIN roadmaps r ON r.id = rt.roadmap_id ${orgFilterR}
        WHERE at.mentee_id IN (:menteeIds)
+         ${orgFilterAt}
          AND at.pool_member_id IS NULL
          AND at.status <> 'cancelled'
-       ORDER BY at.assigned_at DESC`, { replacements: { menteeIds } });
+       ORDER BY at.assigned_at DESC`, { replacements: { menteeIds, organizationId } });
     for (const r of rows) {
       // A custom task has no roadmap/program. It belongs with each programme
       // offer for this mentee; roadmap work only belongs to its own programme.

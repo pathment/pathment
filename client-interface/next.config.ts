@@ -17,6 +17,18 @@ const nextConfig: NextConfig = {
    * environment rather than checked in, because a signing fingerprint changes
    * with the signing key and a stale one silently stops verifying.
    */
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return [
       { source: '/.well-known/assetlinks.json', destination: '/app-links/assetlinks.json' },

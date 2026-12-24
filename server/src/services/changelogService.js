@@ -109,7 +109,15 @@ class ChangelogService {
       out.audience = aud;
     }
     if (input.isMajor !== undefined) out.isMajor = Boolean(input.isMajor);
-    if (input.actionUrl !== undefined) out.actionUrl = input.actionUrl ? String(input.actionUrl).trim().slice(0, 500) : null;
+    if (input.actionUrl !== undefined) {
+      const rawUrl = input.actionUrl ? String(input.actionUrl).trim().slice(0, 500) : null;
+      if (rawUrl) {
+        const normalized = rawUrl.replace(/[\u0000-\u001f\u007f\s]+/g, '').toLowerCase();
+        const safe = (rawUrl.startsWith('/') && !rawUrl.startsWith('//')) || /^https?:\/\//i.test(normalized);
+        if (!safe) throw new ValidationError('Action URL must be a relative path or an http(s) URL');
+      }
+      out.actionUrl = rawUrl;
+    }
     if (input.actionLabel !== undefined) out.actionLabel = input.actionLabel ? String(input.actionLabel).trim().slice(0, 80) : null;
     return out;
   }

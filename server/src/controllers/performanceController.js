@@ -37,7 +37,7 @@ exports.clanLeaderboard = catchAsync(async (req, res) => {
 
   const limit = req.query.limit ? Number(req.query.limit) : null;
   const result = await performanceService.clanLeaderboard(req.params.clanId, {
-    limit: Number.isFinite(limit) && limit > 0 ? limit : null
+    limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 200) : null
   });
 
   res.status(200).json(successResponse('Clan performance retrieved', result));

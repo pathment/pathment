@@ -18,8 +18,8 @@ function getCorsOrigins() {
     if (!origin) return callback(null, true);
     const allowed = patterns.some((pattern) => {
       if (pattern.includes('*')) {
-        const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace('*', '[^.]+');
-        return new RegExp('^' + escaped + '$').test(origin);
+        const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z0-9-]+');
+        return new RegExp('^' + escaped + '$', 'i').test(origin);
       }
       return pattern === origin;
     });
@@ -166,21 +166,43 @@ function initSocket(httpServer) {
 
     // EventEmitter registration does not retain AsyncLocalStorage context.
     // Re-enter a fresh, authenticated context for every packet and its async work.
+    // Also enforce a lightweight per-socket event rate limit and catch all
+    // errors so malformed payloads can never trigger an unhandledRejection.
+    const SOCKET_WINDOW_MS = 10_000;
+    const SOCKET_MAX_EVENTS = 60;
+    let eventWindowStart = Date.now();
+    let eventCount = 0;
+
     const on = (event, handler) => socket.on(event, (...args) =>
       runWithRequestContext({ ...socket.requestContext }, async () => {
-        if (event !== 'disconnect') {
-          if (disconnected) return;
-          try {
-            await organizationService.assertMembership(userId, socket.organizationId);
-          } catch {
-            const ack = args[args.length - 1];
-            if (typeof ack === 'function') ack({ ok: false, message: 'Unauthorized' });
-            disconnectWorkspaceUser(userId, socket.organizationId);
-            return;
+        const ack = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
+        try {
+          if (event !== 'disconnect') {
+            if (disconnected) return;
+            const now = Date.now();
+            if (now - eventWindowStart >= SOCKET_WINDOW_MS) {
+              eventWindowStart = now;
+              eventCount = 0;
+            }
+            eventCount += 1;
+            if (eventCount > SOCKET_MAX_EVENTS) {
+              if (ack) ack({ ok: false, message: 'Too many events. Please slow down.' });
+              return;
+            }
+            try {
+              await organizationService.assertMembership(userId, socket.organizationId);
+            } catch {
+              if (ack) ack({ ok: false, message: 'Unauthorized' });
+              disconnectWorkspaceUser(userId, socket.organizationId);
+              return;
+            }
           }
+          if (event !== 'disconnect' && disconnected) return;
+          return await handler(...args);
+        } catch (error) {
+          console.error(`[Socket] Unhandled error in ${event}:`, error.message);
+          if (ack) ack({ ok: false, message: 'Invalid request' });
         }
-        if (event !== 'disconnect' && disconnected) return;
-        return handler(...args);
       }));
 
     socket.join(`organization:${socket.organizationId}:user:${userId}`);
@@ -209,8 +231,10 @@ function initSocket(httpServer) {
       }
     }).catch((err) => console.error('[Socket] markDelivered failed:', err.message));
 
-    on('conversation:join', async ({ conversationId }, ack) => {
+    on('conversation:join', async (payload, ack) => {
       try {
+        const conversationId = payload && typeof payload === 'object' ? payload.conversationId : null;
+        if (!conversationId) throw new Error('conversationId is required');
         await messagingService.assertUserInConversation(userId, conversationId);
         socket.join(`organization:${socket.organizationId}:conversation:${conversationId}`);
         if (typeof ack === 'function') {
@@ -223,16 +247,22 @@ function initSocket(httpServer) {
       }
     });
 
-    on('conversation:leave', ({ conversationId }, ack) => {
+    on('conversation:leave', (payload, ack) => {
+      const conversationId = payload && typeof payload === 'object' ? payload.conversationId : null;
+      if (!conversationId) {
+        if (typeof ack === 'function') ack({ ok: false, message: 'conversationId is required' });
+        return;
+      }
       socket.leave(`organization:${socket.organizationId}:conversation:${conversationId}`);
       if (typeof ack === 'function') {
         ack({ ok: true });
       }
     });
 
-    on('conversation:list', async (payload = {}, ack) => {
+    on('conversation:list', async (payload, ack) => {
       try {
-        const conversations = await messagingService.listConversations(userId, payload);
+        const safePayload = payload && typeof payload === 'object' ? payload : {};
+        const conversations = await messagingService.listConversations(userId, safePayload);
         if (typeof ack === 'function') {
           ack({ ok: true, conversations });
         }
@@ -243,9 +273,11 @@ function initSocket(httpServer) {
       }
     });
 
-    on('message:list', async (payload = {}, ack) => {
+    on('message:list', async (payload, ack) => {
       try {
-        const messages = await messagingService.listMessages(userId, payload.conversationId, payload);
+        const safePayload = payload && typeof payload === 'object' ? payload : {};
+        if (!safePayload.conversationId) throw new Error('conversationId is required');
+        const messages = await messagingService.listMessages(userId, safePayload.conversationId, safePayload);
         if (typeof ack === 'function') {
           ack({ ok: true, messages });
         }
@@ -296,8 +328,10 @@ function initSocket(httpServer) {
       }
     });
 
-    on('conversation:read', async ({ conversationId }, ack) => {
+    on('conversation:read', async (payload, ack) => {
       try {
+        const conversationId = payload && typeof payload === 'object' ? payload.conversationId : null;
+        if (!conversationId) throw new Error('conversationId is required');
         const result = await messagingService.markConversationRead(userId, conversationId);
 
         emitToConversation(conversationId, 'conversation:read', {

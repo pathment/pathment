@@ -350,6 +350,11 @@ class ProgramService {
 
     // Add completion and counts
     const programJSON = program.toJSON();
+    // Unauthenticated visitors should not see internal enrollment rosters or creator email.
+    if (!userId) {
+      delete programJSON.enrollments;
+      if (programJSON.creator) delete programJSON.creator.email;
+    }
     return {
       ...programJSON,
       completion,
@@ -507,9 +512,12 @@ class ProgramService {
       throw new NotFoundError('Program not found');
     }
 
-    // Check if program is published
+    // Check if program is published and publicly open for self-enrollment
     if (program.status !== 'published') {
       throw new ValidationError('Cannot enroll in unpublished program');
+    }
+    if (program.visibility !== 'public') {
+      throw new ForbiddenError('This program is private and requires an invitation to enroll');
     }
 
     // Check if program has reached max enrollments

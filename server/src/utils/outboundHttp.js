@@ -19,16 +19,65 @@ const { ValidationError } = require('./errors/errorTypes');
 const allowInsecure = () => process.env.NODE_ENV !== 'production'
   && (process.env.WEBHOOKS_ALLOW_PRIVATE === 'true' || process.env.OUTBOUND_ALLOW_PRIVATE === 'true');
 
+function stripBrackets(host) {
+  const s = String(host || '').trim();
+  return s.startsWith('[') && s.endsWith(']') ? s.slice(1, -1) : s;
+}
+
+function expandIpv6(raw) {
+  const ip = stripBrackets(raw).toLowerCase().split('%')[0];
+  // Handle embedded IPv4 tail (e.g. ::ffff:127.0.0.1)
+  let work = ip;
+  const lastColon = work.lastIndexOf(':');
+  if (lastColon !== -1 && work.slice(lastColon + 1).includes('.')) {
+    const v4 = work.slice(lastColon + 1);
+    if (!net.isIPv4(v4)) return null;
+    const parts = v4.split('.').map(Number);
+    const hi = ((parts[0] << 8) | parts[1]).toString(16);
+    const lo = ((parts[2] << 8) | parts[3]).toString(16);
+    work = `${work.slice(0, lastColon)}:${hi}:${lo}`;
+  }
+  const halves = work.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 1 && left.length !== 8) return null;
+  if (halves.length === 2 && missing < 0) return null;
+  const groups = halves.length === 2
+    ? [...left, ...Array(missing).fill('0'), ...right]
+    : left;
+  if (groups.length !== 8) return null;
+  const nums = groups.map((g) => parseInt(g, 16));
+  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 0xffff)) return null;
+  return nums;
+}
+
 function isPrivateAddress(address) {
-  if (net.isIPv4(address)) {
-    const [a, b] = address.split('.').map(Number);
+  const ip = stripBrackets(address);
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
     return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
       || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || a >= 224;
   }
-  const v = String(address).toLowerCase();
-  if (v.startsWith('::ffff:')) return isPrivateAddress(v.slice(7));
-  return v === '::' || v === '::1' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe8') || v.startsWith('fe9')
-    || v.startsWith('fea') || v.startsWith('feb') || v.startsWith('ff');
+  const g = expandIpv6(ip);
+  if (!g) return true; // fail closed on unparseable IP
+  // :: (unspecified) and ::1 (loopback)
+  const firstSixZero = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0;
+  if (firstSixZero && g[6] === 0 && (g[7] === 0 || g[7] === 1)) return true;
+  // IPv4-mapped (::ffff:0:0/96) and IPv4-translated / NAT64 (64:ff9b::/96)
+  const isMapped = (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0xffff)
+    || (g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0);
+  if (isMapped) {
+    const v4 = `${g[6] >> 8}.${g[6] & 0xff}.${g[7] >> 8}.${g[7] & 0xff}`;
+    return isPrivateAddress(v4);
+  }
+  // Unique-local fc00::/7, link-local fe80::/10, site-local fec0::/10, multicast ff00::/8
+  if ((g[0] & 0xfe00) === 0xfc00) return true;
+  if ((g[0] & 0xffc0) === 0xfe80) return true;
+  if ((g[0] & 0xffc0) === 0xfec0) return true;
+  if ((g[0] & 0xff00) === 0xff00) return true;
+  return false;
 }
 
 /** dns.lookup that refuses internal addresses — used for every connection. */
@@ -53,7 +102,8 @@ function checkUrl(raw, { credentialsMessage = 'Leave credentials out of the URL'
   try { url = new URL(String(raw || '').trim()); } catch { throw new ValidationError('That is not a valid URL'); }
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && allowInsecure())) throw new ValidationError('The URL must start with https://');
   if (url.username || url.password) throw new ValidationError(credentialsMessage);
-  if (!allowInsecure() && (net.isIP(url.hostname) ? isPrivateAddress(url.hostname) : /^(localhost|.*\.local|.*\.internal)$/i.test(url.hostname))) {
+  const host = stripBrackets(url.hostname);
+  if (!allowInsecure() && (net.isIP(host) ? isPrivateAddress(host) : /^(localhost|.*\.local|.*\.internal)$/i.test(host))) {
     throw new ValidationError('The URL must be reachable on the public internet');
   }
   if (url.href.length > 2000) throw new ValidationError('The URL is too long');

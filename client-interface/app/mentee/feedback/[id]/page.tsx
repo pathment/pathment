@@ -21,6 +21,7 @@ import {
 import { useTaskDetail } from '@/lib/hooks/mentee';
 import { ResourceError } from '@/components/shared/ResourceError';
 import { toExternalHref } from '@/lib/utils/url';
+import { sanitizeHtml } from '@/lib/utils/richText';
 import { RichContent } from '@/components/shared/RichContent';
 import { SubmissionFileList } from '@/components/shared/SubmissionFileList';
 
@@ -105,7 +106,7 @@ export default function FeedbackView({ params }: PageProps) {
               </span>
             </div>
             {taskDescription && (descriptionIsHtml ? (
-              <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300" dangerouslySetInnerHTML={{ __html: taskDescription }} />
+              <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300" dangerouslySetInnerHTML={{ __html: sanitizeHtml(taskDescription) }} />
             ) : (
               <p className="text-slate-600 text-sm whitespace-pre-wrap">{taskDescription}</p>
             ))}

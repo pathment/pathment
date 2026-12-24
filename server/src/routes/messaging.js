@@ -1,7 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype === 'application/pdf') return cb(null, true);
+    cb(new Error('Only PDF documents are supported'));
+  }
+});
 const uploadMedia = require('../middlewares/upload');
 
 const messagingController = require('../controllers/messagingController');
@@ -43,8 +50,8 @@ router.post('/messages/approve', messagingController.approveDraft);
 router.post('/drafts/:draftId/reject', messagingController.rejectDraft);
 
 // RAG Documents
-router.get('/mentor/documents', messagingController.getMentorDocuments);
-router.post('/mentor/documents', uploadMedia.withUploadErrors(upload.single('file')), messagingController.uploadMentorDocument);
-router.delete('/mentor/documents/:documentId', messagingController.deleteMentorDocument);
+router.get('/mentor/documents', authorize(['admin', 'mentor']), messagingController.getMentorDocuments);
+router.post('/mentor/documents', authorize(['admin', 'mentor']), uploadMedia.withUploadErrors(upload.single('file')), messagingController.uploadMentorDocument);
+router.delete('/mentor/documents/:documentId', authorize(['admin', 'mentor']), messagingController.deleteMentorDocument);
 
 module.exports = router;

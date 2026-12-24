@@ -179,8 +179,12 @@ exports.getMenteeTaskStats = catchAsync(async (req, res) => {
   const { menteeId } = req.params;
   const { enrollmentId } = req.query;
   
-  // Security: Mentees can only view their own stats
-  if ((await req.loadWorkspaceRole()) === 'mentee' && req.user.id !== menteeId) {
+  // Security: caller may only view their own stats or mentees they are authorized to view.
+  const canView = req.user.id === menteeId
+    || await authzService.canViewMentee(req.user, menteeId, {
+      assignments: req.loadAssignments ? await req.loadAssignments() : undefined,
+    });
+  if (!canView) {
     return res.status(403).json({ success: false, message: 'Forbidden' });
   }
   

@@ -2,12 +2,18 @@ const express = require('express');
 const router = express.Router();
 const certificateController = require('../controllers/certificateController');
 const { authenticate, authorize } = require('../middlewares/auth');
+const { requirePermissionMinScope } = require('../middlewares/authz');
+const { PERMISSIONS } = require('../config/permissions');
 const upload = require('../middlewares/upload');
+
+// Certificate administration requires program.manage (super_admin / program_admin),
+// not broad admin-tier roles like read-only analyst or moderator.
+const certAdmin = requirePermissionMinScope(PERMISSIONS.PROGRAM_MANAGE);
 
 router.post(
   '/templates',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.createTemplate
 );
 
@@ -45,14 +51,14 @@ router.get(
 router.put(
   '/templates/:id',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.updateTemplate
 );
 
 router.delete(
   '/templates/:id',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.deleteTemplate
 );
 
@@ -80,7 +86,7 @@ router.get(
 router.post(
   '/upload',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   upload.singleSafe('file'),
   certificateController.uploadAsset
 );
@@ -88,7 +94,7 @@ router.post(
 router.post(
   '/templates/:id/send-to-mentors',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.sendToMentors
 );
 
@@ -102,28 +108,28 @@ router.get(
 router.delete(
   '/instances/:id',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.deleteCertificateInstance
 );
 
 router.post(
   '/instances/:id/resend',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.resendCertificateInstance
 );
 
 router.delete(
   '/templates/:id/instances',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.revokeAllTemplateCertificates
 );
 
 router.post(
   '/templates/:id/resend',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.resendAllTemplateCertificates
 );
 
@@ -178,7 +184,7 @@ router.get(
 router.post(
   '/templates/:id/send-to-clans',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.sendToClans
 );
 
@@ -187,14 +193,14 @@ router.post(
 router.post(
   '/templates/:id/clans/:clanId/approve',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.approveClan
 );
 
 router.delete(
   '/templates/:id/clans/:clanId/approve',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.revokeClanApproval
 );
 
@@ -207,14 +213,14 @@ router.delete(
 router.get(
   '/templates/:id/unreviewed-issued',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.unreviewedIssued
 );
 
 router.delete(
   '/templates/:id/unreviewed-issued',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.revokeUnreviewed
 );
 
@@ -234,7 +240,7 @@ router.get(
 router.post(
   '/templates/:id/verifications/:menteeId/question',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.askMentor
 );
 
@@ -248,7 +254,7 @@ router.post(
 router.delete(
   '/questions/:questionId',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.withdrawQuestion
 );
 
@@ -264,7 +270,7 @@ router.post(
 router.post(
   '/questions/:questionId/resolve',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.resolveChangeRequest
 );
 
@@ -280,7 +286,7 @@ router.post(
 router.post(
   '/templates/:id/verifications/:menteeId/notify-mentor',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.notifyMentorsForMentee
 );
 
@@ -288,7 +294,7 @@ router.post(
 router.post(
   '/templates/:id/verifications-remind',
   authenticate,
-  authorize(['admin']),
+  certAdmin,
   certificateController.remindReviewers
 );
 

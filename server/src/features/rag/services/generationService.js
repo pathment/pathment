@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const OpenAI = require('openai');
 const config = require('../ragConfig');
 const logger = require('../../../utils/logger');
+const outboundHttp = require('../../../utils/outboundHttp');
 
 // Known safe provider endpoints to prevent SSRF/malicious routing
 const SAFE_BASE_URLS = {
@@ -28,8 +29,7 @@ function getOpenAIClient(apiKey, baseURL) {
 
 function validateBaseUrl(provider, url) {
   if (provider === 'custom') {
-    if (!url || !url.startsWith('https://')) throw new Error('Custom providers require a valid HTTPS base URL');
-    return url;
+    return outboundHttp.checkUrl(url);
   }
   
   const expectedUrl = SAFE_BASE_URLS[provider];
@@ -41,7 +41,7 @@ function validateBaseUrl(provider, url) {
     return expectedUrl;
   }
   
-  return url;
+  return outboundHttp.checkUrl(url);
 }
 
 /**
@@ -113,9 +113,12 @@ async function generate({ system, user, generationConfig }) {
     } 
     
     else if (provider === 'gemini') {
-      const resp = await fetch(`${baseURL.replace(/\/$/, '')}/models/${model}:generateContent?key=${apiKey}`, {
+      if (!/^[a-zA-Z0-9._:/-]+$/.test(String(model))) {
+        throw new Error('Invalid Gemini model identifier');
+      }
+      const resp = await fetch(`${baseURL.replace(/\/$/, '')}/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           system_instruction: { parts: [{ text: system }] },
           contents: [{ role: 'user', parts: [{ text: user }] }],

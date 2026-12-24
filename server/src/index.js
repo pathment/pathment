@@ -52,8 +52,8 @@ function isOriginAllowed(origin) {
   return allowedOrigins.some((allowed) => {
     if (allowed.includes('*')) {
       // Convert wildcard pattern to regex, e.g. https://*.vercel.app
-      const escaped = allowed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace('*', '[^.]+');
-      return new RegExp('^' + escaped + '$').test(origin);
+      const escaped = allowed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z0-9-]+');
+      return new RegExp('^' + escaped + '$', 'i').test(origin);
     }
     return allowed === origin;
   });
@@ -71,10 +71,17 @@ app.use(cors({
   credentials: true
 }));
 
-// Body parser middleware. Stash the raw body so provider webhooks (Resend/Svix)
-// can verify their HMAC signature against the EXACT received bytes — JSON.parse
-// would otherwise re-serialize and break the signature.
-app.use(express.json({ limit: '10mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
+// Body parser middleware. Stash the raw body only on provider webhooks so
+// Resend/Svix can verify HMAC signatures without doubling heap buffers for every
+// JSON request across the API.
+app.use(express.json({
+  limit: '10mb',
+  verify: (req, _res, buf) => {
+    if ((req.originalUrl || req.url || '').startsWith('/webhooks')) {
+      req.rawBody = buf;
+    }
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // A public API caller who sends broken JSON gets the v1 error envelope.
 app.use((err, req, res, next) => {
@@ -127,11 +134,12 @@ app.get('/', (req, res) => {
 // flattens the array, and each one skips the other's methods.
 // Public API v1 (API keys, its own per-key limit and error envelope) — before
 // the app's /api backstop, which is per IP and shaped for the web client.
-app.use('/api/v1', require('./publicApi/v1'));
-app.use('/api', ...require('./middlewares/rateLimiter').apiLimiter, routes);
+const { apiLimiter, publicApiIpLimiter, webhookIpLimiter } = require('./middlewares/rateLimiter');
+app.use('/api/v1', publicApiIpLimiter, require('./publicApi/v1'));
+app.use('/api', ...apiLimiter, routes);
 
 // Provider webhooks (Resend delivery/bounce/complaint) — public, provider-signed.
-app.use('/webhooks', require('./routes/webhooks'));
+app.use('/webhooks', webhookIpLimiter, require('./routes/webhooks'));
 
 // 404 handler - must be after all routes
 app.use(notFound);

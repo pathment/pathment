@@ -59,7 +59,10 @@ exports.getEnrollments = catchAsync(async (req, res) => {
   });
   if (!scope.unrestricted && scope.programIds.length) filters.programIds = scope.programIds;
 
-  const pagination = { page: parseInt(page) || 1, limit: parseInt(limit) || 20 };
+  const pagination = {
+    page: Math.max(parseInt(page, 10) || 1, 1),
+    limit: Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100),
+  };
 
   const result = await enrollmentService.getEnrollments(filters, pagination);
   res.status(200).json(successResponse('Enrollments retrieved successfully', result));
@@ -72,6 +75,12 @@ exports.getEnrollments = catchAsync(async (req, res) => {
 exports.getEnrollmentById = catchAsync(async (req, res) => {
   const { id } = req.params;
   const enrollment = await enrollmentService.getEnrollmentById(id);
+  const assignments = req.loadAssignments ? await req.loadAssignments() : undefined;
+  const canView = enrollment.menteeId === req.user.id
+    || await authzService.canViewMentee(req.user, enrollment.menteeId, { assignments });
+  if (!canView) {
+    throw new AuthorizationError('You are not authorized to view this enrollment');
+  }
   res.status(200).json(successResponse('Enrollment retrieved successfully', { enrollment }));
 });
 
@@ -96,8 +105,16 @@ exports.createEnrollment = catchAsync(async (req, res) => {
 exports.updateEnrollmentStatus = catchAsync(async (req, res) => {
   const { id } = req.params;
   const { status } = req.body;
-  
-  const enrollment = await enrollmentService.updateEnrollmentStatus(id, status, req.user.id, (await req.loadWorkspaceRole()));
+  const userRole = await req.loadWorkspaceRole();
+  const isScopedAdmin = await authzService.can(req.user, require('../config/permissions').PERMISSIONS.MENTEE_MANAGE, {
+    programId: (await enrollmentService.getEnrollmentById(id)).programId
+  });
+  const enrollment = await enrollmentService.updateEnrollmentStatus(
+    id,
+    status,
+    req.user.id,
+    isScopedAdmin ? 'admin' : userRole
+  );
   res.status(200).json(successResponse('Enrollment status updated', { enrollment }));
 });
 
@@ -176,6 +193,8 @@ exports.rejectCompletion = catchAsync(async (req, res) => {
  */
 exports.removeEnrollment = catchAsync(async (req, res) => {
   const { id } = req.params;
+  const existing = await enrollmentService.getEnrollmentById(id);
+  await authzService.assertProgramInScope(req.user, existing.programId);
   const result = await enrollmentService.removeEnrollment(id, req.user.id);
   res.status(200).json(successResponse(result.message, {}));
 });

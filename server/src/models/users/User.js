@@ -238,5 +238,12 @@ module.exports = (sequelize, DataTypes) => {
     User.hasOne(models.UserSettings, { foreignKey: 'user_id', as: 'settings' });
   };
 
+  User.prototype.toJSON = function toJSON() {
+    const values = Object.assign({}, this.get());
+    delete values.passwordHash;
+    delete values.password;
+    return values;
+  };
+
   return User;
 };

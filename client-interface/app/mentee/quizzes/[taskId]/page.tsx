@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMenteeScope } from '@/lib/hooks/mentee';
 import { toast } from 'sonner';
+import { sanitizeHtml } from '@/lib/utils/richText';
 import {
   Loader2, ArrowRight, ArrowLeft, CheckCircle2, AlertTriangle, Play, RotateCcw,
   Clock, Sparkles, ClipboardCheck, XCircle, ListChecks, Video, Monitor, Eye, Maximize2, ShieldCheck, Code2,
@@ -498,7 +499,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
             </div>
             <h1 className="text-xl font-semibold text-slate-900">{data?.kit.title}</h1>
             {data?.kit.description && (/<[a-z][\s\S]*>/i.test(data.kit.description) ? (
-              <div className="prose prose-sm max-w-none text-slate-500 mt-1.5" dangerouslySetInnerHTML={{ __html: data.kit.description }} />
+              <div className="prose prose-sm max-w-none text-slate-500 mt-1.5" dangerouslySetInnerHTML={{ __html: sanitizeHtml(data.kit.description) }} />
             ) : (
               <p className="text-slate-500 mt-1.5 text-sm whitespace-pre-wrap">{data.kit.description}</p>
             ))}

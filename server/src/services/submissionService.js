@@ -158,13 +158,19 @@ class SubmissionService {
     const currentMaxVersion = existingSubmissions.length > 0 ? existingSubmissions[0].version : 0;
     const newVersion = currentMaxVersion + 1;
 
+    // Filter out dangerous URI schemes (javascript:, data:, vbscript:) on submitted links
+    const safeSubmissionUrls = toStringList(submissionData.submissionUrls).filter((u) => {
+      const normalized = String(u).replace(/[\u0000-\u001f\u007f\s]+/g, '').toLowerCase();
+      return !/^(javascript|data|vbscript|file):/i.test(normalized);
+    });
+
     // Create submission
     const wantsExtension = toBoolean(submissionData.extensionRequested);
     const submission = await models.TaskSubmission.create({
       assignedTaskId: taskId,
       version: newVersion,
       submissionText: submissionData.submissionText || '',
-      submissionUrls: toStringList(submissionData.submissionUrls),
+      submissionUrls: safeSubmissionUrls,
       status: 'pending',
       extensionRequested: wantsExtension,
       extensionReason: submissionData.extensionReason || null,
@@ -928,8 +934,8 @@ class SubmissionService {
 
     const task = file.submission.assignedTask;
 
-    // Only mentee can delete their own files before review
-    if (userRole === 'mentee' && task.menteeId !== userId) {
+    // Only the owning mentee may delete their own pending submission files.
+    if (task.menteeId !== userId) {
       throw new ForbiddenError('Not authorized');
     }
 

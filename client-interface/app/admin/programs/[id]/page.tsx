@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { sanitizeHtml } from '@/lib/utils/richText';
 import {
   ArrowLeft,
   Users,
@@ -249,7 +250,7 @@ export default function ProgramDetails() {
             </div>
             {program.description
               ? (/<[a-z][\s\S]*>/i.test(program.description)
-                  ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300 mb-4" dangerouslySetInnerHTML={{ __html: program.description }} />
+                  ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300 mb-4" dangerouslySetInnerHTML={{ __html: sanitizeHtml(program.description) }} />
                   : <p className="text-slate-600 mb-4 whitespace-pre-wrap">{program.description}</p>)
               : <p className="text-slate-600 mb-4">No description available</p>}
             {program.tags && program.tags.length > 0 && (

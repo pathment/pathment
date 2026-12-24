@@ -117,7 +117,7 @@ function certificateAwardedEmail({ firstName, lastName, templateName, tier, tier
 
             ${imageUrl ? `
             <div style="margin: 24px 0; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);">
-              <img src="${imageUrl}" alt="Certificate Preview" style="width: 100%; max-width: 100%; display: block; height: auto;" />
+              <img src="${escHtml(imageUrl)}" alt="Certificate Preview" style="width: 100%; max-width: 100%; display: block; height: auto;" />
             </div>
             ` : ''}
 
@@ -141,7 +141,7 @@ function certificateAwardedEmail({ firstName, lastName, templateName, tier, tier
             </div>
 
             <div style="margin: 32px 0 16px 0;">
-              <a href="${certificateLink}" target="_blank" style="background-color: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 32px; border-radius: 12px; font-size: 13px; font-weight: 700; box-shadow: 0 4px 6px rgba(79, 70, 229, 0.2); display: inline-block;">
+              <a href="${escHtml(certificateLink)}" target="_blank" style="background-color: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 32px; border-radius: 12px; font-size: 13px; font-weight: 700; box-shadow: 0 4px 6px rgba(79, 70, 229, 0.2); display: inline-block;">
                 View in Dashboard
               </a>
             </div>

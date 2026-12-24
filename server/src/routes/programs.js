@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const programController = require('../controllers/programController');
 const { authenticate, authorize, optionalAuth } = require('../middlewares/auth');
+const { requirePermissionMinScope } = require('../middlewares/authz');
+const { PERMISSIONS } = require('../config/permissions');
 const { validate, validateBody, validateParams } = require('../middlewares/validate');
 const programValidation = require('../validations/programValidation');
 const upload = require('../middlewares/upload');
@@ -110,7 +112,7 @@ router.get(
 router.post(
   '/',
   authenticate,
-  authorize('admin', 'mentor'),
+  requirePermissionMinScope(PERMISSIONS.PROGRAM_CREATE),
   validate(programValidation.createProgram),
   programController.createProgram
 );
@@ -135,7 +137,7 @@ router.post(
 router.post(
   '/:id/clone',
   authenticate,
-  authorize('admin', 'mentor'),
+  requirePermissionMinScope(PERMISSIONS.PROGRAM_CREATE),
   validate(programValidation.cloneProgram),
   programController.cloneProgram
 );

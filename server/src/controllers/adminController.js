@@ -66,6 +66,8 @@ class AdminController {
    */
   revokeRegistrationInvite = catchAsync(async (req, res) => {
     const { id } = req.params;
+    const existing = await models.RegistrationInvite.findByPk(id, { attributes: ['programId'] });
+    if (existing?.programId) await authzService.assertProgramInScope(req.user, existing.programId);
     const invite = await adminService.revokeRegistrationInvite(id, req.user.id);
 
     res.status(200).json(
@@ -80,6 +82,8 @@ class AdminController {
    */
   resendRegistrationInvite = catchAsync(async (req, res) => {
     const { id } = req.params;
+    const existing = await models.RegistrationInvite.findByPk(id, { attributes: ['programId'] });
+    if (existing?.programId) await authzService.assertProgramInScope(req.user, existing.programId);
     const invite = await adminService.resendRegistrationInvite(id, req.user.id, {
       expiresInHours: req.body?.expiresInHours
     });
@@ -234,6 +238,8 @@ class AdminController {
    */
   bulkRegistrationInvites = catchAsync(async (req, res) => {
     const { invites } = req.body;
+    const programIds = [...new Set((invites || []).map((i) => i?.programId).filter(Boolean))];
+    for (const pid of programIds) await authzService.assertProgramInScope(req.user, pid);
     const report = await adminService.bulkCreateRegistrationInvites(invites, req.user.id);
 
     res.status(201).json(

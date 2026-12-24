@@ -651,6 +651,14 @@ class AuthService {
     });
 
     if (!user) {
+      // Run a dummy bcrypt check so non-existent emails match real timing.
+      await bcrypt.compare(password, '$2b$12$C6UzMDM.H6dfI/f/IKxGhu6S3B7m1rG8Q2jF6y9Q1zW9dN8c3f1eG').catch(() => {});
+      throw new AuthenticationError(AUTH_MESSAGES.INVALID_CREDENTIALS);
+    }
+
+    // Verify password BEFORE revealing account status (prevents email/status enumeration).
+    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+    if (!isPasswordValid) {
       throw new AuthenticationError(AUTH_MESSAGES.INVALID_CREDENTIALS);
     }
 
@@ -659,12 +667,6 @@ class AuthService {
       throw new AuthenticationError('Your account has been blocked. Please contact an administrator.');
     } else if (user.status !== 'active') {
       throw new AuthenticationError(AUTH_MESSAGES.ACCOUNT_DISABLED);
-    }
-
-    // Verify password
-    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
-    if (!isPasswordValid) {
-      throw new AuthenticationError(AUTH_MESSAGES.INVALID_CREDENTIALS);
     }
 
     if (!user.emailVerified) {
@@ -820,7 +822,13 @@ class AuthService {
        */
       if (successor && !successor.revokedAt && new Date(successor.expiresAt) > new Date()) {
         if (rotatedAgo > REUSE_GRACE_MS) {
-          logger.info('Refresh reply was lost; handed back the unused successor', { userId: user.id, rotatedAgoMs: rotatedAgo });
+          // Allow one lost-reply recovery, then seal this spent token so it
+          // cannot be replayed indefinitely without touching the successor.
+          await models.RefreshToken.update(
+            { revokedReason: 'rotated_recovered' },
+            { where: { id: row.id, revokedReason: 'rotated' } }
+          );
+          logger.info('Refresh reply was lost; handed back the unused successor once', { userId: user.id, rotatedAgoMs: rotatedAgo });
         }
         return {
           accessToken: generateAccessToken({ id: user.id, email: user.email, role: user.role }),
@@ -1163,18 +1171,23 @@ class AuthService {
   async resetPassword(token, newPassword) {
     const hashedToken = hashToken(token);
 
-    // Find token
-    const resetToken = await models.PasswordResetToken.findOne({
-      where: {
-        token: hashedToken,
-        usedAt: null,
-        expiresAt: { [Op.gt]: new Date() }
+    // Atomically consume the reset token so concurrent requests cannot race it.
+    const [consumed] = await models.PasswordResetToken.update(
+      { usedAt: new Date() },
+      {
+        where: {
+          token: hashedToken,
+          usedAt: null,
+          expiresAt: { [Op.gt]: new Date() }
+        }
       }
-    });
+    );
 
-    if (!resetToken) {
+    if (!consumed) {
       throw new ValidationError(AUTH_MESSAGES.INVALID_TOKEN);
     }
+
+    const resetToken = await models.PasswordResetToken.findOne({ where: { token: hashedToken } });
 
     // Hash new password
     const hashedPassword = await bcrypt.hash(newPassword, 12);
@@ -1184,10 +1197,6 @@ class AuthService {
       { passwordHash: hashedPassword },
       { where: { id: resetToken.userId } }
     );
-
-    // Mark token as used
-    resetToken.usedAt = new Date();
-    await resetToken.save();
 
     // Revoke all refresh tokens for this user
     await models.RefreshToken.update(
@@ -1254,22 +1263,24 @@ class AuthService {
   async consumeSignInLink(token, { client = 'web' } = {}) {
     const hashedToken = hashToken(String(token || ''));
 
-    const link = await models.SignInLinkToken.findOne({
-      where: {
-        token: hashedToken,
-        usedAt: null,
-        expiresAt: { [Op.gt]: new Date() }
+    // Atomically mark spent before anything else so two concurrent requests
+    // using the same sign-in link can never both mint a session.
+    const [consumed] = await models.SignInLinkToken.update(
+      { usedAt: new Date() },
+      {
+        where: {
+          token: hashedToken,
+          usedAt: null,
+          expiresAt: { [Op.gt]: new Date() }
+        }
       }
-    });
+    );
 
-    if (!link) {
+    if (!consumed) {
       throw new ValidationError(AUTH_MESSAGES.INVALID_TOKEN);
     }
 
-    // Spent before anything else happens, so two taps on the same link cannot
-    // both come back with a session.
-    link.usedAt = new Date();
-    await link.save();
+    const link = await models.SignInLinkToken.findOne({ where: { token: hashedToken } });
 
     const user = await models.User.findByPk(link.userId, {
       include: [

@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const c = require('../controllers/linearRoadmapController');
-const { authenticate } = require('../middlewares/auth');
+const { authenticate, authorize } = require('../middlewares/auth');
 const { requirePermission, requirePermissionMinScope } = require('../middlewares/authz');
 const { PERMISSIONS } = require('../config/permissions');
 
@@ -9,7 +9,7 @@ const adminOnly = [authenticate, requirePermissionMinScope(PERMISSIONS.ROADMAP_A
 
 // AI-draft roadmap steps from a brief (any authenticated mentor/admin author).
 // Generating a draft is harmless; saving is still gated by the routes below.
-router.post('/generate', authenticate, c.generate);
+router.post('/generate', authenticate, authorize(['admin', 'mentor']), c.generate);
 
 // Mentee's own roadmap progress (step X/N) for their progress view.
 router.get('/me', authenticate, c.myRoadmaps);

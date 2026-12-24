@@ -54,7 +54,10 @@ exports.getUserPointsHistory = catchAsync(async (req, res) => {
     return res.status(403).json({ success: false, message: 'Forbidden - cannot view other user points history' });
   }
 
-  const history = await gamificationService.getUserPointsHistory(userId, parseInt(limit));
+  const history = await gamificationService.getUserPointsHistory(
+    userId,
+    Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200)
+  );
 
   res.status(200).json(
     successResponse('Points history retrieved', { history })
@@ -73,13 +76,21 @@ exports.getUserPointsHistory = catchAsync(async (req, res) => {
 exports.getLeaderboard = catchAsync(async (req, res) => {
   const { programId, limit = 50 } = req.query;
 
+  // Unauthenticated callers may only inspect leaderboards of published public programs.
+  if (!req.user && programId) {
+    const program = await models.Program.findByPk(programId, { attributes: ['id', 'status', 'visibility'] });
+    if (!program || program.status !== 'published' || program.visibility !== 'public') {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+  }
+
   // The peer group comes from the asker when no programme is named: two of the
   // score's dimensions are percentiles, so who you are compared against is part
   // of the answer rather than a filter on top of it.
   const leaderboard = await gamificationService.getLeaderboard({
     user: req.user,
     programId: programId || null,
-    limit: parseInt(limit, 10) || 50
+    limit: Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100)
   });
 
   res.status(200).json(
