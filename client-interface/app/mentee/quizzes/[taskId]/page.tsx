@@ -20,9 +20,12 @@ import { useVideoTake } from '@/lib/proctoring/useVideoTake';
 import { videoRecordingSupported } from '@/lib/proctoring/media';
 import { VideoAnswer } from '@/components/proctoring/VideoAnswer';
 import {
-  ScreenShareStep, DeviceProblemNotice, CameraOffOverlay, ScreenOffOverlay, UploadProblemDialog,
-  FullscreenRequiredOverlay, ConnectionBanner, browserCapabilities, deviceProblemFor,
+  ScreenShareStep, DeviceProblemNotice, UploadProblemDialog, ConnectionBanner, browserCapabilities, deviceProblemFor,
 } from '@/components/proctoring/ProctorUI';
+import { useExamGuard } from '@/components/proctoring/useExamGuard';
+import { LEAVE_END_TEXT, LEAVE_LIMIT, LEAVE_RULE_TEXT, type LeaveEnd } from '@/lib/proctoring/leaving';
+import { useSecondScreen } from '@/lib/proctoring/checks';
+import { useAuth } from '@/lib/context/AuthContext';
 import { useOfflineSave, readUnsent } from '@/lib/proctoring/useOfflineSave';
 import { useOnline } from '@/lib/proctoring/useOnline';
 
@@ -117,6 +120,30 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
     fullscreen: screenRequired ? 'required' : 'off',
   });
   useEffect(() => { logRef.current = proctor.log; }, [proctor.log]);
+  // Full proctoring: the same rules and covers as an intake assessment.
+  const { user } = useAuth();
+  const secondScreen = useSecondScreen();
+  const [leaving, setLeaving] = useState<{ leaves: number; endedReason: LeaveEnd | null }>({ leaves: 0, endedReason: null });
+  const [leftOut, setLeftOut] = useState<LeaveEnd | null>(null);
+  const endRef = useRef<() => void>(() => { });
+  const guard = useExamGuard({
+    noun: 'quiz',
+    active: phase === 'active',
+    proctored: screenRequired,
+    cameraRequired,
+    proctor,
+    screen,
+    attemptId: sessionId ? `quiz.${sessionId}` : null,
+    initialLeaves: leaving.leaves,
+    initialEnd: leaving.endedReason,
+    watermark: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email : null,
+    onRecoverCamera: () => recoverCamera(),
+    onEnd: (why) => {
+      setLeftOut(why);
+      // Offline: called again until it gets through.
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) endRef.current();
+    },
+  });
   const online = useOnline();
 
   // Answers are kept on the device until the server has them (offline, a crash, a power cut).
@@ -274,6 +301,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
 
   const startFromSetup = async () => {
     if (screenRequired && !screen.live) { toast.error('Share your entire screen to start.'); return; }
+    if (screenRequired && secondScreen === true) { toast.error('Disconnect your second screen to start.'); return; }
     const video = setupStreamRef.current?.getVideoTracks() ?? [];
     if (cameraRequired && !video.length) { toast.error('Turn your camera on to start.'); return; }
     // Keep the camera for the quiz; the recorder opens the mic per take.
@@ -303,10 +331,11 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
   // ── Start / resume ───────────────────────────────────────────────────────────
   const startQuiz = async () => {
     try {
-      const res: { data: { session?: { id: string; startedAt?: string } } } = await quizApi.startQuiz(taskId, browserCapabilities());
+      const res: { data: { session?: { id: string; startedAt?: string; leaves?: number; endedReason?: LeaveEnd | null } } } = await quizApi.startQuiz(taskId, browserCapabilities());
       const session = res?.data?.session;
       if (!session?.id) throw new Error('No session returned');
       setSessionId(session.id);
+      setLeaving({ leaves: session.leaves || 0, endedReason: session.endedReason || null });
       const startedAt = session.startedAt || data?.state.sessionStartedAt || new Date().toISOString();
       setSessionStartedAt(startedAt);
       const resume = Math.min(Math.max(0, data?.state.currentPosition ?? 0), Math.max(0, questions.length - 1));
@@ -358,7 +387,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
    * it (`auto`) or they choose to (`force`), the quiz is submitted and the page
    * keeps trying, which the server accepts for a short while after submit.
    */
-  const submit = async ({ auto = false, force = false, confirmed = false }: { auto?: boolean; force?: boolean; confirmed?: boolean } = {}) => {
+  const submit = async ({ auto = false, force = false, confirmed = false, left = false }: { auto?: boolean; force?: boolean; confirmed?: boolean; left?: boolean } = {}) => {
     if (!sessionId || submittingRef.current) return;
     if (!auto && !force && !confirmed) {
       const blanks = questions.filter((qq) => qq.required && !isAnswered(qq)).length;
@@ -388,6 +417,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
       }
       await proctor.flush();
       const res: { data: QuizSubmitResult } = await quizApi.submitQuiz(sessionId);
+      guard.clear();
       setResult(res.data);
       camStreamRef.current?.getTracks().forEach((t) => t.stop());
       screen.stop();
@@ -395,11 +425,13 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
       setPhase('done');
       if (unsent.length) void uploads.flush(sessionId);
     } catch (e) {
-      toast.error(extractApiErrorMessage(e, 'Could not submit the quiz'));
+      if (!left) toast.error(extractApiErrorMessage(e, 'Could not submit the quiz'));
       submittingRef.current = false;
       setPhase('active');
     }
   };
+
+  useEffect(() => { endRef.current = () => void submit({ force: true, left: true }); });
 
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -440,7 +472,16 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
 
   // ── Done ─────────────────────────────────────────────────────────────────────
   if (phase === 'done' && result) {
-    return <ResultScreen result={result} onBack={backToTask} unsent={uploads.unsent} />;
+    return (
+      <>
+        {leftOut && (
+          <p role="status" className="mx-auto mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />This quiz was submitted automatically because {LEAVE_END_TEXT[leftOut]}. The answers you gave up to then are included.
+          </p>
+        )}
+        <ResultScreen result={result} onBack={backToTask} unsent={uploads.unsent} />
+      </>
+    );
   }
 
   // ── Intro ────────────────────────────────────────────────────────────────────
@@ -524,7 +565,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
             {screenRequired && (
               <div className="mt-5 flex items-start gap-2 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <ShieldCheck className="w-4 h-4 text-brand-500 shrink-0 mt-0.5" />
-                Your camera stays on and your entire screen is shared the whole time. Pictures of both are taken at random moments for your mentor, and leaving the page is noted.
+                Your camera stays on and your entire screen is shared the whole time. Pictures of both are taken at random moments for your mentor, and copying, pasting and screenshots are blocked. {LEAVE_RULE_TEXT} Use Chrome or Edge with one screen connected.
               </div>
             )}
 
@@ -614,9 +655,9 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
               </div>
               <div className="flex items-center gap-2">
                 {screenRequired && (
-                  <span title={`Proctored${proctor.focusLosses ? ` · left the page ${proctor.focusLosses}×` : ''}`}
-                    className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg ${proctor.focusLosses ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
-                    <Eye className="w-3.5 h-3.5" />Proctored{proctor.focusLosses > 0 && <span className="tabular-nums">· {proctor.focusLosses}</span>}
+                  <span title={`Proctored${guard.leaves ? ` · left the page ${guard.leaves} of ${LEAVE_LIMIT}` : ''}`}
+                    className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg ${guard.leaves ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
+                    <Eye className="w-3.5 h-3.5" />Proctored{guard.leaves > 0 && <span className="tabular-nums">· left {guard.leaves} of {LEAVE_LIMIT}</span>}
                   </span>
                 )}
                 {remaining !== null && (
@@ -761,13 +802,7 @@ export default function QuizRunnerPage({ params }: { params: Promise<{ taskId: s
           </div>
         )}
 
-        {cameraRequired && !proctor.cameraLive && <CameraOffOverlay noun="quiz" onRetry={recoverCamera} />}
-        {screenRequired && !screen.live && (cameraRequired ? proctor.cameraLive : true) && (
-          <ScreenOffOverlay noun="quiz" screen={screen} onShared={() => { proctor.log('screen_share_restored'); void proctor.requestFullscreen(); }} />
-        )}
-        {proctor.fullscreenBlocked && !(cameraRequired && !proctor.cameraLive) && !(screenRequired && !screen.live) && (
-          <FullscreenRequiredOverlay noun="quiz" onEnter={proctor.requestFullscreen} onCannot={proctor.continueWithoutFullscreen} />
-        )}
+        {guard.overlays}
         {uploadProblem !== null && (
           <UploadProblemDialog count={uploadProblem} onRetry={() => void submit({ confirmed: true })} onSubmitAnyway={() => void submit({ force: true })} />
         )}

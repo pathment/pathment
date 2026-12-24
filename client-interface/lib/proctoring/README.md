@@ -22,7 +22,14 @@ The package knows nothing about any host. A host gives it a **transport**, the p
   - The clock keeps running, and every exit is logged with how long they were out.
   - If their browser can't go fullscreen at all, they can continue, and that is flagged.
   - `'track'` only logs, and `'off'` ignores fullscreen.
-- **Behaviour.** Tab and window switches are counted. Copy and right-click are blocked and logged. Paste in a code editor is blocked and logged.
+- **A covered camera.** If the picture goes black, the questions are covered until it shows something. A frozen picture and a virtual camera (OBS and similar) are logged.
+- **Lockdown** (`useExamLockdown`). Copy, cut, paste, drag, right-click and shortcuts are refused and logged. The page goes blank the moment it loses focus, so a snipping tool finds nothing to capture, and a screenshot key covers the questions.
+- **Leaving** (`leaving.ts`). One warning. The second leave submits the attempt, and so does staying away for 30 seconds, even the first time. Another tab, another app, a refresh and closing the page all count.
+  - Reopening a closed page is allowed within 2 minutes, because the camera and screen have to be set up again.
+  - The count is kept on the device, and the server counts from its own log (`rules.leaveVerdict`) when an attempt is reopened, so another device does not start it over.
+  - A crash or a power cut is not a leave. The reviewer sees the gap.
+- **One screen.** A second monitor covers the questions. Only Chrome and Edge can report one, so full proctoring needs either of them.
+- **Watermark.** The candidate's name, faint, across the page.
 - **Video and audio answers.**
   - Recorded in the browser and sent straight to Cloudinary with a signed upload, falling back to the host's server.
   - A file over 6MB goes up in pieces (Cloudinary chunked upload, `uploadRanges`), each retried on its own, so a drop near the end doesn't restart it from zero.
@@ -42,6 +49,7 @@ The package knows nothing about any host. A host gives it a **transport**, the p
 ### What the reviewer sees
 
 `ProctorSummary` shows:
+- **Low, medium or high risk,** and a timeline of what happened with the camera and screen pictures taken nearest each moment (`review.ts` holds the rule, and the screen shows it).
 - **Interruptions:** coming back after closing the page (with time away), going offline (with how long), and leaving fullscreen (with how long).
 - **Flags in words:** for example "Left the tab · 2" or "Paste blocked · 1".
 - **Every snapshot,** marked as webcam or screen.
@@ -51,7 +59,9 @@ The package knows nothing about any host. A host gives it a **transport**, the p
 A web page can't stop a candidate from:
 - holding Esc,
 - switching apps with the OS (Alt+Tab, the Windows key),
-- using a second device.
+- using a second device,
+- recording or sharing the screen with another program,
+- mirroring the display to another monitor (it is not reported as a second screen).
 
 The package makes all of these visible:
 - Leaving fullscreen covers the questions.
@@ -89,7 +99,7 @@ Only a lockdown browser (for example Safe Exam Browser) can stop them outright.
 ```tsx
 import { useProctor, useScreenShare, useOfflineSave, useOnline, type ProctorTransport } from '@/lib/proctoring';
 import {
-  ScreenShareStep, CameraOffOverlay, ScreenOffOverlay, FullscreenRequiredOverlay, ConnectionBanner,
+  ScreenShareStep, ConnectionBanner, useExamGuard,
 } from '@/components/proctoring';
 
 const transport: ProctorTransport = {
@@ -102,6 +112,14 @@ const proctor = useProctor({
   sessionId: attempt?.id ?? null, active: running, transport, videoRef, cameraRequired: true,
   screenStream: screen.stream, currentQuestionId: question?.id, fullscreen: 'required',
 });
+// Every rule and every cover, in one call. Render {guard.overlays} inside the attempt.
+const guard = useExamGuard({
+  noun: 'exam', active: running, proctored: true, cameraRequired: true, proctor, screen,
+  attemptId: attempt ? `exam.${attempt.id}` : null, watermark: candidateName,
+  initialLeaves: started.leaves, initialEnd: started.endedReason, // rules.sessionLeaving(attempt), from your start endpoint
+  onRecoverCamera: reopenCamera,
+  onEnd: () => submit({ evenIfUnfinished: true }), // called again until it gets through
+});
 const saves = useOfflineSave({
   storageKey: attempt ? `exam.${attempt.id}` : null,
   send: (questionId, answer) => api.patch(`/exams/attempts/${attempt.id}/answers/${questionId}`, answer),
@@ -112,10 +130,9 @@ const online = useOnline();
 - **Start click:** call `proctor.requestFullscreen()` from the click, because the browser only allows fullscreen from a user's click.
 - **On load:** lay `readUnsent(storageKey)` over the answers the server returned, so a candidate who comes back sees their latest typing.
 - **Screens:**
-  - `CameraOffOverlay` when `!proctor.cameraLive`.
-  - `ScreenOffOverlay` when `!screen.live`.
-  - `FullscreenRequiredOverlay` when `proctor.fullscreenBlocked`, passing `onEnter={proctor.requestFullscreen}` and `onCannot={proctor.continueWithoutFullscreen}`.
+  - `guard.overlays` covers camera, screen, second monitor, fullscreen and leaving, one at a time.
   - `ConnectionBanner` when offline.
+- **After a submit:** call `guard.clear()`.
 - **Review:** render `<ProctorSummary proctor={splitProctorLogResult} />`.
 
 Hosts today: `app/mentee/interviews/[taskId]`, `app/mentee/quizzes/[taskId]` and `components/apply/AssessmentRunner.tsx`.

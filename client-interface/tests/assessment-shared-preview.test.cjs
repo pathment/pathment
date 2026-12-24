@@ -27,7 +27,7 @@ test('a preview never starts, saves, uploads, submits or watches', () => {
     /storageKey: previewing \? null : `assessment\.\$\{token\}`, sessionId: attempt/, // recordings
     /storageKey: attempt && !submitted/, // drafts kept on the device
     /if \(!attempt \|\| submitted\) return;/, // autosave
-    /active: proctored && attempt/, // lockdown
+    /preview: previewing,\s+watermark/, // the guard refuses keys and menus, but watches nothing
     /if \(!previewing\) void uploads\.upload/,
   ]) assert.match(runner, gated);
   // Each server call comes after its function has already returned for a preview.

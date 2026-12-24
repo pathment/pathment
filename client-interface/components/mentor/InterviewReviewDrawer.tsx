@@ -12,7 +12,7 @@ import { interviewApi, type InterviewReview, type ReviewItem } from '@/lib/servi
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { useConfirm } from '@/lib/context/ConfirmContext';
 import { fmtClock } from '@/lib/utils/interviewMedia';
-import { FLAG_LABEL, SourceBadge } from '@/components/proctoring/ProctorSummary';
+import { FLAG_LABEL, ProctorTimeline, SourceBadge } from '@/components/proctoring/ProctorSummary';
 
 /** The icon for a question's kind. */
 const kindIcon = (kind: string) => (kind === 'code' ? Code2 : kind === 'text' ? Type : kind === 'video' ? Video : Mic);
@@ -362,6 +362,7 @@ export function InterviewReviewDrawer({
                   </button>
                 )}
               </div>
+              <ProctorTimeline events={review.proctor.flags} snapshots={review.proctor.snapshots} />
               {Object.keys(review.proctor.flagCounts).length > 0 ? (
                 <div className="flex flex-wrap gap-1.5 mb-3">
                   {Object.entries(review.proctor.flagCounts).map(([type, count]) => (

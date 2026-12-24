@@ -52,6 +52,7 @@ router.post('/applications/:id/reject', ...adminOnly, intakeController.rejectApp
 router.get('/applications/:id/removal', ...adminOnly, intakeController.previewApplicationRemoval);
 router.post('/applications/:id/remove', ...adminOnly, intakeController.removeApplication);
 router.post('/assessment-submissions/:submissionId/grade', ...adminOnly, intakeController.gradeAssessmentSubmission);
+router.delete('/assessment-submissions/:submissionId/snapshots', ...adminOnly, intakeController.deleteAssessmentSnapshots);
 router.post('/assessment-submissions/:submissionId/ai-grade', ...adminOnly, intakeController.aiGradeSubmission);
 router.post('/assessment-submissions/:submissionId/apply-ai', ...adminOnly, intakeController.applyAiScores);
 

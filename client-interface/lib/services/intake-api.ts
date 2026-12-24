@@ -133,6 +133,9 @@ export const applicationApi = {
       applyScores: opts?.applyScores !== false,
       recommendLevels: opts?.recommendLevels !== false,
     }, { timeout: 120000 }),
+  /** Delete an attempt's camera and screen pictures; the log of what happened stays. */
+  deleteAssessmentSnapshots: (submissionId: string) =>
+    apiClient.delete<{ data: { deleted: number } }>(`/intake/assessment-submissions/${submissionId}/snapshots`).then((r) => r.data),
   /** AI-score one submission (from the review drawer). */
   aiGradeSubmission: (submissionId: string) =>
     apiClient.post(`/intake/assessment-submissions/${submissionId}/ai-grade`, {}, { timeout: 60000 }),

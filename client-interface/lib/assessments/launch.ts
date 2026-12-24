@@ -1,3 +1,5 @@
+import { LONG_AWAY_MS } from '@/lib/proctoring/leaving';
+
 /**
  * What an applicant reads before starting an intake assessment: the facts the
  * "ready" card shows and the instructions written out as numbered steps.
@@ -53,7 +55,7 @@ export function buildInstructionSteps(f: LaunchFacts): InstructionStep[] {
   if (f.proctored) {
     steps.push({
       title: 'Use one screen and share it',
-      body: 'Disconnect any second monitor or TV before you start. You will share your entire screen, and your camera stays on until you submit. Pictures of your camera and screen are taken at random moments.',
+      body: 'Disconnect any second monitor or TV before you start, even one that only shows a copy of your screen. You will share your entire screen (if your browser shows a small sharing bar, press Hide on it before you begin), and your camera stays on until you submit. Pictures of your camera and screen are taken at random moments.',
     });
   }
   if (f.timed && f.minutes) {
@@ -78,7 +80,7 @@ export function buildInstructionSteps(f: LaunchFacts): InstructionStep[] {
   if (f.proctored) {
     steps.push({
       title: 'Stay on this page',
-      body: 'The assessment runs in fullscreen. Leaving the page, switching tabs or exiting fullscreen is recorded for the reviewers. The first time you leave you get a warning, the second time a last warning, and the third time your assessment is submitted automatically. Do not use your phone, another person, or AI tools.',
+      body: `The assessment runs in fullscreen. Close your other apps and turn off notifications first. If you leave the page, switch tabs, refresh or open another app, you get one warning. If you leave a second time, or stay away for more than ${LONG_AWAY_MS / 1000} seconds, your assessment is submitted automatically. Do not take screenshots, and do not use your phone, another person, or AI tools.`,
     });
   }
   steps.push({

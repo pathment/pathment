@@ -111,6 +111,11 @@ const gradeAssessmentSubmission = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('Submission graded', { submission }));
 });
 
+const deleteAssessmentSnapshots = catchAsync(async (req, res) => {
+  const result = await assessmentService.deleteSnapshots(req.params.submissionId);
+  res.status(200).json(successResponse('Pictures deleted', result));
+});
+
 // ─── AI scoring ────────────────────────────────────────────────────────────
 // AI-score a batch of applicants (the client pages through selected rows so a
 // big cohort never times out in one request). Resilient: one bad row doesn't
@@ -410,6 +415,7 @@ const commitUnassignedAssignment = catchAsync(async (req, res) => {
 });
 
 module.exports = {
+  deleteAssessmentSnapshots,
   sendAssessmentInvites,
   previewApplicationRemoval,
   removeApplication,

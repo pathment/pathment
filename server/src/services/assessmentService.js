@@ -415,6 +415,17 @@ class AssessmentService {
     return submission;
   }
 
+  /** Delete an attempt's camera and screen pictures; what happened stays in its log. */
+  async deleteSnapshots(submissionId) {
+    const submission = await models.AssessmentSubmission.findByPk(submissionId);
+    if (!submission) throw new NotFoundError('Submission not found');
+    // A running attempt is still adding to its log.
+    if (submission.status === 'in_progress') throw new ValidationError('Wait until the assessment is submitted before deleting its pictures');
+    const { kept, deleted } = await require('../proctoring/media').deleteSnapshotImages(submission.proctorLog || []);
+    await submission.update({ proctorLog: kept });
+    return { deleted };
+  }
+
   // ── AI grading (a SUGGESTION the admin reviews — never the final score) ──────
   /** Open-ended types the AI can read + score from text. mcq/multi_select are
    *  already auto-graded; file/link have no gradable text, so they stay manual. */

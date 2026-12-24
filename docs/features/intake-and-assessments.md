@@ -128,7 +128,15 @@ interruptions totalled — opens, resumes, time away, time offline, time out of 
 which is what tells a power cut apart from a second browser. The raw log never leaves the
 server.
 
-Covered by `server/tests/pools/intake-assessment-proctoring.test.js` (12) and
+Leaving has one warning. The second leave submits the attempt, and so does staying away
+for 30 seconds the first time. The browser enforces it live (`leftPage: true` on submit, so
+unfinished answers are accepted), and `startAssessment` decides again from the stored log when
+the link is reopened. An admin can delete an attempt's pictures from the applicant's review
+(`DELETE /intake/assessment-submissions/:id/snapshots`); the log stays.
+
+Covered by `server/tests/unit/leaving-an-attempt.test.js`,
+`client-interface/tests/leaving-a-proctored-attempt.test.cjs`,
+`server/tests/pools/intake-assessment-proctoring.test.js` (12) and
 `client-interface/tests/assessment-proctoring-gate.test.cjs` (4).
 
 ## Related

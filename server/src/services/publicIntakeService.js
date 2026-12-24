@@ -488,8 +488,12 @@ class PublicIntakeService {
    * they like UNTIL the deadline (the cohort's apply-closes date) — the stored row
    * is always their latest answers, so the admin reviews the final version. Locked
    * once decided, graded, or past the deadline.
+   *
+   * `leftPage`: the browser is submitting a proctored attempt because they left
+   * it. What they had goes in, finished or not. Without this the required
+   * question check refused it and the applicant simply carried on.
    */
-  async submitAssessment(rawToken, answers) {
+  async submitAssessment(rawToken, answers, { leftPage = false } = {}) {
     const application = await this._findByAccessToken(rawToken);
     const cohort = application.cohort;
 
@@ -529,7 +533,8 @@ class PublicIntakeService {
     const clean = this._withServerVideos(questions, answers && typeof answers === 'object' ? answers : {}, existing?.answers);
     // The clock ran out: what they had is submitted even if it's incomplete.
     const timedOut = Boolean(attemptDeadline(full, existing) && now > attemptDeadline(full, existing));
-    if (!timedOut) assessmentService.validateAnswers(questions, clean);
+    const endedForLeaving = Boolean(full.proctored && leftPage);
+    if (!timedOut && !endedForLeaving) assessmentService.validateAnswers(questions, clean);
     const { autoScore, maxScore, hasManual } = assessmentService.gradeAuto(questions, clean);
 
     const submissionCount = existing && existing.status !== 'in_progress' ? (existing.submissionCount || 0) + 1 : 1;
@@ -591,18 +596,44 @@ class PublicIntakeService {
   async _finalizeIfExpired(submission, assessment, application) {
     const deadlineAt = attemptDeadline(assessment, submission);
     if (submission.status !== 'in_progress' || !deadlineAt || Date.now() <= deadlineAt.getTime() + TIMED_GRACE_MS) return submission;
+    return this._submitAsItStands(submission, assessment, application, deadlineAt, { type: 'time_expired', meta: {} });
+  }
+
+  /** End an attempt with the answers the server holds, and say why in its log. */
+  async _submitAsItStands(submission, assessment, application, at, event) {
     const { autoScore, maxScore, hasManual } = assessmentService.gradeAuto(assessment.questions || [], submission.answers || {});
     await submission.update({
-      status: 'submitted', submittedAt: deadlineAt, autoScore, maxScore, totalScore: hasManual ? null : autoScore,
+      status: 'submitted', submittedAt: at, autoScore, maxScore, totalScore: hasManual ? null : autoScore,
       submissionCount: Math.max(1, submission.submissionCount || 1),
     });
-    await media.appendProctorEvents('assessment_submissions', submission.id, [{ type: 'time_expired', at: new Date().toISOString(), meta: {} }]);
+    await media.appendProctorEvents('assessment_submissions', submission.id, [{ ...event, at: new Date().toISOString() }]);
     await application.update({
-      assessmentSubmittedAt: deadlineAt,
+      assessmentSubmittedAt: at,
       status: ['accepted', 'rejected'].includes(application.status) ? application.status : 'under_review',
       assessmentScore: hasManual ? application.assessmentScore : autoScore,
     });
     return submission.reload();
+  }
+
+  /**
+   * Coming back to a proctored attempt: the leave rule, decided from the log
+   * the server holds, so a refresh, cleared storage or another device does not
+   * start the count again. A page that died without leaving first (a crash, a
+   * power cut) is not a leave; the reviewer sees the gap instead.
+   */
+  async _finalizeIfLeft(submission, assessment, application) {
+    if (!assessment.proctored || submission.status !== 'in_progress') return { row: submission, leaves: 0, endedReason: null };
+    const gapMs = Math.max(0, Date.now() - new Date(submission.updatedAt).getTime());
+    const verdict = proctoring.leaveVerdict(submission.proctorLog || [], { gapMs });
+    if (!verdict.end) {
+      // Close the leave, so a later crash is not mistaken for still being away.
+      if (verdict.open) await media.appendProctorEvents('assessment_submissions', submission.id, [{ type: 'returned_to_assessment', at: new Date().toISOString(), meta: { awayMs: gapMs, closed: true } }]);
+      return { row: submission, leaves: verdict.leaves, endedReason: null };
+    }
+    const row = await this._submitAsItStands(submission, assessment, application, new Date(), { type: 'auto_submitted_left_page', meta: { reason: verdict.reason, leaves: verdict.leaves } });
+    const automation = require('./poolAutomationService');
+    automation.safely('process assessed application', () => automation.processApplication(application.id, { review: true }));
+    return { row, leaves: verdict.leaves, endedReason: verdict.reason };
   }
 
   /**
@@ -631,7 +662,12 @@ class PublicIntakeService {
     }
     if (!application.assessmentStartedAt) await application.update({ assessmentStartedAt: row.startedAt || new Date() });
     row = await this._finalizeIfExpired(row, assessment, application);
-    return { status: row.status, startedAt: row.startedAt, deadlineAt: attemptDeadline(assessment, row), serverNow: new Date().toISOString() };
+    const left = await this._finalizeIfLeft(row, assessment, application);
+    row = left.row;
+    return {
+      status: row.status, startedAt: row.startedAt, deadlineAt: attemptDeadline(assessment, row), serverNow: new Date().toISOString(),
+      leaves: left.leaves, endedReason: left.endedReason,
+    };
   }
 
   /** Answers the server holds that the browser must not overwrite: stored videos. */

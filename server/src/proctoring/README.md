@@ -1,6 +1,7 @@
 # Proctoring, server side
 
 - `rules.js`: what a client must be able to do before an attempt starts (screen share, video recording), recording limits, and where recordings are stored.
+- `rules.js` also holds the leave rule: `LEAVING`, `leaveVerdict(log)` and `sessionLeaving(session)`, which a start endpoint returns so a reopened attempt keeps its count.
 - `media.js`:
   - the proctor log: an append-only `jsonb` on the host's attempts table, registered with `registerLogTable`;
   - snapshots and video answers (a signed direct upload, or through us as a fallback);

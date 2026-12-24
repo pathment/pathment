@@ -998,6 +998,23 @@ function LevelEvidencePanel({ app, levels, levelLabel, onApplied }: {
 }
 
 function AssessmentSubmissionView({ assessment, submission, onChanged }: { assessment: any; submission: any; onChanged?: () => void }) {
+  const confirm = useConfirm();
+  const [deletingPics, setDeletingPics] = useState(false);
+  const deletePictures = async () => {
+    const ok = await confirm({
+      title: 'Delete proctoring images?',
+      description: 'This permanently removes every camera and screen picture from this assessment. The record of what happened is kept.',
+      confirmLabel: 'Delete images',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    setDeletingPics(true);
+    try {
+      const res = await applicationApi.deleteAssessmentSnapshots(submission.id);
+      toast.success(`Deleted ${res.deleted} image${res.deleted === 1 ? '' : 's'}`);
+      onChanged?.();
+    } catch (e) { toast.error(extractApiErrorMessage(e, 'Could not delete the images')); } finally { setDeletingPics(false); }
+  };
   const [total, setTotal] = useState(submission.totalScore != null ? String(submission.totalScore) : '');
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState<'grade' | 'apply' | null>(null);
@@ -1139,7 +1156,8 @@ function AssessmentSubmissionView({ assessment, submission, onChanged }: { asses
       </div>
       {assessment.proctored && submission.proctor && (
         <div className="mt-4">
-          <ProctorSummary proctor={submission.proctor} screenRequired submitted={submission.status !== 'in_progress'} />
+          <ProctorSummary proctor={submission.proctor} screenRequired submitted={submission.status !== 'in_progress'}
+            canDelete={submission.status !== 'in_progress'} deleting={deletingPics} onDelete={deletePictures} />
         </div>
       )}
       <div className="mt-4 flex flex-wrap items-end gap-2">

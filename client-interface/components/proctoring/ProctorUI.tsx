@@ -47,7 +47,7 @@ export function ScreenProblem({ problem, tone = 'dark' }: { problem: ScreenShare
       {problem === 'not_entire_screen'
         ? 'You shared a tab or a window. Share your entire screen instead: pick “Entire screen” in the window that opens.'
         : problem === 'unsupported'
-          ? 'This browser can’t share a screen. Use Chrome, Edge or Firefox on a computer.'
+          ? 'This browser can’t share a screen. Use Chrome or Edge on a computer.'
           : 'Screen sharing was cancelled or blocked. It’s required here. Press the button and choose “Entire screen”. If nothing opens, allow screen sharing for this site in your browser or system settings.'}
     </p>
   );
@@ -83,7 +83,7 @@ export function ScreenShareStep({ screen, tone = 'dark' }: { screen: ScreenShare
 }
 
 /** "This needs a computer": the device can't share a screen or record video. */
-export function DeviceProblemNotice({ problem, noun, tone = 'dark' }: { problem: 'screen' | 'video'; noun: Noun; tone?: Tone }) {
+export function DeviceProblemNotice({ problem, noun, tone = 'dark' }: { problem: 'screen' | 'browser' | 'video'; noun: Noun; tone?: Tone }) {
   const t = T[tone];
   return (
     <div className={`rounded-xl border p-4 text-left text-sm flex items-start gap-2 ${t.notice}`}>
@@ -91,8 +91,10 @@ export function DeviceProblemNotice({ problem, noun, tone = 'dark' }: { problem:
       <span>
         {problem === 'screen'
           ? `This ${noun} is proctored with screen sharing, which this device can’t do.`
+          : problem === 'browser'
+            ? `This ${noun} is proctored, and this browser can’t check that only one screen is connected.`
           : `This ${noun} has questions you answer on video, which this browser can’t record.`}
-        {' '}Open it on a laptop or desktop in Chrome, Edge or Firefox to take it.
+        {' '}Open it on a laptop or desktop in {problem === 'video' ? 'Chrome, Edge or Firefox' : 'Chrome or Edge'} to take it.
       </span>
     </div>
   );
@@ -164,6 +166,19 @@ export function CameraOffOverlay({ noun, onRetry }: { noun: Noun; onRetry: () =>
   );
 }
 
+/** The camera is on but the picture is black: stop here until something shows. */
+export function CameraCoveredOverlay({ noun }: { noun: Noun }) {
+  return (
+    <BlockOverlay
+      icon={<VideoOff className="h-8 w-8" />}
+      title="Your camera is covered"
+      footnote={<p className={hint}>This goes away by itself as soon as your camera shows a picture.</p>}
+    >
+      We can&apos;t see anything from your camera, so your questions are hidden. Open its privacy cover, take away anything in front of it, or turn on a light.
+    </BlockOverlay>
+  );
+}
+
 /** The required screen share stopped: stop here until it's shared again. */
 export function ScreenOffOverlay({ noun, screen, onShared }: { noun: Noun; screen: ScreenShare; onShared: () => void }) {
   return (
@@ -190,7 +205,7 @@ export function SecondScreenOverlay({ noun }: { noun: Noun }) {
       title="Disconnect your second screen"
       footnote={<p className={hint}>This goes away by itself once only one screen is connected.</p>}
     >
-      This {noun} must be taken on one screen. Unplug the extra monitor or TV, or set your displays to &ldquo;Duplicate&rdquo; instead of &ldquo;Extend&rdquo;.
+      This {noun} must be taken on one screen. Unplug the extra monitor or TV.
     </BlockOverlay>
   );
 }

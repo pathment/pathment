@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { AlertTriangle, Camera, Eye, Loader2, Monitor, RotateCcw, Trash2 } from 'lucide-react';
 import { ImageLightbox } from '@/components/shared/ImageLightbox';
 import type { ProctorSnapshot } from '@/lib/proctoring/types';
+import { attemptRisk, buildTimeline, RISK_RULE, type LogEvent, type Risk } from '@/lib/proctoring/review';
 
 /**
  * How a reviewer reads a proctored attempt, for any host: the interruptions
@@ -23,9 +24,13 @@ export const FLAG_LABEL: Record<string, string> = {
   cut_blocked: 'Cut blocked',
   drop_blocked: 'Tried to drag text in',
   shortcut_blocked: 'Blocked keyboard shortcut (copy, print, dev tools…)',
-  screenshot_key: 'Pressed Print Screen',
+  screenshot_key: 'Pressed a screenshot key',
   left_assessment: 'Left the assessment (another tab, window or app)',
-  auto_submitted_left_page: 'Submitted automatically for leaving the page 3 times',
+  auto_submitted_left_page: 'Submitted automatically for leaving the page',
+  camera_covered: 'Camera covered (black picture)',
+  camera_frozen: 'Camera picture frozen',
+  virtual_camera: 'Used a virtual camera, which can play a recording',
+  attempt_opened: 'Opened the page again',
   camera_off: 'Camera turned off',
   camera_restored: 'Camera restored',
   // From the phone app — same log, different vocabulary.
@@ -44,7 +49,7 @@ export const FLAG_LABEL: Record<string, string> = {
 };
 
 /** Events that only carry the timing for the interruptions line, not flags of their own. */
-const TIMING_ONLY = new Set(['attempt_opened', 'connection_restored', 'fullscreen_restored', 'returned_to_assessment']);
+const TIMING_ONLY = new Set(['attempt_opened', 'connection_restored', 'fullscreen_restored', 'returned_to_assessment', 'camera_uncovered', 'page_closed']);
 
 /** The server's totals (proctoring media.proctorStats). */
 export interface ProctorStats {
@@ -134,9 +139,63 @@ export function SnapshotStrip({ snapshots, size = 'md' }: { snapshots: ProctorSn
   );
 }
 
+const RISK_STYLE: Record<Risk, { badge: string; dot: string; label: string }> = {
+  high: { badge: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300', dot: 'bg-red-500', label: 'High risk' },
+  medium: { badge: 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200', dot: 'bg-amber-400', label: 'Medium risk' },
+  low: { badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', dot: 'bg-slate-300', label: 'Low risk' },
+};
+const LEFT_HOW: Record<string, string> = {
+  tab_hidden: 'switched tab or minimised', window_blur: 'went to another window or app', page_closed: 'closed or refreshed the page', another_page: 'opened another page of the site',
+};
+const ENDED_WHY: Record<string, string> = { left_again: 'second leave', away_too_long: 'away too long' };
+
+/** How risky the attempt looks, and what happened in order with the pictures taken at that moment. */
+export function ProctorTimeline({ events, snapshots }: { events: LogEvent[]; snapshots: ProctorSnapshot[] }) {
+  const [all, setAll] = useState(false);
+  const rows = buildTimeline(events, snapshots);
+  if (!events.length) return null;
+  const risk = attemptRisk(rows);
+  // Smaller things stay folded away until asked for.
+  const main = rows.filter((r) => r.risk !== 'low').slice(0, 12);
+  const shown = all ? rows : main;
+  return (
+    <div className="mb-3">
+      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${RISK_STYLE[risk].badge}`}>
+        <span className={`h-1.5 w-1.5 rounded-full ${RISK_STYLE[risk].dot}`} />{RISK_STYLE[risk].label}
+      </span>
+      <p className="mt-1.5 text-[11px] text-slate-400">{RISK_RULE} This only helps you decide what to look at first.</p>
+      {shown.length > 0 && (
+        <ol className="mt-3 space-y-2.5">
+          {shown.map((r, i) => {
+            const why = r.type === 'left_assessment' ? LEFT_HOW[String(r.meta?.reason)]
+              : r.type === 'auto_submitted_left_page' ? ENDED_WHY[String(r.meta?.reason)] : undefined;
+            return (
+              <li key={`${r.type}-${r.at}-${i}`} className="flex items-start gap-2.5">
+                <span title={RISK_STYLE[r.risk].label} className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${RISK_STYLE[r.risk].dot}`} />
+                <div className="min-w-0 flex-1 text-xs">
+                  <p className="font-medium text-slate-700">{FLAG_LABEL[r.type] || r.type}{r.times > 1 ? ` · ${r.times}×` : ''}</p>
+                  <p className="text-slate-400 tabular-nums">
+                    {new Date(r.at).toLocaleTimeString()}{why ? ` · ${why}` : ''}{r.awayMs !== undefined ? ` · away ${fmtDuration(r.awayMs)}` : ''}
+                  </p>
+                </div>
+                {r.photos.length > 0 && <div className="shrink-0"><SnapshotStrip snapshots={r.photos} size="sm" /></div>}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {rows.length > main.length && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-2 text-xs font-medium text-brand-700 hover:underline">
+          {all ? 'Show only the serious ones' : `Show everything (${rows.length})`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** The whole-attempt proctoring card: flags, a missing-screen warning, every snapshot. */
 export function ProctorSummary({ proctor, screenRequired, submitted, canDelete, deleting, onDelete }: {
-  proctor: { snapshots: ProctorSnapshot[]; flagCounts: Record<string, number>; stats?: ProctorStats };
+  proctor: { snapshots: ProctorSnapshot[]; flags?: LogEvent[]; flagCounts: Record<string, number>; stats?: ProctorStats };
   screenRequired?: boolean;
   submitted?: boolean;
   canDelete?: boolean;
@@ -160,6 +219,7 @@ export function ProctorSummary({ proctor, screenRequired, submitted, canDelete, 
           </button>
         )}
       </div>
+      <ProctorTimeline events={proctor.flags || []} snapshots={proctor.snapshots} />
       {proctor.stats && <Interruptions stats={proctor.stats} />}
       {flags.length > 0 ? (
         <div className="flex flex-wrap gap-1.5 mb-3">

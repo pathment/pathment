@@ -27,6 +27,59 @@ const LATE_UPLOAD_GRACE_MS = 15 * 60 * 1000;
 const CAPABILITIES = ['video', 'screen'];
 
 /**
+ * Leaving a fully proctored attempt: one warning, and the second leave submits
+ * it. Staying away too long submits it the first time, because someone who has
+ * seen the questions and comes back later has had time to look them up.
+ * Reopening a closed or refreshed page gets longer: the camera and the screen
+ * have to be set up again first. The client enforces the same numbers live
+ * (client-interface/lib/proctoring/leaving.ts).
+ */
+const LEAVING = { limit: 2, longAwayMs: 30 * 1000, reopenMs: 2 * 60 * 1000 };
+
+/**
+ * What the log says about leaving, asked when an attempt is reopened. `gapMs`
+ * is how long it has been silent, which stands in for the time away when they
+ * never reported coming back (another device, cleared storage); a reopened page
+ * was closed, so it gets the reopening time. `since` skips an earlier sitting
+ * kept in the same log (an interview redo).
+ *
+ * Events are de-duplicated by the time they happened: a batch can be sent
+ * twice when the page dies between the server storing it and the browser
+ * forgetting it, and one leave must never count as two.
+ */
+function leaveVerdict(log = [], { gapMs = 0, since = null } = {}) {
+  const from = since ? new Date(since).getTime() : 0;
+  const seen = new Set();
+  let leaves = 0;
+  let open = null;
+  let tooLong = false;
+  const over = (away, closed) => away >= (closed ? LEAVING.reopenMs : LEAVING.longAwayMs);
+  for (const e of Array.isArray(log) ? log : []) {
+    if (!e || !['left_assessment', 'returned_to_assessment', 'page_closed'].includes(e.type)) continue;
+    if (from && new Date(e.at).getTime() <= from) continue;
+    const key = `${e.type}|${e.at}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (e.type === 'left_assessment') { leaves += 1; open = { closed: e.meta?.reason === 'page_closed' }; }
+    else if (e.type === 'page_closed') { if (open) open.closed = true; }
+    else {
+      if (over(Number(e.meta?.awayMs) || 0, e.meta?.closed === true || Boolean(open?.closed))) tooLong = true;
+      open = null;
+    }
+  }
+  if (open && over(gapMs, true)) tooLong = true;
+  const reason = tooLong ? 'away_too_long' : leaves >= LEAVING.limit ? 'left_again' : null;
+  return { leaves, open: Boolean(open), end: Boolean(reason), reason };
+}
+
+/** The same for a quiz or interview session, as its runner needs it on start. */
+function sessionLeaving(session) {
+  const gapMs = session.updatedAt ? Math.max(0, Date.now() - new Date(session.updatedAt).getTime()) : 0;
+  const v = leaveVerdict(session.proctorLog || [], { gapMs, since: session.submittedAt });
+  return { leaves: v.leaves, endedReason: v.reason };
+}
+
+/**
  * May this recorded question be answered by typing instead?
  *
  * Yes unless the question says otherwise (`config.allowTyped: false`). Many
@@ -102,6 +155,9 @@ module.exports = {
   VIDEO_KIND,
   RECORDING,
   LATE_UPLOAD_GRACE_MS,
+  LEAVING,
+  leaveVerdict,
+  sessionLeaving,
   requirementsFor,
   typedAllowed,
   parseCapabilities,

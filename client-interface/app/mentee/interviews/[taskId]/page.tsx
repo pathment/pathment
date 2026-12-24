@@ -12,9 +12,12 @@ import {
   interviewApi, interviewProctorApi, interviewVideoEndpoints, type CandidateInterview, type CandidateQuestion,
 } from '@/lib/services/interview-api';
 import {
-  ScreenShareStep, DeviceProblemNotice, CameraOffOverlay, ScreenOffOverlay, UploadProblemDialog,
-  FullscreenRequiredOverlay, ConnectionBanner, browserCapabilities, deviceProblemFor,
+  ScreenShareStep, DeviceProblemNotice, UploadProblemDialog, ConnectionBanner, browserCapabilities, deviceProblemFor,
 } from '@/components/proctoring/ProctorUI';
+import { useExamGuard } from '@/components/proctoring/useExamGuard';
+import { LEAVE_END_TEXT, LEAVE_LIMIT, LEAVE_RULE_TEXT, type LeaveEnd } from '@/lib/proctoring/leaving';
+import { useSecondScreen } from '@/lib/proctoring/checks';
+import { useAuth } from '@/lib/context/AuthContext';
 import { useOfflineSave, readUnsent } from '@/lib/proctoring/useOfflineSave';
 
 /** One autosaved answer, kept on the device until the server has it. */
@@ -160,6 +163,30 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
     fullscreen: screenRequired ? 'required' : 'track',
   });
   useEffect(() => { logRef.current = proctor.log; }, [proctor.log]);
+  // Full proctoring: the same rules and covers as an intake assessment.
+  const { user } = useAuth();
+  const secondScreen = useSecondScreen();
+  const [leaving, setLeaving] = useState<{ leaves: number; endedReason: LeaveEnd | null }>({ leaves: 0, endedReason: null });
+  const [leftOut, setLeftOut] = useState<LeaveEnd | null>(null);
+  const endRef = useRef<() => void>(() => { });
+  const guard = useExamGuard({
+    noun: 'interview',
+    active: phase === 'active',
+    proctored: screenRequired,
+    cameraRequired,
+    proctor,
+    screen,
+    attemptId: sessionId ? `interview.${sessionId}` : null,
+    initialLeaves: leaving.leaves,
+    initialEnd: leaving.endedReason,
+    watermark: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email : null,
+    onRecoverCamera: () => recoverCamera(),
+    onEnd: (why) => {
+      setLeftOut(why);
+      // Offline: called again until it gets through.
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) endRef.current();
+    },
+  });
 
   // Answers are kept on the device until the server has them (offline, a crash, a power cut).
   const answerSaves = useOfflineSave<InterviewSave>({
@@ -504,6 +531,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
 
   const startFromLobby = async () => {
     if (screenRequired && !screen.live) { toast.error('Share your entire screen to begin.'); return; }
+    if (screenRequired && secondScreen === true) { toast.error('Disconnect your second screen to begin.'); return; }
     // Keep the camera video track for the session; drop preview audio (the recorder
     // reopens the mic per answer).
     if (previewStream) {
@@ -548,6 +576,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
       const res: any = await interviewApi.startInterview(taskId, browserCapabilities());
       const session = res?.data?.session;
       setSessionId(session?.id);
+      setLeaving({ leaves: session?.leaves || 0, endedReason: session?.endedReason || null });
       const startedAt = session?.startedAt || sessionStartedAt;
       setSessionStartedAt(startedAt || null);
       finishingRef.current = false;
@@ -613,7 +642,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
    * the page keeps trying in the background, which the server accepts for a
    * short while after submit.
    */
-  const finish = async ({ force = false }: { force?: boolean } = {}) => {
+  const finish = async ({ force = false, left = false }: { force?: boolean; left?: boolean } = {}) => {
     if (!sessionId || finishingRef.current) return;
     finishingRef.current = true;
     setUploadProblem(null);
@@ -633,17 +662,20 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
       await proctor.flush();
       await interviewApi.submitInterview(sessionId);
       clearActiveInterview();
+      guard.clear();
       camStreamRef.current?.getTracks().forEach((t) => t.stop());
       screen.stop();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
       setPhase('done');
       if (unsent.length) void uploads.flush(sessionId);
     } catch (e: any) {
-      toast.error(extractApiErrorMessage(e, 'Could not submit the interview'));
+      if (!left) toast.error(extractApiErrorMessage(e, 'Could not submit the interview'));
       finishingRef.current = false;
       setPhase('active');
     }
   };
+
+  useEffect(() => { endRef.current = () => void finish({ force: true, left: true }); });
 
   // Cleanup media on unmount.
   useEffect(() => () => {
@@ -695,6 +727,11 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
           </div>
           <h1 className="text-xl font-semibold text-slate-100">Interview submitted</h1>
           <p className="text-slate-400 mt-2">Nice work. {interviewerName}&apos;s done. Your mentor will review your answers and share feedback on your task page.</p>
+          {leftOut && (
+            <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-left text-sm text-amber-200">
+              It was submitted automatically because {LEAVE_END_TEXT[leftOut]}. The answers you gave up to then are included.
+            </p>
+          )}
           {uploads.unsent > 0 && (
             <p className="mt-3 inline-flex items-center gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
               <Loader2 className="w-4 h-4 animate-spin" />Still sending {uploads.unsent} recording{uploads.unsent === 1 ? '' : 's'}. Keep this page open a moment.
@@ -738,6 +775,7 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
               {cameraRequired && <li className="flex gap-2"><Video className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />Your camera stays on during the interview.</li>}
               {hasVideo && <li className="flex gap-2"><Video className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />Some questions are answered on camera: you record a short video answer.</li>}
               {screenRequired && <li className="flex gap-2"><Monitor className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />You share your entire screen for the whole interview. Your camera and screen are captured at random moments for your mentor.</li>}
+              {screenRequired && <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" /><span>{LEAVE_RULE_TEXT} Copying, pasting and screenshots are blocked. Use Chrome or Edge with one screen connected.</span></li>}
               <li className="flex gap-2"><ArrowRight className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />You can&apos;t go back to a question once you move on.</li>
               <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />The clock runs continuously once you start. Refreshing, closing, or losing power/internet will <strong>not</strong> pause it, so make sure your power and connection are stable.</li>
               {!data?.options.allowRetake && <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />One attempt only. Make it count.</li>}
@@ -856,7 +894,9 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
           title={`Proctored${proctor.focusLosses ? ` · left the tab ${proctor.focusLosses}×` : ''}`}
           className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ${proctor.focusLosses ? 'bg-amber-500/15 text-amber-300' : 'bg-slate-800 text-slate-400'}`}
         >
-          <Eye className="w-3.5 h-3.5" />Proctored{proctor.focusLosses > 0 && <span className="tabular-nums">· {proctor.focusLosses}</span>}
+          <Eye className="w-3.5 h-3.5" />Proctored{screenRequired
+            ? guard.leaves > 0 && <span className="tabular-nums">· left {guard.leaves} of {LEAVE_LIMIT}</span>
+            : proctor.focusLosses > 0 && <span className="tabular-nums">· {proctor.focusLosses}</span>}
         </div>
       </div>
 
@@ -997,21 +1037,8 @@ export default function InterviewRunnerPage({ params }: { params: Promise<{ task
         </div>
       )}
 
-      {/* Required-camera block: if the camera is turned off mid-interview, stop the
-          candidate here until it's restored (the clock keeps running, and the gap
-          is logged for the mentor). */}
-      {cameraRequired && !proctor.cameraLive && <CameraOffOverlay noun="interview" onRetry={recoverCamera} />}
-
-      {/* Required screen share: stopping it stops the interview here until it's
-          shared again (the clock keeps running, and the gap is logged). */}
-      {screenRequired && !screen.live && (cameraRequired ? proctor.cameraLive : true) && (
-        <ScreenOffOverlay noun="interview" screen={screen} onShared={() => { proctor.log('screen_share_restored'); void proctor.requestFullscreen(); }} />
-      )}
-
-      {/* Required fullscreen: left it, so the questions are covered until they're back. */}
-      {proctor.fullscreenBlocked && !(cameraRequired && !proctor.cameraLive) && !(screenRequired && !screen.live) && (
-        <FullscreenRequiredOverlay noun="interview" onEnter={proctor.requestFullscreen} onCannot={proctor.continueWithoutFullscreen} />
-      )}
+      {/* Everything that stops a proctored interview: camera, screen, fullscreen, leaving. */}
+      {guard.overlays}
 
       {/* A hand-pressed Finish with a video answer that didn't send. */}
       {uploadProblem !== null && (

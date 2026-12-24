@@ -325,6 +325,7 @@ export default function ApplicationStatusPage() {
           canEdit={!!data.canEditAssessment}
           assessmentDeadline={assessDeadline}
           serverNow={data.serverNow}
+          applicantName={`${application.firstName || ''} ${application.lastName || ''}`.trim() || application.email}
           onChanged={load}
         />
       )}

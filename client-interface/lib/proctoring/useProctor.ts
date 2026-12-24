@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { grabFrame, randomDelay } from '@/lib/proctoring/media';
+import { useCameraPicture, type PictureState } from '@/lib/proctoring/checks';
 import type { ProctorEvent, ProctorTransport } from '@/lib/proctoring/types';
 
 /**
@@ -37,6 +38,8 @@ export interface ProctorState {
   fullscreenUnavailable: boolean;
   /** For a camera-required attempt: is a live camera frame currently available? */
   cameraLive: boolean;
+  /** The camera is on but shows nothing (covered lens, closed shutter): cover the questions. */
+  cameraCovered: boolean;
   /** The device's connection, as the browser reports it. */
   online: boolean;
   totalEvents: number;
@@ -87,6 +90,9 @@ type KeyboardLock = { lock?: (keys?: string[]) => Promise<void>; unlock?: () => 
 const keyboard = (): KeyboardLock | undefined =>
   (typeof navigator !== 'undefined' ? (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard : undefined);
 
+/** Software that pretends to be a camera (OBS, ManyCam…): it can play a recording. Noted, not refused. */
+export const isVirtualCamera = (label: string) => /\b(obs|virtual|manycam|snap camera|xsplit|camtwist|splitcam|youcam|e2esoft|vcam|mmhmm)\b/i.test(label);
+
 export function useProctor({
   sessionId,
   active,
@@ -107,6 +113,7 @@ export function useProctor({
   const [fullscreenKnown, setFullscreenKnown] = useState(false);
   const [fullscreenUnavailable, setFullscreenUnavailable] = useState(false);
   const [cameraLive, setCameraLive] = useState(true);
+  const [watched, setWatched] = useState<MediaStream | null>(null);
   const [online, setOnline] = useState(true);
   const [totalEvents, setTotalEvents] = useState(0);
 
@@ -204,7 +211,9 @@ export function useProctor({
   // ── Fullscreen ────────────────────────────────────────────────────────────
   const lockEscape = useCallback(() => {
     // Chrome and Edge: Esc no longer leaves fullscreen (they must press and hold it).
-    if (fullscreen === 'required') keyboard()?.lock?.(['Escape']).catch(() => { });
+    // Alt+Tab and Print Screen are asked for too; a system that keeps them to itself ignores it.
+    // The Windows and Alt keys are left alone: people switch keyboard language with them.
+    if (fullscreen === 'required') keyboard()?.lock?.(['Escape', 'Tab', 'PrintScreen']).catch(() => { });
   }, [fullscreen]);
 
   const requestFullscreen = useCallback(async (): Promise<boolean> => {
@@ -321,6 +330,7 @@ export function useProctor({
       seen = true;
       const live = !!track && track.readyState === 'live' && track.enabled && !track.muted;
       setCameraLive(live);
+      setWatched(live ? stream : null);
       if (!live && !down) { down = true; log('camera_off'); }
       else if (live && down) { down = false; log('camera_restored'); }
     };
@@ -328,6 +338,26 @@ export function useProctor({
     const id = setInterval(evaluate, 1000);
     return () => clearInterval(id);
   }, [active, cameraRequired, videoRef, log]);
+
+  // ── Covered, frozen or fake camera ─────────────────────────────────────────
+  // A camera can be "on" and show nothing. Black is a stop, like a camera that
+  // is off; a frozen picture is only noted, since a very still scene on a poor
+  // sensor can look like one.
+  const picture = useCameraPicture(active && cameraRequired ? watched : null);
+  const lastPicture = useRef<PictureState>('checking');
+  useEffect(() => {
+    if (!active || document.hidden) return;
+    const was = lastPicture.current;
+    lastPicture.current = picture;
+    if (picture === was) return;
+    if (picture === 'blank') log('camera_covered');
+    else if (picture === 'frozen') log('camera_frozen');
+    else if (picture === 'ok' && was === 'blank') log('camera_uncovered');
+  }, [active, picture, log]);
+  const cameraLabel = watched?.getVideoTracks()[0]?.label || '';
+  useEffect(() => {
+    if (active && isVirtualCamera(cameraLabel)) log('virtual_camera', { label: cameraLabel });
+  }, [active, cameraLabel, log]);
 
   // ── Snapshots: camera and screen, at moments nobody can predict ─────────────
   // The screen is read through a hidden <video> fed by the share; it never
@@ -416,7 +446,7 @@ export function useProctor({
   const fullscreenBlocked = active && fullscreen === 'required' && fullscreenKnown && !isFullscreen && !fullscreenUnavailable;
 
   return {
-    focusLosses, isFullscreen, fullscreenBlocked, fullscreenUnavailable, cameraLive, online, totalEvents,
+    focusLosses, isFullscreen, fullscreenBlocked, fullscreenUnavailable, cameraLive, cameraCovered: active && cameraLive && picture === 'blank', online, totalEvents,
     requestFullscreen, continueWithoutFullscreen, log, flush, captureNow,
   };
 }

@@ -19,8 +19,7 @@ import { useVideoTake } from '@/lib/proctoring/useVideoTake';
 import { VideoAnswer } from '@/components/proctoring/VideoAnswer';
 import { CodeEditor } from '@/components/shared/CodeEditor';
 import {
-  ScreenShareStep, DeviceProblemNotice, CameraOffOverlay, ScreenOffOverlay, UploadProblemDialog,
-  FullscreenRequiredOverlay, ConnectionBanner, SecondScreenOverlay, browserCapabilities, deviceProblemFor,
+  ScreenShareStep, DeviceProblemNotice, UploadProblemDialog, ConnectionBanner, browserCapabilities, deviceProblemFor,
 } from '@/components/proctoring/ProctorUI';
 import {
   AssessmentReadyCard, CheckRow, InstructionList, LaunchShell, NextButton, PreviewBar, buildInstructionSteps, sectionsOf,
@@ -29,9 +28,10 @@ import {
 import {
   listDevices, pictureProblemText, useCameraPicture, useMicHeard, useSecondScreen, type DeviceOption,
 } from '@/lib/proctoring/checks';
-import { useExamLockdown } from '@/lib/proctoring/useExamLockdown';
+import { useExamGuard } from '@/components/proctoring/useExamGuard';
+import { LEAVE_END_TEXT, LEAVE_LIMIT, type LeaveEnd } from '@/lib/proctoring/leaving';
 import { promptParts } from '@/lib/assessments/prompt';
-import { AwayOverlay, ExamShell, ExamTimer, FlagButton, QuestionNav, WarnLine, type NavItem } from '@/components/apply/AssessmentExam';
+import { ExamShell, ExamTimer, FlagButton, QuestionNav, WarnLine, type NavItem } from '@/components/apply/AssessmentExam';
 import { useOfflineSave, readUnsent } from '@/lib/proctoring/useOfflineSave';
 import { useOnline } from '@/lib/proctoring/useOnline';
 import { requestDevice, mediaProblemText, slowConnection, type MediaProblem } from '@/lib/proctoring/devices';
@@ -50,9 +50,6 @@ const TYPING_BECAUSE: Record<TypedReason, string> = {
 
 /** A device's state in setup: not asked yet, working, or why not. */
 type DeviceState = 'ok' | MediaProblem | null;
-
-/** Leaving a proctored attempt this many times submits it. */
-export const LEAVE_LIMIT = 3;
 
 /** The answers, kept on the device until the server has them. */
 const unsentKey = (token: string) => `pathment.answers.assessment.${token}`;
@@ -102,7 +99,7 @@ const input = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus
  * records, but the take stays in the page.
  */
 export function AssessmentRunner({
-  token, assessment, submission, canEdit, assessmentDeadline, serverNow, onChanged, preview,
+  token, assessment, submission, canEdit, assessmentDeadline, serverNow, onChanged, applicantName, preview,
 }: {
   token: string;
   assessment: RunnerAssessment;
@@ -113,6 +110,8 @@ export function AssessmentRunner({
   serverNow?: string;
   /** After a start / submit, so the page reloads its status. */
   onChanged: () => void;
+  /** Written faintly across a proctored attempt. */
+  applicantName?: string;
   /** The shared preview: same screens, nothing sent or watched. */
   preview?: { onRestart: () => void };
 }) {
@@ -122,6 +121,8 @@ export function AssessmentRunner({
   const timed = !!(assessment.enforceTimeLimit && assessment.timeLimitMins);
   const hasVideo = questions.some((q) => q.type === 'video');
   const hasAudio = questions.some((q) => q.type === 'audio');
+  /** Leaves the server already counted, when an attempt is reopened. */
+  const [serverLeaves, setServerLeaves] = useState(0);
   /*
    * Wanted vs required. A recorded question may be typed instead unless it says
    * otherwise, so a camera or mic is only REQUIRED by proctoring or by a
@@ -273,23 +274,33 @@ export function AssessmentRunner({
   const saveDraft = draftSaves.save;
   const clearDraft = draftSaves.clear;
   useEffect(() => { logRef.current = proctor.log; }, [proctor.log]);
-  // The hard edges of a proctored attempt: no paste, no shortcuts, leaving stops the questions.
   // Submitted for leaving: kept for this tab so the page can say why after it reloads.
-  const [leftOut, setLeftOut] = useState<boolean>(() => typeof window !== 'undefined' && window.sessionStorage.getItem(`${posKey}.leftOut`) === '1');
-  const markLeftOut = () => { setLeftOut(true); try { window.sessionStorage.setItem(`${posKey}.leftOut`, '1'); } catch { /* private mode */ } };
-  // Leaving: a warning the first time, a last warning the second, and the
-  // third submits what they have.
-  const submitRef = useRef<(o?: { auto?: boolean; force?: boolean }) => Promise<void>>(async () => { });
-  const lockdown = useExamLockdown({
-    active: proctored && attempt,
-    log: proctor.log,
-    // Only while the screen-share picker is open: stopping the share must not make leaving free.
-    pauseAwayWatch: screen.busy,
-    onLeave: (count) => {
-      if (count < LEAVE_LIMIT) return;
-      proctor.log('auto_submitted_left_page', { leaves: count });
-      markLeftOut();
-      void submitRef.current({ force: true });
+  const [leftOut, setLeftOut] = useState<LeaveEnd | null>(() => {
+    const v = typeof window !== 'undefined' ? window.sessionStorage.getItem(`${posKey}.leftOut`) : null;
+    return v === 'away_too_long' || v === 'left_again' ? v : v ? 'left_again' : null;
+  });
+  const markLeftOut = (why: LeaveEnd) => { setLeftOut(why); try { window.sessionStorage.setItem(`${posKey}.leftOut`, why); } catch { /* private mode */ } };
+  const submitRef = useRef<(o?: { auto?: boolean; force?: boolean; left?: boolean }) => Promise<void>>(async () => { });
+  // Every rule of a proctored attempt and every cover they can meet: one warning
+  // for leaving, then it is submitted with what they have.
+  const guard = useExamGuard({
+    noun: 'assessment',
+    active: answering,
+    proctored,
+    cameraRequired: sessionCamera,
+    proctor,
+    screen,
+    attemptId: `assessment.${token}`,
+    initialLeaves: serverLeaves,
+    preview: previewing,
+    watermark: previewing ? 'The applicant’s name' : applicantName,
+    onRecoverCamera: () => recoverCamera(),
+    onEnd: (why) => {
+      markLeftOut(why);
+      // Offline: nothing can be sent. This is called again until it gets through,
+      // and the server ends it from its own log if they reopen it instead.
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      void submitRef.current({ force: true, left: true });
     },
   });
 
@@ -440,8 +451,10 @@ export function AssessmentRunner({
     try {
       const res = await publicApi.startAssessment(token, browserCapabilities());
       if (res.serverNow) skewRef.current = Date.parse(res.serverNow) - Date.now();
+      if (res.endedReason) { markLeftOut(res.endedReason); onChanged(); return false; }
       if (res.status !== 'in_progress') { toast.message('Time is up. Your saved answers were submitted.'); onChanged(); return false; }
       setDeadlineAt(res.deadlineAt);
+      setServerLeaves(res.leaves || 0);
       setPhase('answering');
       requestAnimationFrame(() => rootRef.current?.scrollIntoView({ block: 'start' }));
       return true;
@@ -503,12 +516,6 @@ export function AssessmentRunner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen.live]);
 
-  // A second screen plugged in mid-attempt is noted (and the overlay stops them).
-  useEffect(() => {
-    if (proctored && answering && extendedScreen === true) proctor.log('multiple_monitors', { during: 'attempt' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [proctored, answering, extendedScreen]);
-
   useEffect(() => () => {
     camRef.current?.getTracks().forEach((t) => t.stop());
     setupRef.current?.getTracks().forEach((t) => t.stop());
@@ -535,7 +542,7 @@ export function AssessmentRunner({
 
 
   // ── Submit ─────────────────────────────────────────────────────────────────
-  const submit = async ({ auto = false, force = false }: { auto?: boolean; force?: boolean } = {}) => {
+  const submit = async ({ auto = false, force = false, left = false }: { auto?: boolean; force?: boolean; left?: boolean } = {}) => {
     if (submittingRef.current) return;
     if (!auto && !force) {
       const gaps = questions.filter((q) => q.required && !answered(q, answers[q.id], takeOf(q.id))).map((q) => q.id);
@@ -565,14 +572,15 @@ export function AssessmentRunner({
         return;
       }
       await proctor.flush();
-      await publicApi.submitAssessment(token, answersRef.current);
+      await publicApi.submitAssessment(token, answersRef.current, { leftPage: left });
+      guard.clear();
       autoRetryAt.current = 0;
       clearDraft();
       camRef.current?.getTracks().forEach((t) => t.stop());
       screen.stop();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
       setPhase('done');
-      toast.success('Assessment submitted');
+      if (!left) toast.success('Assessment submitted');
       if (unsent.length) void uploads.flush(token);
       onChanged();
     } catch (e) {
@@ -581,7 +589,7 @@ export function AssessmentRunner({
       // The clock tries again by itself, but not every second.
       if (auto) autoRetryAt.current = Date.now() + 15_000;
       if (/time is up|already submitted/i.test(msg)) { toast.message(msg); setPhase('done'); onChanged(); return; }
-      toast.error(msg);
+      if (!left) toast.error(msg); // the cover already says it is being sent, and tries again
       setPhase('answering');
     }
   };
@@ -619,7 +627,7 @@ export function AssessmentRunner({
           {(submitted || phase === 'done') && leftOut && (
             <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-              <span>Your assessment was submitted automatically because you left the page {LEAVE_LIMIT} times. The answers you gave up to then were saved and will be reviewed.</span>
+              <span>Your assessment was submitted automatically because {LEAVE_END_TEXT[leftOut]}. The answers you gave up to then were saved and will be reviewed.</span>
             </div>
           )}
           {submitted || phase === 'done' ? (
@@ -830,7 +838,7 @@ export function AssessmentRunner({
                     state={extendedScreen === true ? 'problem' : extendedScreen === false ? 'ok' : 'warn'}
                     detail={extendedScreen === true ? 'a second screen is connected' : extendedScreen === false ? 'only one screen' : 'can’t be checked in this browser'}
                   >
-                    {extendedScreen === true && <p className="mt-0.5 text-xs text-slate-600">Unplug the extra monitor or TV, or set your displays to &ldquo;Duplicate&rdquo; instead of &ldquo;Extend&rdquo;. This turns green by itself.</p>}
+                    {extendedScreen === true && <p className="mt-0.5 text-xs text-slate-600">Unplug the extra monitor or TV. This turns green by itself.</p>}
                     {extendedScreen === null && <p className="mt-0.5 text-xs text-slate-600">Make sure only one screen is connected. Chrome or Edge can check this for you.</p>}
                   </CheckRow>
                 )}
@@ -867,7 +875,7 @@ export function AssessmentRunner({
             <div className="mt-6 space-y-3">
               {extendedScreen === true && (
                 <CheckRow icon={<MonitorX className="h-4 w-4" />} label="Second screen connected" state="problem">
-                  <p className="mt-0.5 text-xs text-slate-600">Unplug the extra monitor or TV, or set your displays to &ldquo;Duplicate&rdquo;, before you begin.</p>
+                  <p className="mt-0.5 text-xs text-slate-600">Unplug the extra monitor or TV before you begin.</p>
                 </CheckRow>
               )}
               <ScreenShareStep screen={screen} tone="light" />
@@ -1066,8 +1074,8 @@ export function AssessmentRunner({
               <p className="text-xs text-slate-500 tabular-nums">{total - unansweredCount} answered</p>
             </div>
             {proctored && (
-              <span title="Camera and screen are being recorded" className={`hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium md:inline-flex ${lockdown.awayCount || proctor.focusLosses ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200' : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>
-                <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />Proctored{lockdown.awayCount ? ` · left ${lockdown.awayCount} of ${LEAVE_LIMIT}` : ''}
+              <span title="Camera and screen are being recorded" className={`hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium md:inline-flex ${guard.leaves ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200' : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>
+                <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />Proctored{guard.leaves ? ` · left ${guard.leaves} of ${LEAVE_LIMIT}` : ''}
               </span>
             )}
             {remaining !== null ? <ExamTimer remaining={remaining} total={assessment.timeLimitMins} /> : (
@@ -1223,17 +1231,7 @@ export function AssessmentRunner({
           </div>
         )}
 
-        {sessionCamera && !proctor.cameraLive && <CameraOffOverlay noun="assessment" onRetry={recoverCamera} />}
-        {proctored && !screen.live && proctor.cameraLive && (
-          <ScreenOffOverlay noun="assessment" screen={screen} onShared={() => { proctor.log('screen_share_restored'); void proctor.requestFullscreen(); }} />
-        )}
-        {proctor.fullscreenBlocked && proctor.cameraLive && !(proctored && !screen.live) && (
-          <FullscreenRequiredOverlay noun="assessment" onEnter={proctor.requestFullscreen} onCannot={proctor.continueWithoutFullscreen} />
-        )}
-        {proctored && answering && extendedScreen === true && <SecondScreenOverlay noun="assessment" />}
-        {lockdown.awayOpen && !proctor.fullscreenBlocked && lockdown.awayCount < LEAVE_LIMIT && (
-          <AwayOverlay count={lockdown.awayCount} limit={LEAVE_LIMIT} onAcknowledge={lockdown.acknowledge} />
-        )}
+        {guard.overlays}
         {uploadProblem !== null && (
           <UploadProblemDialog count={uploadProblem} onRetry={() => void submit({ force: false, auto: false })} onSubmitAnyway={() => void submit({ force: true })} />
         )}

@@ -252,7 +252,7 @@ class QuizSessionService {
   }
 
   _sessionShape(s) {
-    return { id: s.id, attemptNumber: s.attemptNumber, status: s.status, startedAt: s.startedAt };
+    return { id: s.id, attemptNumber: s.attemptNumber, status: s.status, startedAt: s.startedAt, ...proctoring.sessionLeaving(s) };
   }
 
   async _openSession(sessionId, menteeId) {

@@ -20,7 +20,8 @@ const ts = require('typescript');
 function load(file) {
   const source = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const mod = { exports: {} };
-  new Function('require', 'module', 'exports', source)(require, mod, mod.exports);
+  const req = (id) => (id.startsWith('@/') ? load(path.resolve(__dirname, '..', `${id.slice(2)}.ts`)) : require(id));
+  new Function('require', 'module', 'exports', source)(req, mod, mod.exports);
   return mod.exports;
 }
 const root = path.resolve(__dirname, '..');
@@ -71,8 +72,10 @@ test('a proctored start is refused with a second screen, a blank picture or an u
 
 test('a second screen plugged in mid-attempt stops the questions and is logged', () => {
   const source = read(RUNNER);
-  assert.match(source, /proctored && answering && extendedScreen === true && <SecondScreenOverlay/);
-  assert.match(source, /proctor\.log\('multiple_monitors'/);
+  assert.match(source, /extendedScreen === true\) \{ toast\.error\('Disconnect your second screen/);
+  const guard = read('components/proctoring/useExamGuard.tsx');
+  assert.match(guard, /secondScreen === true\) cover = <SecondScreenOverlay/);
+  assert.match(guard, /log\('multiple_monitors'/);
   assert.match(read('lib/proctoring/checks.ts'), /isExtended/);
 });
 
@@ -133,8 +136,8 @@ test('the clock is always on screen and warns under the clock, not in a toast', 
 
 test('a proctored attempt locks down: paste, shortcuts and leaving', () => {
   const source = read(RUNNER);
-  assert.match(source, /useExamLockdown\(\{\s+active: proctored && attempt/);
-  assert.match(source, /lockdown\.awayOpen && !proctor\.fullscreenBlocked && lockdown\.awayCount < LEAVE_LIMIT && \(\s+<AwayOverlay/);
+  assert.match(source, /useExamGuard\(\{/);
+  assert.match(source, /\{guard\.overlays\}/);
   assert.match(source, /take\.recording\) \{ toast\.message\('Stop the recording before you move/);
   const lock = read('lib/proctoring/useExamLockdown.ts');
   for (const event of ["'paste'", "'cut'", "'drop'", "'selectstart'", "'keydown'", "'visibilitychange'", "'blur'", "'beforeunload'"]) {
@@ -144,18 +147,11 @@ test('a proctored attempt locks down: paste, shortcuts and leaving', () => {
   assert.match(lock, /key === 'f12'/);
 });
 
-test('leaving: a warning, a last warning, then the third leave submits', () => {
+test('leaving: one warning, and the applicant is told before they start', () => {
   const source = read(RUNNER);
-  assert.match(source, /export const LEAVE_LIMIT = 3;/);
-  assert.match(source, /if \(count < LEAVE_LIMIT\) return;[\s\S]{0,200}submitRef\.current\(\{ force: true \}\)/, 'the third leave no longer submits');
-  assert.match(source, /proctor\.log\('auto_submitted_left_page'/);
-  assert.match(source, /pauseAwayWatch: screen\.busy,/, 'stopping the screen share must not make leaving free');
-  const lock = read('lib/proctoring/useExamLockdown.ts');
-  const left = lock.slice(lock.indexOf('const left = (reason'), lock.indexOf('const back = ()'));
-  assert.match(left, /onLeaveRef\.current\?\.\(countRef\.current\)/, 'a leave is acted on when it happens, not when they return');
-  const exam = read('components/apply/AssessmentExam.tsx');
-  assert.match(exam, /Last warning/);
-  assert.match(exam, /If you leave one more time, your assessment will be submitted automatically/);
+  assert.match(source, /submitRef\.current\(\{ force: true, left: true \}\)/, 'leaving no longer submits');
+  assert.match(source, /leftPage: left/, 'the server has to be told, or it refuses unfinished answers');
   const text = launch.buildInstructionSteps(facts()).map((s) => s.body).join(' ');
-  assert.match(text, /the third time your assessment is submitted automatically/, 'the rule is not in the instructions');
+  assert.match(text, /you get one warning\. If you leave a second time, or stay away for more than 30 seconds/);
+  assert.doesNotMatch(source + read('components/proctoring/ProctorUI.tsx'), /Duplicate/, 'a duplicated display is a second screen the check cannot see');
 });
