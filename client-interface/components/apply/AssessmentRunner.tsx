@@ -23,7 +23,7 @@ import {
   FullscreenRequiredOverlay, ConnectionBanner, SecondScreenOverlay, browserCapabilities, deviceProblemFor,
 } from '@/components/proctoring/ProctorUI';
 import {
-  AssessmentReadyCard, CheckRow, InstructionList, LaunchShell, NextButton, buildInstructionSteps, sectionsOf,
+  AssessmentReadyCard, CheckRow, InstructionList, LaunchShell, NextButton, PreviewBar, buildInstructionSteps, sectionsOf,
   type LaunchFacts, type LaunchStep,
 } from '@/components/apply/AssessmentLaunch';
 import {
@@ -94,9 +94,15 @@ const input = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus
  * started (the server's clock, so a refresh doesn't reset it) and submits by
  * itself at zero. A proctored one is watched the same way quizzes and
  * interviews are, through the same hooks and screens.
+ *
+ * With `preview` it is the shared preview link: the very same screens, for
+ * somebody who isn't applying. Nothing reaches the server, nothing is kept on
+ * the device, the setup checks are shown passed without asking for a camera or
+ * the screen, and leaving the page costs nothing. A recorded question still
+ * records, but the take stays in the page.
  */
 export function AssessmentRunner({
-  token, assessment, submission, canEdit, assessmentDeadline, serverNow, onChanged,
+  token, assessment, submission, canEdit, assessmentDeadline, serverNow, onChanged, preview,
 }: {
   token: string;
   assessment: RunnerAssessment;
@@ -107,7 +113,10 @@ export function AssessmentRunner({
   serverNow?: string;
   /** After a start / submit, so the page reloads its status. */
   onChanged: () => void;
+  /** The shared preview: same screens, nothing sent or watched. */
+  preview?: { onRestart: () => void };
 }) {
+  const previewing = !!preview;
   const questions = assessment.questions;
   const proctored = !!assessment.proctored;
   const timed = !!(assessment.enforceTimeLimit && assessment.timeLimitMins);
@@ -128,7 +137,7 @@ export function AssessmentRunner({
   const micRequired = mustRecordVideo || mustRecordAudio;
   const needsSetup = cameraWanted || micWanted;
   const oneSitting = proctored || timed;
-  const deviceProblem = deviceProblemFor({ screenRequired: proctored, hasVideo: mustRecordVideo });
+  const deviceProblem = previewing ? null : deviceProblemFor({ screenRequired: proctored, hasVideo: mustRecordVideo });
   const submitted = !!submission && submission.status !== 'in_progress';
   const inProgress = submission?.status === 'in_progress' && !!submission.startedAt;
 
@@ -158,17 +167,18 @@ export function AssessmentRunner({
   // what they flagged, kept for this tab so a reload lands on the same question.
   const posKey = `pathment.assessment.pos.${token}`;
   const [index, setIndex] = useState<number>(() => {
-    if (typeof window === 'undefined') return 0;
+    if (previewing || typeof window === 'undefined') return 0;
     const n = Number(window.sessionStorage.getItem(posKey));
     return Number.isInteger(n) && n >= 0 && n <= questions.length ? n : 0;
   });
   const [flagged, setFlagged] = useState<Record<string, boolean>>(() => {
-    if (typeof window === 'undefined') return {};
+    if (previewing || typeof window === 'undefined') return {};
     try { return JSON.parse(window.sessionStorage.getItem(`${posKey}.flags`) || '{}'); } catch { return {}; }
   });
   useEffect(() => {
+    if (previewing) return;
     try { window.sessionStorage.setItem(posKey, String(index)); window.sessionStorage.setItem(`${posKey}.flags`, JSON.stringify(flagged)); } catch { /* private mode */ }
-  }, [posKey, index, flagged]);
+  }, [previewing, posKey, index, flagged]);
   const [navOpen, setNavOpen] = useState(false);
   const [focusedId, setFocusedId] = useState<string | null>(questions[Math.min(index, questions.length - 1)]?.id ?? null);
   const [missing, setMissing] = useState<Set<string>>(new Set());
@@ -201,7 +211,8 @@ export function AssessmentRunner({
   const [cameras, setCameras] = useState<DeviceOption[]>([]);
   const [mics, setMics] = useState<DeviceOption[]>([]);
   const [chosen, setChosen] = useState<{ camera?: string; mic?: string }>({});
-  const extendedScreen = useSecondScreen();
+  const secondScreen = useSecondScreen();
+  const extendedScreen = previewing ? false : secondScreen;
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   // Setup and the session camera.
@@ -215,26 +226,33 @@ export function AssessmentRunner({
   const proctorApi = useMemo(() => assessmentProctorApi(token), [token]);
   const uploadTargets = useMemo(() => ({ video: assessmentVideoEndpoints(token) }), [token]);
   const logRef = useRef<(type: string, meta?: Record<string, unknown>) => void>(() => { });
-  const screen = useScreenShare((type, meta) => logRef.current(type, meta));
+  const realScreen = useScreenShare((type, meta) => logRef.current(type, meta));
+  // A preview shows the share step without ever asking for the viewer's screen.
+  const [previewShared, setPreviewShared] = useState(false);
+  const screen: typeof realScreen = previewing
+    ? { ...realScreen, live: previewShared, start: async () => { setPreviewShared(true); return true; }, stop: () => setPreviewShared(false) }
+    : realScreen;
   const answering = phase === 'answering';
+  /** Answering for real: what is watched, saved and sent. Never true in a preview. */
+  const attempt = answering && !previewing;
   // Unsent takes are kept on the device, so a reload or a crash on a slow
   // connection doesn't lose a recording; they're sent when the attempt reopens.
-  const uploads = useAnswerUploads(uploadTargets, { storageKey: `assessment.${token}`, sessionId: answering ? token : null });
+  const uploads = useAnswerUploads(uploadTargets, { storageKey: previewing ? null : `assessment.${token}`, sessionId: attempt ? token : null });
   const takeOf = (qId: string): Blob | null => takes[qId] || uploads.restored[qId]?.blob || null;
   const proctor = useProctor({
     // The private link stands in for a session id: these endpoints are keyed on it.
-    sessionId: answering ? token : null,
+    sessionId: attempt ? token : null,
     // Watched when the attempt runs with a camera (proctoring, or video
     // answers on a device that has one).
-    active: answering && sessionCamera,
+    active: attempt && sessionCamera,
     videoRef,
     cameraRequired: sessionCamera,
     cameraSnapshots: proctored,
-    screenStream: proctored ? screen.stream : null,
+    screenStream: proctored && !previewing ? screen.stream : null,
     currentQuestionId: focusedId,
     transport: proctorApi,
     // A proctored assessment can't be answered outside fullscreen.
-    fullscreen: proctored ? 'required' : 'off',
+    fullscreen: proctored && !previewing ? 'required' : 'off',
   });
   const online = useOnline();
   // The mic check in setup: the bar moves when they speak.
@@ -245,7 +263,7 @@ export function AssessmentRunner({
 
   // Autosave goes through the device: kept there until the server has it.
   const draftSaves = useOfflineSave<Record<string, AssessmentAnswer>>({
-    storageKey: answering && !submitted ? unsentKey(token) : null,
+    storageKey: attempt && !submitted ? unsentKey(token) : null,
     send: (_key, value) => publicApi.saveAssessmentDraft(token, value),
     onRejected: (_key, e) => {
       const msg = extractApiErrorMessage(e, '');
@@ -263,7 +281,7 @@ export function AssessmentRunner({
   // third submits what they have.
   const submitRef = useRef<(o?: { auto?: boolean; force?: boolean }) => Promise<void>>(async () => { });
   const lockdown = useExamLockdown({
-    active: proctored && answering,
+    active: proctored && attempt,
     log: proctor.log,
     // Only while the screen-share picker is open: stopping the share must not make leaving free.
     pauseAwayWatch: screen.busy,
@@ -284,7 +302,7 @@ export function AssessmentRunner({
     getCameraTrack: () => camRef.current?.getVideoTracks()[0] ?? null,
     onTake: (qId, blob) => {
       setTakes((prev) => ({ ...prev, [qId]: blob }));
-      void uploads.upload(token, qId, 'video', blob);
+      if (!previewing) void uploads.upload(token, qId, 'video', blob);
     },
     onCaptions: (qId, text) => setAnswer(qId, { transcript: text }),
     log: proctor.log,
@@ -309,14 +327,14 @@ export function AssessmentRunner({
   // ── Autosave (once started) ────────────────────────────────────────────────
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!answering || submitted) return;
+    if (!attempt || submitted) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       setSaveState('saving');
       void saveDraft('answers', answersRef.current).then((ok) => setSaveState(ok ? 'saved' : 'idle'));
     }, 1500);
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
-  }, [answers, answering, submitted, saveDraft]);
+  }, [answers, attempt, submitted, saveDraft]);
 
   // ── The clock ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -357,6 +375,7 @@ export function AssessmentRunner({
     setPhase('setup');
     setStep('check');
     releaseSetup();
+    if (previewing) return; // the checks are drawn as passed; no device is opened
     setAsking(true);
     setMicSkipped(false);
     setCamSkipped(false);
@@ -413,6 +432,11 @@ export function AssessmentRunner({
 
   /** Start (or resume): the server starts the clock and checks this browser can run it. True when answering. */
   const begin = async (): Promise<boolean> => {
+    if (previewing) {
+      setDeadlineAt(timed ? new Date(Date.now() + Number(assessment.timeLimitMins) * 60_000).toISOString() : null);
+      setPhase('answering');
+      return true;
+    }
     try {
       const res = await publicApi.startAssessment(token, browserCapabilities());
       if (res.serverNow) skewRef.current = Date.parse(res.serverNow) - Date.now();
@@ -450,6 +474,15 @@ export function AssessmentRunner({
       setupRef.current = null;
       setSetupStream(null);
     }
+  };
+
+  /** A preview has no session camera: open one only when a video answer is tried. */
+  const openPreviewCamera = async () => {
+    if (camRef.current?.getVideoTracks().some((t) => t.readyState === 'live')) return;
+    const cam = await requestDevice('camera');
+    if (!cam.stream) return; // the take then says why, and offers typing
+    camRef.current = cam.stream;
+    setCamStream(cam.stream);
   };
 
   const recoverCamera = async () => {
@@ -491,6 +524,7 @@ export function AssessmentRunner({
     }
   };
   const handleUpload = async (qId: string, file: File) => {
+    if (previewing) { setAnswer(qId, { fileUrl: 'preview', fileName: file.name }); return; }
     setUploadingId(qId);
     try {
       const res = await publicApi.uploadFile(token, file);
@@ -513,6 +547,12 @@ export function AssessmentRunner({
       }
     }
     submittingRef.current = true;
+    if (previewing) {
+      await take.stop();
+      camRef.current?.getTracks().forEach((t) => t.stop());
+      setPhase('done');
+      return;
+    }
     setUploadProblem(null);
     setPhase('submitting');
     try {
@@ -568,6 +608,8 @@ export function AssessmentRunner({
   );
 
   // ── Done / closed / submitted ──────────────────────────────────────────────
+  const previewBar = preview ? <PreviewBar onRestart={preview.onRestart} /> : null;
+
   if (phase === 'done' || (submitted && phase === 'overview') || (!canEdit && phase === 'overview')) {
     return (
       <div className="mt-6 rounded-2xl border border-slate-200 bg-card p-6">
@@ -650,7 +692,7 @@ export function AssessmentRunner({
       if (next === 'rules') releaseSetup();
       setStep(next);
     };
-    const finish = () => (needsSetup ? void startFromSetup() : void begin());
+    const finish = () => (needsSetup && !previewing ? void startFromSetup() : void begin());
 
     // What the system check found.
     const camReady = !camSkipped && !!setupStream?.getVideoTracks().length;
@@ -659,9 +701,9 @@ export function AssessmentRunner({
     const cameraPass = !cameraWanted || pictureOk || (!cameraRequired && (camSkipped || (!asking && !setupStream?.getVideoTracks().length)));
     const micPass = !micWanted || (micReady && micHeard) || (!micRequired && (micSkipped || (!asking && devices.mic !== 'ok')));
     const screensPass = !proctored || extendedScreen !== true;
-    const checkPass = !asking && cameraPass && micPass && screensPass;
+    const checkPass = previewing || (!asking && cameraPass && micPass && screensPass);
     const screenPass = screen.live && screensPass;
-    const typingFallback = !asking && ((cameraWanted && !camReady && !cameraRequired) || (micWanted && !micReady && !micRequired));
+    const typingFallback = !previewing && !asking && ((cameraWanted && !camReady && !cameraRequired) || (micWanted && !micReady && !micRequired));
 
     const canGo = step === 'rules' ? agreed : step === 'check' ? checkPass : screenPass;
     const picker = (device: 'camera' | 'mic', options: DeviceOption[]) => (options.length > 1 ? (
@@ -681,6 +723,7 @@ export function AssessmentRunner({
         title={assessment.title}
         steps={launchSteps}
         current={step}
+        banner={previewBar}
         onExit={exit}
         footer={(
           <>
@@ -729,7 +772,7 @@ export function AssessmentRunner({
                 <div className="relative self-start overflow-hidden rounded-2xl bg-slate-900 aspect-video flex items-center justify-center">
                   {camReady
                     ? <video ref={setupVideoRef} muted playsInline className="absolute inset-0 h-full w-full object-cover -scale-x-100" />
-                    : <span className="inline-flex items-center gap-2 text-sm text-slate-400"><VideoOff className="h-4 w-4" />{asking ? 'Turning on your camera…' : 'No camera picture'}</span>}
+                    : <span className="inline-flex items-center gap-2 text-sm text-slate-400"><VideoOff className="h-4 w-4" />{previewing ? 'Applicants see their own camera here' : asking ? 'Turning on your camera…' : 'No camera picture'}</span>}
                   {camReady && picture !== 'ok' && (
                     <span className="absolute bottom-3 left-3 rounded-lg bg-black/60 px-2 py-1 text-xs text-white">
                       {picture === 'checking' ? 'Checking the picture…' : picture === 'blank' ? 'Picture is black' : 'Picture is frozen'}
@@ -743,8 +786,8 @@ export function AssessmentRunner({
                   <CheckRow
                     icon={<Video className="h-4 w-4" />}
                     label="Camera"
-                    state={asking && !devices.camera ? 'checking' : camSkipped ? 'warn' : devices.camera && devices.camera !== 'ok' ? (cameraRequired ? 'problem' : 'warn') : pictureOk ? 'ok' : picture === 'checking' ? 'checking' : cameraRequired ? 'problem' : 'warn'}
-                    detail={asking && !devices.camera ? 'turning on…' : camSkipped ? 'skipped' : devices.camera && devices.camera !== 'ok' ? 'not working' : pictureOk ? 'working' : picture === 'checking' ? 'checking the picture…' : 'no picture'}
+                    state={previewing ? 'ok' : asking && !devices.camera ? 'checking' : camSkipped ? 'warn' : devices.camera && devices.camera !== 'ok' ? (cameraRequired ? 'problem' : 'warn') : pictureOk ? 'ok' : picture === 'checking' ? 'checking' : cameraRequired ? 'problem' : 'warn'}
+                    detail={previewing ? 'working' : asking && !devices.camera ? 'turning on…' : camSkipped ? 'skipped' : devices.camera && devices.camera !== 'ok' ? 'not working' : pictureOk ? 'working' : picture === 'checking' ? 'checking the picture…' : 'no picture'}
                   >
                     {devices.camera && devices.camera !== 'ok' && <p className="mt-0.5 text-xs text-slate-600">{mediaProblemText('camera', devices.camera)}</p>}
                     {camReady && (picture === 'blank' || picture === 'frozen') && <p className="mt-0.5 text-xs text-slate-600">{pictureProblemText(picture)}</p>}
@@ -758,8 +801,8 @@ export function AssessmentRunner({
                   <CheckRow
                     icon={<Mic className="h-4 w-4" />}
                     label="Microphone"
-                    state={asking && !devices.mic ? 'checking' : micSkipped ? 'warn' : devices.mic && devices.mic !== 'ok' ? (micRequired ? 'problem' : 'warn') : micHeard ? 'ok' : 'idle'}
-                    detail={asking && !devices.mic ? 'turning on…' : micSkipped ? 'you will type instead' : devices.mic && devices.mic !== 'ok' ? 'not working' : micHeard ? 'we can hear you' : 'say something'}
+                    state={previewing ? 'ok' : asking && !devices.mic ? 'checking' : micSkipped ? 'warn' : devices.mic && devices.mic !== 'ok' ? (micRequired ? 'problem' : 'warn') : micHeard ? 'ok' : 'idle'}
+                    detail={previewing ? 'we can hear you' : asking && !devices.mic ? 'turning on…' : micSkipped ? 'you will type instead' : devices.mic && devices.mic !== 'ok' ? 'not working' : micHeard ? 'we can hear you' : 'say something'}
                   >
                     {devices.mic && devices.mic !== 'ok' && <p className="mt-0.5 text-xs text-slate-600">{mediaProblemText('mic', devices.mic)}</p>}
                     {devices.mic === 'ok' && !micSkipped && (
@@ -803,7 +846,7 @@ export function AssessmentRunner({
               </div>
             </div>
 
-            {!asking && (!camReady && cameraWanted || devices.mic !== 'ok' && micWanted) && (
+            {!previewing && !asking && (!camReady && cameraWanted || devices.mic !== 'ok' && micWanted) && (
               <button type="button" onClick={() => void enterSetup()} className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800">
                 <RotateCcw className="h-4 w-4" />Check again
               </button>
@@ -929,7 +972,7 @@ export function AssessmentRunner({
               const take0 = takeOf(q.id);
               const supported = q.type === 'audio' ? audioRecordingSupported() : videoRecordingSupported();
               const forced = typedAllowed(q)
-                ? cannotRecordReason(q, { recordingSupported: supported, camera: sessionCamera, mic: micOk })
+                ? cannotRecordReason(q, { recordingSupported: supported, camera: sessionCamera || previewing, mic: micOk })
                 : null;
               const reason = typedFor[q.id] || forced;
               // A recording they already made always shows; otherwise a
@@ -969,7 +1012,11 @@ export function AssessmentRunner({
                     upload={uploads.status[q.id]}
                     transcript={a?.transcript || ''}
                     disabled={take.recording || (q.type === 'video' && sessionCamera && !proctor.cameraLive)}
-                    onStart={() => { setFocusedId(q.id); void take.start(q.id, Number(q.config?.maxRecordingSeconds) || 120, { audioOnly: q.type === 'audio' }); }}
+                    onStart={async () => {
+                      setFocusedId(q.id);
+                      if (previewing && q.type === 'video') await openPreviewCamera();
+                      void take.start(q.id, Number(q.config?.maxRecordingSeconds) || 120, { audioOnly: q.type === 'audio' });
+                    }}
                     onStop={() => void take.stop()}
                     onRetry={() => { const b = takeOf(q.id); if (b) void uploads.upload(token, q.id, 'video', b); }}
                   />
@@ -1003,6 +1050,7 @@ export function AssessmentRunner({
       </div>
 
       <ExamShell>
+        {previewBar}
         {/* ── Top bar: where they are, and the clock ── */}
         <header className="border-b border-slate-200 bg-card">
           <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 sm:py-3">
@@ -1041,7 +1089,8 @@ export function AssessmentRunner({
         {/* ── The question (or the review), with the navigator beside it ── */}
         <div className="min-h-0 flex-1">
           <div className="mx-auto flex h-full max-w-6xl gap-6 px-4">
-            <aside className="hidden w-64 shrink-0 overflow-y-auto py-6 lg:block">
+            {/* Room to scroll the last questions clear of the camera in the corner. */}
+            <aside className={`hidden w-64 shrink-0 overflow-y-auto pt-6 lg:block ${sessionCamera || (previewing && proctored) ? 'pb-36' : 'pb-6'}`}>
               <div className="rounded-2xl border border-slate-200 bg-card p-4">
                 <p className="mb-3 text-sm font-semibold text-slate-900">Questions</p>
                 <QuestionNav items={navItems} current={index} onGo={go} disabled={navLocked} />
@@ -1165,6 +1214,12 @@ export function AssessmentRunner({
             <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/50 px-1.5 py-0.5 text-[10px] text-white">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />{proctored ? 'PROCTORED' : 'CAMERA'}
             </span>
+          </div>
+        )}
+
+        {previewing && proctored && (
+          <div aria-hidden className="fixed bottom-20 right-4 z-[42] grid h-20 w-28 place-items-center rounded-xl border border-slate-200 bg-slate-900 text-slate-400 shadow-lg sm:right-6 sm:h-24 sm:w-36 lg:left-[max(1.5rem,calc((100vw-72rem)/2+1rem))] lg:right-auto">
+            <span className="px-2 text-center text-[10px] leading-tight">The applicant&apos;s camera shows here</span>
           </div>
         )}
 

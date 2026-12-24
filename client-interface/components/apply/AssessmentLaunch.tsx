@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowRight, CalendarClock, Check, ClipboardList, Eye, Keyboard, Laptop, ListChecks, Mic, Play, Timer, Video, X,
+  ArrowRight, CalendarClock, Check, ClipboardList, Eye, Keyboard, Laptop, ListChecks, Mic, Play, RotateCcw, Timer, Video, X,
 } from 'lucide-react';
 import { useScrollLock } from '@/lib/hooks/useScrollLock';
 import type { InstructionStep, LaunchFacts } from '@/lib/assessments/launch';
@@ -114,18 +114,35 @@ export function InstructionList({ steps }: { steps: InstructionStep[] }) {
   );
 }
 
+/** The one thing a shared preview adds to the applicant's screens. */
+export function PreviewBar({ onRestart }: { onRestart: () => void }) {
+  return (
+    <div className="shrink-0 border-b border-amber-200 bg-amber-50 text-amber-900">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-1.5 text-xs">
+        <Eye className="h-3.5 w-3.5 shrink-0" />
+        <p className="min-w-0 flex-1"><span className="font-semibold">Preview.</span> This is what applicants see. Your answers are not saved or submitted.</p>
+        <button type="button" onClick={onRestart} className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium hover:bg-amber-100">
+          <RotateCcw className="h-3.5 w-3.5" />Start again
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── The full-screen launch ───────────────────────────────────────────────────
 
 export type LaunchStep = 'rules' | 'check' | 'screen';
 const STEP_LABEL: Record<LaunchStep, string> = { rules: 'Instructions', check: 'System check', screen: 'Share screen' };
 
-export function LaunchShell({ title, steps, current, onExit, children, footer }: {
+export function LaunchShell({ title, steps, current, onExit, children, footer, banner }: {
   title: string;
   steps: LaunchStep[];
   current: LaunchStep;
   onExit: () => void;
   children: ReactNode;
   footer: ReactNode;
+  /** Above everything: the preview bar. */
+  banner?: ReactNode;
 }) {
   useScrollLock(true);
   const at = steps.indexOf(current);
@@ -133,6 +150,7 @@ export function LaunchShell({ title, steps, current, onExit, children, footer }:
   if (typeof document === 'undefined') return null;
   return createPortal(
     <div data-public-appearance className="fixed inset-0 z-[60] flex flex-col bg-canvas" role="dialog" aria-modal="true" aria-label={title}>
+      {banner}
       <header className="border-b border-slate-200 bg-card">
         <div className="mx-auto flex h-16 max-w-3xl items-center gap-3 px-4">
           <ClipboardList className="h-5 w-5 shrink-0 text-brand-600" />

@@ -1,18 +1,20 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { EyeOff, Loader2 } from 'lucide-react';
 
-import { AssessmentPreview } from '@/components/admin/AssessmentPreview';
+import { PreviewBar } from '@/components/apply/AssessmentLaunch';
+import { AssessmentRunner, type RunnerAssessment } from '@/components/apply/AssessmentRunner';
 import { publicApi } from '@/lib/services/public-api';
 import { qk } from '@/lib/query/keys';
 import { getErrorCode } from '@/lib/utils/api-error';
 
 /**
- * A read-only preview of an assessment, opened from a link an admin shared with
- * someone outside Pathment. No login. The server sends only the applicant's
+ * An assessment exactly as an applicant takes it, opened from a link an admin
+ * shared with someone outside Pathment: the applicant's own runner in preview
+ * mode, so the two can never look different. No login, nothing saved. The server sends only the applicant's
  * view (no points, answers or rubrics), and stops answering the moment the
  * admin switches the link off.
  */
@@ -23,33 +25,36 @@ export default function SharedAssessmentPreviewPage() {
     queryFn: () => publicApi.getAssessmentPreview(token),
     enabled: !!token,
     retry: false,
+    // Coming back to the tab must not disturb a preview in progress.
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
-  const data = useMemo(() => {
+  // "Start again" remounts the runner: a preview keeps nothing between runs.
+  const [run, setRun] = useState(0);
+  const restart = () => setRun((n) => n + 1);
+
+  const assessment = useMemo<RunnerAssessment | null>(() => {
     const a = query.data;
     if (!a) return null;
     return {
-      assessment: {
-        title: a.title,
-        description: a.description || '',
-        instructions: a.instructions || '',
-        timeLimitMins: a.timeLimitMins ?? null,
-        enforceTimeLimit: !!a.enforceTimeLimit,
-        proctored: !!a.proctored,
-      },
-      questions: a.questions.map((q) => ({
-        id: q.id, type: q.type, prompt: q.prompt, required: q.required,
-        options: q.options || [], config: q.config || {},
-        // The shared view carries no scoring; the page never shows an answer key.
-        points: 0, correctOptionIds: [], rubric: '',
-      })),
+      id: a.id,
+      title: a.title,
+      description: a.description || undefined,
+      instructions: a.instructions || undefined,
+      timeLimitMins: a.timeLimitMins ?? null,
+      enforceTimeLimit: !!a.enforceTimeLimit,
+      proctored: !!a.proctored,
+      required: true,
+      questions: a.questions,
     };
   }, [query.data]);
 
   if (query.isLoading) {
     return <div className="flex justify-center py-24"><Loader2 className="w-7 h-7 animate-spin text-brand-600" /></div>;
   }
-  if (query.isError || !data) {
+  if (query.isError || !assessment) {
     const gone = getErrorCode(query.error) === 'NOT_FOUND';
     return (
       <div className="max-w-md mx-auto px-4 py-24 text-center">
@@ -64,5 +69,20 @@ export default function SharedAssessmentPreviewPage() {
     );
   }
 
-  return <AssessmentPreview open variant="page" onClose={() => {}} data={data} />;
+  return (
+    <>
+      <PreviewBar onRestart={restart} />
+      <div className="mx-auto max-w-3xl px-4 pb-12 pt-4">
+        <AssessmentRunner
+          key={run}
+          token={`preview:${token}`}
+          assessment={assessment}
+          submission={null}
+          canEdit
+          onChanged={() => {}}
+          preview={{ onRestart: restart }}
+        />
+      </div>
+    </>
+  );
 }

@@ -133,7 +133,7 @@ test('the clock is always on screen and warns under the clock, not in a toast', 
 
 test('a proctored attempt locks down: paste, shortcuts and leaving', () => {
   const source = read(RUNNER);
-  assert.match(source, /useExamLockdown\(\{\s+active: proctored && answering/);
+  assert.match(source, /useExamLockdown\(\{\s+active: proctored && attempt/);
   assert.match(source, /lockdown\.awayOpen && !proctor\.fullscreenBlocked && lockdown\.awayCount < LEAVE_LIMIT && \(\s+<AwayOverlay/);
   assert.match(source, /take\.recording\) \{ toast\.message\('Stop the recording before you move/);
   const lock = read('lib/proctoring/useExamLockdown.ts');

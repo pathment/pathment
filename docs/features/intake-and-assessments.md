@@ -25,7 +25,7 @@ placement. See migration 031/043.
 
 ## Frontend
 - **Public:** `app/(public)/programs` (catalog), `/programs/[id]`, `/apply/[slug]` (form builder fields), `/apply/status/[token]` (status + assessment runner, all question types incl. file upload).
-- **Admin:** `/admin/cohorts` + `/admin/cohorts/[id]` (public-link panel, form builder, attach/create assessment, applicant review with submission + grading, live preview); `/admin/assessments` + `/admin/assessments/[id]` (assessment library + builder, with Preview, Import / export JSON and Share); `/w/<workspace>/assessment-preview/[token]` (the shared preview, no login).
+- **Admin:** `/admin/cohorts` + `/admin/cohorts/[id]` (public-link panel, form builder, attach/create assessment, applicant review with submission + grading, live preview); `/admin/assessments` + `/admin/assessments/[id]` (assessment library + builder, with Preview, Import / export JSON and Share); `/w/<workspace>/assessment-preview/[token]` (the shared preview, no login: the applicant's own `AssessmentRunner` in `preview` mode, so nothing is saved, sent or proctored).
 
 ## Role flows
 - **Applicant (no account):** browse `/programs` or open a cohort link → fill the form (name/email + admin-configured fields) → get an emailed magic link → take the assessment if required → track status.

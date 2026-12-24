@@ -20,7 +20,7 @@ export function previewShareUrl(token: string, workspace?: string | null): strin
 
 /**
  * "Share a preview" for the assessment editor: a switch that lets anyone with
- * the link see the saved assessment the way an applicant does — no login, no
+ * the link go through the saved assessment on the applicant's own screens — no login, no
  * answers, points or rubrics. Off stops the link at once; on again brings the
  * same link back; "New link" kills every copy of the old one.
  */
@@ -88,7 +88,7 @@ export function AssessmentSharePanel({ assessmentId, share, onChange, onClose }:
             </button>
             <span className="text-sm text-slate-700">
               Anyone with the link can view it
-              <span className="block text-xs text-slate-400">No Pathment account needed. They see the saved version as an applicant would (no answers, points or rubrics) and can&apos;t submit.</span>
+              <span className="block text-xs text-slate-400">No Pathment account needed. They go through the saved version on the same screens an applicant gets, without the answers, points or rubrics. Nothing they enter is saved.</span>
             </span>
             {busy === 'toggle' && <Loader2 className="w-4 h-4 animate-spin text-brand-600 shrink-0" />}
           </label>
