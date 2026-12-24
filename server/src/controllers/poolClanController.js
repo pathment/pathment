@@ -238,7 +238,14 @@ exports.placementPreview = catchAsync(async (req, res) => {
   const clanIds = req.query.clanIds ? String(req.query.clanIds).split(',').filter(Boolean) : null;
   // POST carries the people being moved, who may not be selected yet.
   const memberIds = Array.isArray(req.body?.memberIds) ? req.body.memberIds.filter((x) => typeof x === 'string').slice(0, 500) : null;
-  ok(res, 'Placement preview', await poolPlacementService.preview(req.params.id, { clanIds, memberIds }));
+  ok(res, 'Placement preview', await poolPlacementService.preview(req.params.id, {
+    clanIds, memberIds, programId: req.body?.programId || req.query.programId || null,
+  }, req.user));
+});
+
+/** The programmes and clans this round's people can be sent to. */
+exports.destinations = catchAsync(async (req, res) => {
+  ok(res, 'Destinations', await poolPlacementService.destinations(req.params.id, { programId: req.query.programId || null }, req.user));
 });
 
 exports.setPlacementTargets = catchAsync(async (req, res) => {

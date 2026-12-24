@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronRight, Users2 } from 'lucide-react';
 import { ClanCard } from '@/components/shared/clan-suggest/ClanCard';
 import { ClanFilterBar } from '@/components/shared/clan-suggest/ClanFilterBar';
-import { NO_FILTERS, filterClans, type ClanFilters } from '@/lib/clans/filter';
+import { NO_FILTERS, activeFilterCount, filterClans, type ClanFilters, type FacetKey } from '@/lib/clans/filter';
 import {
   boardSummary, isTaking, sortForPicking, type ClanCardData, type ClanFit,
 } from '@/lib/clans/suggest';
@@ -19,7 +19,7 @@ import {
  * mixed. Below it, one ClanCard per clan.
  *
  * Read-only by default. Give it `onChange` and it becomes a radio group (pick
- * one clan); give it `onToggleExclude` and each clan can be left out of a run.
+ * one clan); give it `onToggle` and any number can be ticked; give it `onToggleExclude` and each clan can be left out of a run.
  */
 export function ClanBoard<T extends ClanCardData>({
   clans,
@@ -28,6 +28,8 @@ export function ClanBoard<T extends ClanCardData>({
   suggestedId = null,
   value,
   onChange,
+  selectedIds,
+  onToggle,
   disabledReason,
   notes = {},
   excluded = [],
@@ -39,6 +41,10 @@ export function ClanBoard<T extends ClanCardData>({
   defaultOpen = true,
   headerExtra,
   unplaced = 0,
+  initialFilters = NO_FILTERS,
+  facets,
+  scroll = false,
+  emptyText = 'This programme has no clans yet. Create one first.',
 }: {
   clans: readonly T[];
   /** People about to land in each clan in this run. */
@@ -48,6 +54,9 @@ export function ClanBoard<T extends ClanCardData>({
   suggestedId?: string | null;
   value?: string | null;
   onChange?: (clan: T) => void;
+  /** The ticked clans, when several may be chosen. */
+  selectedIds?: readonly string[];
+  onToggle?: (clan: T) => void;
   /** Why a clan cannot be chosen in this flow at all. */
   disabledReason?: (clan: T) => string | null;
   /** Why the system would not suggest a clan for the person in view. */
@@ -62,9 +71,15 @@ export function ClanBoard<T extends ClanCardData>({
   headerExtra?: ReactNode;
   /** People in this run nothing could be suggested for. */
   unplaced?: number;
+  /** The filters it opens on. Changing them is always possible, however few clans there are. */
+  initialFilters?: ClanFilters;
+  facets?: FacetKey[];
+  /** Keep a long list in its own scroll area instead of growing the page. */
+  scroll?: boolean;
+  emptyText?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const [filters, setFilters] = useState<ClanFilters>(NO_FILTERS);
+  const [filters, setFilters] = useState<ClanFilters>(initialFilters);
   const excludedSet = useMemo(() => new Set(excluded), [excluded]);
   // A clan left out of this run is not taking anybody in it.
   const taking = useMemo(() => (c: ClanCardData) => isTaking(c) && !excludedSet.has(c.id), [excludedSet]);
@@ -77,12 +92,12 @@ export function ClanBoard<T extends ClanCardData>({
   }, [clans, planned, excludedSet]);
 
   const shown = useMemo(() => {
-    const ordered = onChange ? sortForPicking(clans, suggestedId) : [...clans];
+    const ordered = onChange || onToggle ? sortForPicking(clans, suggestedId) : [...clans];
     const out = filterClans(ordered, filters, { taking });
     // The chosen clan stays in view whatever the filters say.
     const chosen = onChange && value ? ordered.find((c) => c.id === value) : null;
     return chosen && !out.includes(chosen) ? [chosen, ...out] : out;
-  }, [clans, onChange, suggestedId, filters, taking, value]);
+  }, [clans, onChange, onToggle, suggestedId, filters, taking, value]);
 
   const stat = (n: number | string, label: string, tone = 'text-foreground') => (
     <span className="whitespace-nowrap"><span className={`font-semibold tabular-nums ${tone}`}>{n}</span> {label}</span>
@@ -129,29 +144,29 @@ export function ClanBoard<T extends ClanCardData>({
               {`${unplaced} ${unplaced === 1 ? 'person has' : 'people have'} no clan that fits with room. Raise a clan's limit, mark a clan active, or choose by hand.`}
             </p>
           )}
-          {clans.length > 4 && (
+          {(clans.length > 4 || (clans.length > 0 && activeFilterCount(filters) > 0)) && (
             <ClanFilterBar
               clans={clans}
               value={filters}
               onChange={setFilters}
               taking={taking}
-              facets={showProgram ? ['availability', 'kind', 'audience', 'level', 'state'] : ['availability', 'kind', 'audience', 'level']}
+              facets={facets ?? (showProgram ? ['availability', 'kind', 'audience', 'level', 'state'] : ['availability', 'kind', 'audience', 'level'])}
               trailing={<span className="text-xs tabular-nums text-muted-foreground">{shown.length} of {clans.length}</span>}
             />
           )}
           {!clans.length ? (
-            <p className="text-sm text-muted-foreground">This programme has no clans yet. Create one first.</p>
+            <p className="text-sm text-muted-foreground">{emptyText}</p>
           ) : !shown.length ? (
             <p className="text-sm text-muted-foreground">
               No clan matches.{' '}
               <button type="button" onClick={() => setFilters(NO_FILTERS)} className="font-medium text-brand-700 hover:underline dark:text-brand-300">Clear the filters</button>
             </p>
           ) : (
-            <div className="@container">
+            <div className={`@container ${scroll ? '-mr-2 max-h-[26rem] overflow-y-auto overscroll-contain p-0.5 pr-2' : ''}`}>
             <div
-              role={onChange ? 'radiogroup' : undefined}
-              aria-label={onChange ? title : undefined}
-              className={`grid gap-2 ${onChange ? '@2xl:grid-cols-2' : 'sm:grid-cols-2'}`}
+              role={onChange ? 'radiogroup' : onToggle ? 'group' : undefined}
+              aria-label={onChange || onToggle ? title : undefined}
+              className={`grid gap-2 ${onChange || onToggle ? '@xl:grid-cols-2' : 'sm:grid-cols-2'}`}
             >
               {shown.map((c) => {
                 const out = excludedSet.has(c.id);
@@ -162,8 +177,9 @@ export function ClanBoard<T extends ClanCardData>({
                     planned={planned[c.id] || 0}
                     fit={fits[c.id]}
                     suggested={c.id === suggestedId}
-                    selected={!!onChange && value === c.id}
-                    onSelect={onChange ? () => onChange(c) : undefined}
+                    selected={onToggle || selectedIds ? !!selectedIds?.includes(c.id) : !!onChange && value === c.id}
+                    multiple={!!onToggle}
+                    onSelect={onToggle ? () => onToggle(c) : onChange ? () => onChange(c) : undefined}
                     disabledReason={disabledReason?.(c) || null}
                     note={out ? 'Left out of this run' : notes[c.id] || null}
                     showProgram={showProgram}

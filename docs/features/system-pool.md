@@ -290,8 +290,20 @@ same three tabs (Overview, Candidates, Selection) and the same Manage drawer.
   filter by level, criteria and decision. Tick people to Select / Waitlist / Not selected /
   Undecide (`POST /clans/:id/selection/decide`, no shortlist needed), or Select everyone who meets
   the criteria. **Move to clan** (`POST /clans/:id/selection/move`) selects anybody not yet
-  selected and places them into the chosen programme clan through the ordinary placement, one
-  person at a time; a full clan or one with no lead mentor fails that person only.
+  selected and places them into the chosen clan through the ordinary placement, one person at a
+  time; a full clan or one with no lead mentor fails that person only.
+- **Any programme's clans.** Both the settings ("Clans to place into", `RoundClanTargets`) and the
+  move drawer open on the round's own programme and its active clans, with a programme menu
+  (`ProgramPicker`) and the shared `ClanBoard` filters (cohort / standing, status, availability).
+  `GET /clans/:id/selection/destinations?programId=` answers with the programmes the caller may
+  place into, one programme's clans, and the clans already chosen. `targetClanIds` may span
+  programmes. Suggestions come from the chosen clans, else the programme's cohort clans, else its
+  standing ones; a hand-picked clan is kept when the programme on screen changes.
+  - A cohort clan enrolls the person in the **clan's** programme, never the round's, and takes the
+    intake's cohort only when both are the same programme. A standing clan enrolls nobody
+    (`placedEnrollmentId` stays null); it gives a membership and a mentee profile.
+  - Another programme needs `pool.select` **there** (`authzService.programsWhere`): checked when the
+    clan is saved, before a move selects anybody, and again as each person is placed.
 - **Clan review on a round** leaves out what a round does not have: no dated session, Finish,
   History, Schedule, live meeting, attendance, day plan or session tallies. The roster, search,
   each candidate's work, Assign, reviewing, the quick note and roadblocks stay.

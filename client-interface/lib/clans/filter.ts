@@ -25,6 +25,9 @@ export interface ClanFilters {
 
 export const NO_FILTERS: ClanFilters = { q: '', availability: 'all', kind: 'all', audience: 'all', level: '', state: 'all' };
 
+/** Where a picker of destinations starts: the clans that are running. One click widens it. */
+export const ACTIVE_ONLY: ClanFilters = { ...NO_FILTERS, state: 'active' };
+
 export type FacetKey = Exclude<keyof ClanFilters, 'q'>;
 
 type Clan = ClanCardData & { frozen?: boolean };

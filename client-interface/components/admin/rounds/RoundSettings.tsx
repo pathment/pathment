@@ -3,10 +3,12 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Info, Loader2, Save } from 'lucide-react';
-import { useApiQuery } from '@/lib/query';
+import { useApiQuery, useInvalidate } from '@/lib/query';
+import { qk } from '@/lib/query/keys';
 import { poolApi } from '@/lib/services/pool-api';
 import { roundApi, type RoundDetail } from '@/lib/services/round-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
+import { RoundClanTargets } from '@/components/admin/rounds/RoundClanTargets';
 import {
   DIFFICULTIES, DIFFICULTY_BLURB, DIFFICULTY_POINTS_FALLBACK,
   field, fromLocalInput, label as labelCls, primaryBtn, toLocalInput,
@@ -47,6 +49,7 @@ export function RoundSettings({ data, onChange, canManage }: {
   });
   const [cohortId, setCohortId] = useState(round.cohort?.id || '');
   const [saving, setSaving] = useState(false);
+  const invalidate = useInvalidate();
 
   const save = async () => {
     setSaving(true);
@@ -67,6 +70,8 @@ export function RoundSettings({ data, onChange, canManage }: {
         if (placed) note = `. ${placed} accepted applicant${placed === 1 ? '' : 's'} added to the round`;
       }
       toast.success(`Saved${note}`);
+      // The move drawer suggests from the clans chosen here.
+      void invalidate(qk.round.detail(round.id));
       onChange();
     } catch (e) {
       toast.error(extractApiErrorMessage(e, 'Could not save the round'));
@@ -165,26 +170,9 @@ export function RoundSettings({ data, onChange, canManage }: {
             Applicants arrive here once their level is confirmed, at that level. One intake feeds one round.
           </p>
 
-          <p className={`${labelCls} mt-4`}>Clans to place into</p>
-          <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-border p-3">
-            {(options.data?.clans || []).length === 0 ? (
-              <p className="text-xs text-muted-foreground">This programme has no clans to place into yet.</p>
-            ) : (options.data?.clans || []).map((c) => (
-              <label key={c.id} className="flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={targets.includes(c.id)}
-                  disabled={!canManage}
-                  onChange={(e) => setTargets((prev) => (e.target.checked ? [...prev, c.id] : prev.filter((id) => id !== c.id)))}
-                  className="rounded border-border text-brand-600 focus:ring-brand-500"
-                />
-                {c.name}{c.maxMentees ? <span className="text-xs text-muted-foreground">up to {c.maxMentees}</span> : null}
-              </label>
-            ))}
+          <div className="mt-5 border-t border-border pt-4">
+            <RoundClanTargets roundId={round.id} programId={round.programId} value={targets} onChange={setTargets} disabled={!canManage} />
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Leave them all unticked to place into any of the programme&apos;s live clans.
-          </p>
         </div>
       </section>
 

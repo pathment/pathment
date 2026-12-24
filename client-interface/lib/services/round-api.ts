@@ -2,6 +2,7 @@ import { apiClient } from './api-client';
 import type {
   Blocker, PlacementPreview, RoadmapOption, ScoreColumn, ScoreRow, ScoringPolicy, Shortlist, BatchResult,
 } from './pool-api';
+import type { ClanCardData } from '@/lib/clans/suggest';
 
 /**
  * A selection round that is a clan (`Clan.kind = 'pool'`).
@@ -225,6 +226,17 @@ export interface RoundExtension {
   candidate?: { id: string | null; name: string; email: string };
 }
 
+/** Where a round can send people: programmes the caller may place into, and one programme's clans. */
+export interface RoundDestinations {
+  /** The programme `clans` belongs to. */
+  programId: string;
+  ownProgramId: string;
+  programs: { id: string; name: string; clanCount: number }[];
+  clans: ClanCardData[];
+  /** The clans already chosen for this round, whichever programme they are in. */
+  chosen: ClanCardData[];
+}
+
 /** The round's work, flattened across its levels — one entry per step. */
 export interface RoundWorkItem {
   id: string;
@@ -399,14 +411,17 @@ export const roundApi = {
   /** Decide for several candidates at once; `null` makes them undecided again. */
   decide: (id: string, memberIds: string[], decision: 'selected' | 'waitlisted' | 'not_selected' | null) =>
     apiClient.post<Envelope<{ changed: number; skipped: number }>>(`${at(id)}/decide`, { memberIds, decision }).then((r) => r.data),
-  /** Move candidates into a real clan of the programme (selecting them on the way). */
+  /** Move candidates into a real clan, in any programme (selecting them on the way). */
   moveToClan: (id: string, memberIds: string[], clanId: string) =>
     apiClient.post<Envelope<BatchResult>>(`${at(id)}/move`, { memberIds, clanId }).then((r) => r.data),
 
   placementPreview: (id: string) => apiClient.get<Envelope<PlacementPreview>>(`${at(id)}/placement/preview`).then((r) => r.data),
   /** A suggested clan for each of these candidates, selected yet or not. */
-  placementPreviewFor: (id: string, memberIds: string[]) =>
-    apiClient.post<Envelope<PlacementPreview>>(`${at(id)}/placement/preview`, { memberIds }).then((r) => r.data),
+  placementPreviewFor: (id: string, memberIds: string[], programId?: string | null) =>
+    apiClient.post<Envelope<PlacementPreview>>(`${at(id)}/placement/preview`, { memberIds, programId: programId || null }).then((r) => r.data),
+  /** The programmes and clans this round can place into. */
+  destinations: (id: string, programId?: string | null) =>
+    apiClient.get<Envelope<RoundDestinations>>(`${at(id)}/destinations`, { params: programId ? { programId } : undefined }).then((r) => r.data),
   setTargets: (id: string, targets: { memberId: string; clanId: string | null }[]) =>
     apiClient.put(`${at(id)}/placement/targets`, { targets }),
   place: (id: string, memberIds?: string[]) =>

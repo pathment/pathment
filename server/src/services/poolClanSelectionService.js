@@ -620,7 +620,8 @@ class PoolClanSelectionService {
   }
 
   /**
-   * Move candidates out of the round and into a real clan of the programme.
+   * Move candidates out of the round and into a real clan: the programme's own
+   * or another programme's, cohort or standing.
    *
    * Anybody not yet selected is selected on the way — moving somebody into a
    * clan IS selecting them. Placement itself is the ordinary one: enrolment,
@@ -632,6 +633,9 @@ class PoolClanSelectionService {
     if (!Array.isArray(memberIds) || !memberIds.length) throw new ValidationError('Choose who to move');
     const clan = await this.round(clanId);
     this.assertActive(clan, 'move candidates');
+    // Before anybody is selected (and told so) on the way to a clan they cannot have.
+    const placement = require('./poolPlacementService');
+    await placement.assertDestinations({ programId: clan.programId }, [targetClanId], actor);
 
     const notYet = await models.PoolMember.findAll({
       where: { clanId, id: { [Op.in]: memberIds }, placedAt: null, decision: { [Op.or]: [null, { [Op.ne]: 'selected' }] } },
@@ -640,7 +644,6 @@ class PoolClanSelectionService {
     const toSelect = notYet.filter((m) => !['withdrawn', 'disqualified'].includes(m.decision)).map((m) => m.id);
     if (toSelect.length) await this.decide(clanId, { memberIds: toSelect, decision: 'selected' }, actor);
 
-    const placement = require('./poolPlacementService');
     const ready = await models.PoolMember.findAll({
       where: { clanId, id: { [Op.in]: memberIds }, placedAt: null, decision: 'selected' }, attributes: ['id'],
     });

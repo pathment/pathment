@@ -62,6 +62,7 @@ export function PlacementRows({
   allowProblemPick = false,
   emptyText = 'Nobody to place.',
   limit = PAGE,
+  showProgram = false,
 }: {
   rows: readonly PlacementRow[];
   clans: readonly ClanCardData[];
@@ -73,6 +74,8 @@ export function PlacementRows({
   emptyText?: string;
   /** How many rows show before "Show all". 0 = all. */
   limit?: number;
+  /** Name each clan's programme, when they come from more than one. */
+  showProgram?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState('');
@@ -123,7 +126,8 @@ export function PlacementRows({
         value: c.id,
         label: c.name,
         group,
-        description: [audienceLabel(c.audience), seatsLeft(c, extra), c.lead?.name ? `led by ${c.lead.name}` : 'no lead mentor']
+        description: [audienceLabel(c.audience), seatsLeft(c, extra), c.lead?.name ? `led by ${c.lead.name}` : 'no lead mentor',
+          showProgram ? c.programName : null].filter(Boolean)
           .join(' · '),
         meta: c.problem || (c.inactive ? 'Inactive' : undefined),
         disabled: blocked,
@@ -148,8 +152,9 @@ export function PlacementRows({
   const movable = shown.filter((r) => !r.locked);
   const showTools = rows.length > 5;
 
-  const chip = (active: boolean, onClick: () => void, children: ReactNode, tone = '') => (
+  const chip = (active: boolean, onClick: () => void, children: ReactNode, tone = '', key?: string) => (
     <button
+      key={key}
       type="button"
       onClick={onClick}
       aria-pressed={active}
@@ -186,6 +191,7 @@ export function PlacementRows({
                 filter.kind === 'clan' && filter.clanId === d.clanId,
                 () => setFilter(filter.kind === 'clan' && filter.clanId === d.clanId ? { kind: 'all' } : { kind: 'clan', clanId: d.clanId }),
                 <><span className="max-w-[10rem] truncate">{d.name}</span><span className="tabular-nums opacity-80">{d.n}</span></>,
+                '', d.clanId,
               ))}
             </div>
           )}

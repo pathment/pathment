@@ -370,6 +370,19 @@ class AuthzService {
   }
 
   /**
+   * The programmes where this person holds one permission: null = every
+   * programme (an org-scoped holder), otherwise the programme ids.
+   */
+  async programsWhere(user, permission, opts = {}) {
+    if (!user) return [];
+    const custom = await loadCustomRoles();
+    const assignments = opts.assignments || (await this.getAssignments(user));
+    const holds = (a) => assignmentGrants(a, permission, custom);
+    if (assignments.some((a) => a.scopeType === 'org' && holds(a))) return null;
+    return [...new Set(assignments.filter((a) => a.scopeType === 'program' && a.scopeId && holds(a)).map((a) => a.scopeId))];
+  }
+
+  /**
    * Does the user hold `permission` at AT LEAST `minLevel` scope (org > program >
    * clan > self)? For org/program-level admin endpoints that a program_admin
    * should run but a clan mentor should not — e.g. mentee.manage is held by both

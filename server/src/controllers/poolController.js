@@ -354,7 +354,7 @@ exports.setDecision = catchAsync(async (req, res) => {
 
 exports.placementPreview = catchAsync(async (req, res) => {
   const clanIds = req.query.clanIds ? String(req.query.clanIds).split(',').filter(Boolean) : null;
-  ok(res, 'Placement preview', await poolPlacementService.preview(req.params.id, { clanIds }));
+  ok(res, 'Placement preview', await poolPlacementService.preview(req.params.id, { clanIds }, req.user));
 });
 
 exports.setPlacementTargets = catchAsync(async (req, res) => {

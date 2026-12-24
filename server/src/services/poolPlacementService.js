@@ -4,7 +4,8 @@
  * "Selected" and "placed" are different facts. A selection can stand while a
  * placement fails (the clan filled up, it has no lead mentor), so each
  * selected member carries its own placement progress:
- *   placedAt                set only once enrollment AND clan membership exist
+ *   placedAt                set only once the clan membership exists (and, for a
+ *                           cohort clan, the enrollment in that clan's programme)
  *   placement.status        'pending' | 'failed' (with placement.error)
  *   placement.targetClanId  the planned clan
  *
@@ -13,6 +14,10 @@
  * one transaction per person, holding a lock on the clan row so two runs can
  * never squeeze past its capacity. Retrying is always safe: a placed member is
  * skipped, and an existing membership counts as success rather than an error.
+ *
+ * A round may place into ANY programme's clans, cohort or standing — its own
+ * by default. Another programme's clan needs `pool.select` at that programme,
+ * checked when the clan is chosen and again when the person is placed.
  *
  * It serves BOTH kinds of selection round. A round is either a `CandidatePool`
  * or a clan of kind 'pool' (migration 160), and the only things placement
@@ -25,13 +30,14 @@
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const { models, sequelize } = require('../db');
-const { ValidationError } = require('../utils/errors/errorTypes');
+const { ValidationError, AuthorizationError } = require('../utils/errors/errorTypes');
 const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 const poolService = require('./poolService');
 const { OPERATIONAL_CLAN_STATUSES, isClanOperational } = require('../config/clanStatus');
 const clanBoard = require('./clanBoard');
-const { plan: planClans } = require('./clanSuggest');
-const { isProgrammeClan, isNonProgrammeClan, isPoolClan } = require('../config/clanKinds');
+const { suggest } = require('./clanSuggest');
+const { PERMISSIONS: P } = require('../config/permissions');
+const { COHORT, STANDING, isProgrammeClan, isPoolClan } = require('../config/clanKinds');
 
 class PlacementProblem extends Error {
   constructor(code, message) {
@@ -43,6 +49,15 @@ class PlacementProblem extends Error {
 const SEATED = ['active', 'paused'];
 // Selected and not placed yet: the people placement works on.
 const TO_PLACE = (round) => ({ ...round.memberWhere, decision: 'selected', placedAt: null });
+
+// Somewhere a selected candidate can live: a cohort clan that is not frozen, or
+// a standing clan. Never another selection round.
+const OPEN_CLAN = {
+  status: { [Op.in]: OPERATIONAL_CLAN_STATUSES },
+  kind: { [Op.in]: [COHORT, STANDING] },
+  frozenAt: null,
+};
+const isOpenClan = (c) => isClanOperational(c.status) && !isPoolClan(c) && !c.frozenAt;
 
 class PoolPlacementService {
   /**
@@ -88,16 +103,106 @@ class PoolPlacementService {
   }
 
   /**
-   * The clans a pool places into: its target list, else the programme's live
-   * cohort clans. Inactive clans are included so an admin can still choose one
-   * by hand; the preview never proposes them.
+   * The programmes this person may place into from this round: null = all of
+   * them, else ids. The round's own programme always counts, since every route
+   * here already checked it. No actor means the system itself is asking about
+   * targets a person was already authorised to choose.
    */
-  async _clans(round, clanIds = null) {
-    const ids = clanIds?.length ? clanIds : round.targetClanIds;
-    const where = { programId: round.programId };
-    if (ids.length) where.id = { [Op.in]: ids };
-    else Object.assign(where, { status: { [Op.in]: OPERATIONAL_CLAN_STATUSES }, kind: 'cohort', frozenAt: null });
-    return models.Clan.findAll({ where, attributes: clanBoard.CLAN_ATTRIBUTES, order: [['name', 'ASC']] });
+  async _allowedPrograms(round, actor) {
+    if (!actor) return null;
+    const ids = await require('./authzService').programsWhere(actor, P.POOL_SELECT);
+    return ids === null ? null : [...new Set([round.programId, ...ids])];
+  }
+
+  /**
+   * Refuse a clan this round may not send people to: a selection round, or a
+   * clan of a programme the actor cannot place into. `keep` are clans already
+   * chosen, which somebody else was entitled to choose.
+   */
+  async assertDestinations(round, clanIds, actor, { keep = [] } = {}) {
+    const ids = [...new Set((clanIds || []).filter(Boolean))];
+    if (!ids.length) return;
+    const clans = await models.Clan.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'name', 'kind', 'programId'] });
+    if (clans.length !== ids.length) throw new ValidationError('One of those clans no longer exists');
+    const pool = clans.find(isPoolClan);
+    if (pool) throw new ValidationError(`${pool.name} is a selection round. Choose a cohort or standing clan`);
+    const allowed = await this._allowedPrograms(round, actor);
+    const kept = new Set(keep);
+    const outside = allowed && clans.find((c) => !allowed.includes(c.programId) && !kept.has(c.id));
+    if (outside) throw new AuthorizationError(`You cannot place people into ${outside.name}. It belongs to a programme you do not select for`);
+  }
+
+  /**
+   * What the "which clan?" pickers of a round choose from: every programme the
+   * caller may place into with how many open clans each has, the clans of one
+   * of them (the round's own unless `programId` says otherwise), and the clans
+   * already chosen for the round, whichever programme they are in.
+   */
+  async destinations(roundId, { programId = null } = {}, actor) {
+    const round = await this._round(roundId);
+    const allowed = await this._allowedPrograms(round, actor);
+    const wanted = programId || round.programId;
+    if (allowed && !allowed.includes(wanted)) throw new AuthorizationError('You cannot place people into that programme');
+
+    const [programs, open, clans, chosen] = await Promise.all([
+      models.Program.findAll({
+        where: allowed ? { id: { [Op.in]: allowed } } : {}, attributes: ['id', 'name'], order: [['name', 'ASC']],
+      }),
+      models.Clan.findAll({
+        where: { ...OPEN_CLAN, ...(allowed ? { programId: { [Op.in]: allowed } } : {}) }, attributes: ['id', 'programId'], raw: true,
+      }),
+      this._programClans(wanted),
+      round.targetClanIds.length
+        ? models.Clan.findAll({ where: { id: { [Op.in]: round.targetClanIds } }, attributes: clanBoard.CLAN_ATTRIBUTES, order: [['name', 'ASC']] })
+        : [],
+    ]);
+    const counts = new Map();
+    for (const c of open) counts.set(c.programId, (counts.get(c.programId) || 0) + 1);
+    const state = await this._clanState([...new Map([...clans, ...chosen].map((c) => [c.id, c])).values()]);
+    return {
+      programId: wanted,
+      ownProgramId: round.programId,
+      programs: programs.map((p) => ({ id: p.id, name: p.name, clanCount: counts.get(p.id) || 0 })),
+      clans: clans.map((c) => state.get(c.id)),
+      chosen: chosen.map((c) => state.get(c.id)),
+    };
+  }
+
+  /** Every clan of one programme that can take people, cohort and standing. */
+  async _programClans(programId) {
+    return models.Clan.findAll({ where: { ...OPEN_CLAN, programId }, attributes: clanBoard.CLAN_ATTRIBUTES, order: [['name', 'ASC']] });
+  }
+
+  /**
+   * The clans on offer, and which of them may be SUGGESTED.
+   *
+   * On offer: the clans of `programId` when one is named, else the round's
+   * chosen clans, else its own programme's. Inactive clans are included so an
+   * admin can still choose one by hand; they are never proposed.
+   *
+   * Suggested: the round's chosen clans among them; with none chosen, the
+   * cohort clans, and standing ones only where the programme has nothing else.
+   */
+  async _clans(round, { clanIds = null, programId = null, alsoIds = [], actor = null } = {}) {
+    const allowed = await this._allowedPrograms(round, actor);
+    const reachable = (c) => !allowed || allowed.includes(c.programId);
+    if (programId && allowed && !allowed.includes(programId)) throw new AuthorizationError('You cannot place people into that programme');
+
+    const named = clanIds?.length ? clanIds : (programId ? [] : round.targetClanIds);
+    const byId = (ids) => models.Clan.findAll({ where: { id: { [Op.in]: ids } }, attributes: clanBoard.CLAN_ATTRIBUTES, order: [['name', 'ASC']] });
+    const clans = (named.length ? await byId(named) : await this._programClans(programId || round.programId))
+      .filter((c) => reachable(c) && !isPoolClan(c));
+
+    const targets = new Set(named.length ? named : round.targetClanIds);
+    let suggestable = clans.filter((c) => targets.has(c.id));
+    if (!suggestable.length) suggestable = clans.filter(isProgrammeClan);
+    if (!suggestable.length) suggestable = clans;
+
+    // A clan already planned for somebody stays on offer, wherever it is.
+    const have = new Set(clans.map((c) => c.id));
+    const missing = [...new Set(alsoIds.filter((id) => id && !have.has(id)))];
+    if (missing.length) clans.push(...(await byId(missing)).filter((c) => reachable(c) && !isPoolClan(c)));
+    return { clans, suggestable: new Set(suggestable.map((c) => c.id)) };
   }
 
   /**
@@ -108,7 +213,7 @@ class PoolPlacementService {
   async _clanState(clans) {
     const cards = await clanBoard.board(clans, {
       problemOf: (c, card) => {
-        if (!(isClanOperational(c.status) && isProgrammeClan(c) && !c.frozenAt)) return 'This clan is not open for placement';
+        if (!isOpenClan(c)) return 'This clan is not open for placement';
         if (!card.lead) return 'This clan has no lead mentor';
         return null;
       },
@@ -126,12 +231,11 @@ class PoolPlacementService {
    * room; otherwise proposes a clan by the shared rules (clanSuggest): their
    * level first, then their gender, then the fewest ACTIVE mentees — counting
    * the people already proposed in this run, so one click on "Place" spreads
-   * the round evenly. Inactive clans are never proposed.
+   * the round evenly. Inactive clans are never proposed. `programId` plans
+   * against another programme's clans instead of the round's own.
    */
-  async preview(roundId, { clanIds = null, memberIds = null } = {}) {
+  async preview(roundId, { clanIds = null, memberIds = null, programId = null } = {}, actor = null) {
     const round = await this._round(roundId);
-    const clans = await this._clans(round, clanIds);
-    const state = await this._clanState(clans);
     // Named people (the move drawer) are previewed whether or not they are
     // selected yet — moving selects them — but never someone already placed,
     // withdrawn or disqualified.
@@ -148,6 +252,12 @@ class PoolPlacementService {
       include: [{ model: models.User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'gender'] }],
       order: [['rank', 'ASC'], ['createdAt', 'ASC']],
     });
+    const { clans, suggestable } = await this._clans(round, {
+      clanIds, programId, actor,
+      // Asked for one programme (or some clans), the answer is only about those.
+      alsoIds: programId || clanIds?.length ? [] : members.map((m) => m.placement?.targetClanId),
+    });
+    const state = await this._clanState(clans);
     const genders = await this._applicationGenders(members);
     const people = members.map((m) => ({
       key: m.id,
@@ -157,7 +267,14 @@ class PoolPlacementService {
       preferredLabel: 'Chosen clan',
     }));
     const cards = [...state.values()];
-    const { rows: picks, planned } = planClans(people, cards);
+    // In order, each counting the people already proposed. A clan outside the
+    // suggestable ones is only ever proposed to the person it was chosen for.
+    const planned = new Map();
+    const picks = people.map((p) => {
+      const pick = suggest(p, cards.filter((c) => suggestable.has(c.id) || c.id === p.preferredClanId), { planned });
+      if (pick.clanId) planned.set(pick.clanId, (planned.get(pick.clanId) || 0) + 1);
+      return pick;
+    });
     const rows = members.map((m, i) => {
       const pick = picks[i];
       return {
@@ -168,7 +285,7 @@ class PoolPlacementService {
         reason: pick.reason, fit: pick.fit,
       };
     });
-    const totalRoom = cards.filter((c) => !c.problem).reduce((s, c) => s + (c.cap ? Math.max(0, c.cap - c.fill) : Infinity), 0);
+    const totalRoom = cards.filter((c) => !c.problem && suggestable.has(c.id)).reduce((s, c) => s + (c.cap ? Math.max(0, c.cap - c.fill) : Infinity), 0);
     return {
       clans: cards.map((c) => ({ ...c, planned: planned.get(c.id) || 0 })),
       // Proposals not yet saved as the plan — the UI applies them in one click.
@@ -193,16 +310,13 @@ class PoolPlacementService {
     round.assertActive('plan placements');
     if (!Array.isArray(targets) || !targets.length) throw new ValidationError('Nothing to plan');
     const clanIds = [...new Set(targets.map((t) => t.clanId).filter(Boolean))];
-    const clans = clanIds.length ? await models.Clan.findAll({ where: { id: { [Op.in]: clanIds } }, attributes: ['id', 'programId'] }) : [];
-    if (clans.length !== clanIds.length || clans.some((c) => c.programId !== round.programId)) {
-      throw new ValidationError('Every clan must belong to the pool\'s programme');
-    }
+    await this.assertDestinations(round, clanIds, actor);
     const members = await models.PoolMember.findAll({ where: { ...TO_PLACE(round), id: { [Op.in]: targets.map((t) => t.memberId) } } });
     for (const member of members) {
       const t = targets.find((x) => x.memberId === member.id);
       await member.update({ placement: { ...(member.placement || {}), targetClanId: t.clanId || null } });
     }
-    await poolService.auditOn(round.entityType, round.id, actor.id, 'POOL_PLACEMENT_PLANNED', { saved: members.length });
+    await poolService.auditOn(round.entityType, round.id, actor.id, 'POOL_PLACEMENT_PLANNED', { saved: members.length, clanIds });
     return { saved: members.length };
   }
 
@@ -216,8 +330,9 @@ class PoolPlacementService {
     const where = TO_PLACE(round);
     if (Array.isArray(memberIds)) where.id = { [Op.in]: memberIds };
     const members = await models.PoolMember.findAll({ where, attributes: ['id'], order: [['rank', 'ASC'], ['createdAt', 'ASC']] });
+    const allowed = await this._allowedPrograms(round, actor);
     const results = [];
-    for (const { id } of members) results.push(await this._placeOne(round, id));
+    for (const { id } of members) results.push(await this._placeOne(round, id, allowed));
 
     const summary = { placed: 0, alreadyPlaced: 0, failed: 0 };
     for (const r of results) summary[r.result] += 1;
@@ -237,7 +352,7 @@ class PoolPlacementService {
     return { summary, results };
   }
 
-  async _placeOne(round, memberId) {
+  async _placeOne(round, memberId, allowedPrograms = null) {
     const clanService = require('./clanService');
     let outcome;
     try {
@@ -252,12 +367,13 @@ class PoolPlacementService {
 
         const clan = await models.Clan.findByPk(targetClanId, { transaction, lock: transaction.LOCK.UPDATE });
         if (!clan) throw new PlacementProblem('clan_missing', 'The chosen clan no longer exists');
-        if (clan.programId !== round.programId) throw new PlacementProblem('wrong_program', `${clan.name} is in a different programme`);
+        if (allowedPrograms && !allowedPrograms.includes(clan.programId)) {
+          throw new PlacementProblem('wrong_program', `${clan.name} is in a programme you do not select for`);
+        }
         // An inactive clan still takes someone the admin chose for it: inactive
         // only keeps the SYSTEM from proposing it.
-        // Selected candidates are placed into a real programme clan — never
-        // into a standing clan, and never into another selection round.
-        if (!isClanOperational(clan.status) || isNonProgrammeClan(clan) || clan.frozenAt) {
+        // Never into another selection round.
+        if (!isOpenClan(clan)) {
           throw new PlacementProblem('clan_closed', `${clan.name} is not open for placement`);
         }
         const lead = await models.ClanMembership.findOne({
@@ -280,29 +396,11 @@ class PoolPlacementService {
           await clanService.addMember(clan.id, { userId: member.userId, role: 'mentee' }, null, { transaction });
         }
 
-        const enrollment = await models.Enrollment.findOne({
-          where: { menteeId: member.userId, programId: round.programId }, transaction,
-        });
-        if (!enrollment) throw new PlacementProblem('no_enrollment', 'The enrollment was not created');
-        const patch = {};
-        if (!enrollment.cohortId) {
-          // A pool can draw from several cohorts, so the enrollment takes the
-          // cohort the candidate applied through — when it is this programme's.
-          // (Older pools pinned one cohort; that still wins.)
-          let cohortId = round.cohortId || null;
-          if (!cohortId && member.applicationId) {
-            const application = await models.Application.findByPk(member.applicationId, {
-              attributes: ['id'], include: [{ model: models.Cohort, as: 'cohort', attributes: ['id', 'programId'] }], transaction,
-            });
-            if (application?.cohort?.programId === round.programId) cohortId = application.cohort.id;
-          }
-          if (cohortId) patch.cohortId = cohortId;
-        }
-        if (['pending_approval', 'pending_match', 'rejected', 'dropped'].includes(enrollment.status)) patch.status = 'active';
-        if (Object.keys(patch).length) await enrollment.update(patch, { transaction });
+        // A standing clan outlived its programme: joining it enrolls nobody.
+        const enrollment = isProgrammeClan(clan) ? await this._settleEnrollment(round, member, clan, transaction) : null;
 
         await member.update({
-          placedClanId: clan.id, placedEnrollmentId: enrollment.id, placedAt: new Date(),
+          placedClanId: clan.id, placedEnrollmentId: enrollment?.id || null, placedAt: new Date(),
           placement: { targetClanId: clan.id, attempts: (member.placement?.attempts || 0) + 1 },
         }, { transaction });
         return { result: 'placed', member, clan };
@@ -322,6 +420,32 @@ class PoolPlacementService {
 
     if (outcome.result === 'placed') await this._announce(round, outcome.member, outcome.clan);
     return { memberId, result: outcome.result, clanId: outcome.clan?.id || outcome.member.placedClanId };
+  }
+
+  /** The enrollment `addMember` made in the CLAN's programme, made active and given its cohort. */
+  async _settleEnrollment(round, member, clan, transaction) {
+    const enrollment = await models.Enrollment.findOne({
+      where: { menteeId: member.userId, programId: clan.programId }, transaction,
+    });
+    if (!enrollment) throw new PlacementProblem('no_enrollment', 'The enrollment was not created');
+    const patch = {};
+    if (!enrollment.cohortId) {
+      // A pool can draw from several cohorts, so the enrollment takes the
+      // cohort the candidate applied through — when it is this programme's.
+      // (Older pools pinned one cohort; that still wins.) A cohort belongs to
+      // one programme, so a clan of another programme gets none of them.
+      let cohortId = clan.programId === round.programId ? round.cohortId || null : null;
+      if (!cohortId && member.applicationId) {
+        const application = await models.Application.findByPk(member.applicationId, {
+          attributes: ['id'], include: [{ model: models.Cohort, as: 'cohort', attributes: ['id', 'programId'] }], transaction,
+        });
+        if (application?.cohort?.programId === clan.programId) cohortId = application.cohort.id;
+      }
+      if (cohortId) patch.cohortId = cohortId;
+    }
+    if (['pending_approval', 'pending_match', 'rejected', 'dropped'].includes(enrollment.status)) patch.status = 'active';
+    if (Object.keys(patch).length) await enrollment.update(patch, { transaction });
+    return enrollment;
   }
 
   /** Only after the placement has committed: the candidate and the clan's mentor team hear. */

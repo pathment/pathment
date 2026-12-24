@@ -3,17 +3,20 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowRightLeft, CheckCircle2, Filter, Loader2, Search, Settings2, Target, Users } from 'lucide-react';
-import { useApiQuery } from '@/lib/query';
+import { useApiQuery, useInvalidate } from '@/lib/query';
+import { qk } from '@/lib/query/keys';
 import { useConfirm } from '@/lib/context/ConfirmContext';
 import { Person } from '@/components/shared/Person';
 import { Drawer } from '@/components/shared/Drawer';
 import { ClanBoard } from '@/components/shared/clan-suggest/ClanBoard';
 import { PlacementRows, type PlacementRow } from '@/components/shared/clan-suggest/PlacementRows';
-import { plannedBy } from '@/lib/clans/suggest';
+import { ProgramPicker } from '@/components/admin/rounds/ProgramPicker';
+import { ACTIVE_ONLY, type FacetKey } from '@/lib/clans/filter';
+import { plannedBy, type ClanCardData } from '@/lib/clans/suggest';
 import { roundApi, type RoundDetail } from '@/lib/services/round-api';
 import type { ScoreRow } from '@/lib/services/pool-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
-import { Chip, DECISION, EmptyState, Spinner, field, panel, primaryBtn, pts, secondaryBtn } from '@/components/admin/pools/poolUi';
+import { Chip, DECISION, EmptyState, ErrorNote, Spinner, field, panel, primaryBtn, pts, secondaryBtn } from '@/components/admin/pools/poolUi';
 
 /**
  * Selection: who has done the work, who meets the bar, who goes where.
@@ -24,7 +27,7 @@ import { Chip, DECISION, EmptyState, Spinner, field, panel, primaryBtn, pts, sec
  *      and what they have scored, both as a percentage, and whether that
  *      meets the criteria. Filter by level, by the criteria and by decision.
  *   3. Tick people and decide — or "Select everyone who meets the criteria".
- *   4. Move the selected into a clan of the programme. That is the placement:
+ *   4. Move the selected into a clan, of this programme or another. That is the placement:
  *      enrolment, clan membership and the mentee profile, one by one, so a
  *      full clan fails that person only and says why.
  */
@@ -136,7 +139,9 @@ export function RoundSelection({ data, onChange, canSelect, onManage }: {
     return n;
   });
 
-  const refresh = async () => { await scores.refetch(); onChange(); };
+  // Seats and suggestions change with every decision and move, so all of the round's reads go stale.
+  const invalidate = useInvalidate();
+  const refresh = async () => { await invalidate(qk.round.detail(round.id)); onChange(); };
 
   const decide = async (memberIds: string[], to: 'selected' | 'waitlisted' | 'not_selected' | null) => {
     if (!memberIds.length) return;
@@ -318,6 +323,8 @@ export function RoundSelection({ data, onChange, canSelect, onManage }: {
       {moving && (
         <MoveToClan
           roundId={round.id}
+          programId={round.programId}
+          targetCount={round.settings.targetClanIds?.length || 0}
           people={pickedRows}
           onClose={() => setMoving(false)}
           onDone={async () => { setMoving(false); setPicked(new Set()); await refresh(); }}
@@ -326,6 +333,8 @@ export function RoundSelection({ data, onChange, canSelect, onManage }: {
     </div>
   );
 }
+
+const FACETS: FacetKey[] = ['kind', 'state', 'availability', 'audience', 'level'];
 
 function Bar({ pct }: { pct: number }) {
   return (
@@ -336,7 +345,12 @@ function Bar({ pct }: { pct: number }) {
 }
 
 /**
- * Move the chosen candidates into the programme's clans.
+ * Move the chosen candidates into clans.
+ *
+ * It opens on the clans chosen for the round (or its programme's), and any
+ * other programme is one menu away. A clan picked by hand stays picked when
+ * the programme changes, so one batch can be spread over several programmes;
+ * everybody else follows the suggestions of the programme on screen.
  *
  * Every person arrives with a suggested clan, by the same rules every
  * placement screen uses (their level, then their gender, then the lightest
@@ -346,13 +360,20 @@ function Bar({ pct }: { pct: number }) {
  * Moving selects anybody not yet selected, then places each person; whoever
  * cannot be placed is named and stays here.
  */
-function MoveToClan({ roundId, people, onClose, onDone }: {
-  roundId: string; people: View[]; onClose: () => void; onDone: () => void | Promise<void>;
+function MoveToClan({ roundId, programId, targetCount, people, onClose, onDone }: {
+  roundId: string; programId: string; targetCount: number; people: View[]; onClose: () => void; onDone: () => void | Promise<void>;
 }) {
   const memberIds = useMemo(() => people.map((p) => p.memberId), [people]);
+  // '' is the clans chosen for this round; otherwise a programme.
+  const [viewing, setViewing] = useState(targetCount ? '' : programId);
+  const destinations = useApiQuery({
+    queryKey: qk.round.destinations(roundId, programId),
+    queryFn: () => roundApi.destinations(roundId, programId),
+    errorMessage: 'Could not load the programmes',
+  });
   const preview = useApiQuery({
-    queryKey: ['rounds', roundId, 'placement', 'for', ...memberIds],
-    queryFn: () => roundApi.placementPreviewFor(roundId, memberIds),
+    queryKey: qk.round.placementFor(roundId, viewing || null, memberIds),
+    queryFn: () => roundApi.placementPreviewFor(roundId, memberIds, viewing || null),
     errorMessage: 'Could not load the clans',
   });
   const clans = useMemo(() => preview.data?.clans || [], [preview.data]);
@@ -360,7 +381,22 @@ function MoveToClan({ roundId, people, onClose, onDone }: {
   const [mode, setMode] = useState<'spread' | 'one'>(people.length > 1 ? 'spread' : 'one');
   const [plan, setPlan] = useState<Record<string, string | null>>({});
   const [oneClanId, setOneClanId] = useState('');
+  // Clans picked by hand, kept so they still have a name in another programme.
+  const [pickedClans, setPickedClans] = useState<Record<string, ClanCardData>>({});
   const [saving, setSaving] = useState(false);
+
+  // The clans on screen, plus any picked by hand in another programme.
+  const menuClans = useMemo<ClanCardData[]>(() => {
+    const here = new Set(clans.map((c) => c.id));
+    const elsewhere = [...new Set(Object.values(plan))].filter((id): id is string => !!id && !here.has(id));
+    return [...clans, ...elsewhere.map((id) => pickedClans[id]).filter(Boolean)];
+  }, [clans, plan, pickedClans]);
+  const manyPrograms = new Set(menuClans.map((c) => c.programId)).size > 1;
+  const viewingName = destinations.data?.programs.find((p) => p.id === viewing)?.name;
+  const boardTitle = viewing ? (viewingName ? `${viewingName} clans` : 'Clans') : 'Clans chosen for this round';
+  const leading = useMemo(() => (targetCount
+    ? [{ value: '', label: 'Clans chosen for this round', meta: `${targetCount} clan${targetCount === 1 ? '' : 's'}` }]
+    : []), [targetCount]);
 
   const suggestedFor = useMemo(() => new Map(suggestions.map((r) => [r.memberId, r])), [suggestions]);
   // For "all into one": the clan most of them were suggested for.
@@ -370,6 +406,13 @@ function MoveToClan({ roundId, people, onClose, onDone }: {
   }, [suggestions]);
   const one = people.length === 1 ? suggestedFor.get(people[0].memberId) : null;
   const chosenOne = oneClanId || commonPick || '';
+
+  const pick = (key: string, clanId: string | null) => {
+    const clan = clanId ? menuClans.find((c) => c.id === clanId) : null;
+    if (clan) setPickedClans((prev) => ({ ...prev, [clan.id]: clan }));
+    setPlan((prev) => ({ ...prev, [key]: clanId }));
+  };
+  const switchProgram = (next: string) => { setViewing(next); setOneClanId(''); };
 
   const rows: PlacementRow[] = people.map((p) => {
     const s = suggestedFor.get(p.memberId);
@@ -446,13 +489,24 @@ function MoveToClan({ roundId, people, onClose, onDone }: {
           </div>
         )}
 
-        {preview.loading && !preview.data ? <Spinner /> : mode === 'spread' ? (
+        <div>
+          <p className="mb-1 text-sm font-medium text-slate-700">Programme</p>
+          <ProgramPicker destinations={destinations.data} value={viewing} onChange={switchProgram} leading={leading} disabled={saving} />
+          {destinations.error && <p className="mt-1 text-xs text-rose-700">{destinations.error}</p>}
+        </div>
+
+        {preview.error && !preview.data ? <ErrorNote>{preview.error}</ErrorNote> : preview.loading && !preview.data ? <Spinner /> : mode === 'spread' ? (
           <>
-            <PlacementRows rows={rows} clans={clans} onChange={(key, clanId) => setPlan((p) => ({ ...p, [key]: clanId }))} limit={0} />
+            <PlacementRows rows={rows} clans={menuClans} onChange={pick} limit={0} showProgram={manyPrograms} busy={saving} />
             <ClanBoard
+              key={viewing}
               clans={clans}
               planned={plannedBy(rows)}
-              title="The programme's clans"
+              title={boardTitle}
+              showProgram={!viewing}
+              initialFilters={ACTIVE_ONLY}
+              facets={FACETS}
+              scroll
               collapsible
               defaultOpen={false}
               unplaced={rows.filter((r) => !r.clanId).length}
@@ -460,8 +514,14 @@ function MoveToClan({ roundId, people, onClose, onDone }: {
           </>
         ) : (
           <ClanBoard
+            key={viewing}
             clans={clans}
-            title="Which clan?"
+            title={boardTitle}
+            showProgram={!viewing}
+            initialFilters={ACTIVE_ONLY}
+            facets={FACETS}
+            scroll
+            emptyText="This programme has no clans to place into yet. Choose another programme above."
             suggestedId={one?.proposedClanId ?? commonPick}
             value={chosenOne}
             onChange={(c) => setOneClanId(c.id)}
@@ -472,7 +532,8 @@ function MoveToClan({ roundId, people, onClose, onDone }: {
           />
         )}
         <p className="text-xs text-muted-foreground">
-          Each person gets an enrolment and a place in the clan, and the clan&apos;s mentors are told. A full clan, or one
+          Each person joins the clan and is enrolled in its programme (a standing clan enrols nobody), and the clan&apos;s
+          mentors are told. A full clan, or one
           with no lead mentor, fails that person only. They stay here and the reason is shown.
         </p>
       </div>

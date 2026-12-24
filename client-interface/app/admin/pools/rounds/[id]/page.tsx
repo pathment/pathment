@@ -128,7 +128,7 @@ export default function RoundDetailPage({ params }: { params: Promise<{ id: stri
           onClose={() => setManage(null)}
           title={manage === 'work' ? 'Work by level' : manage === 'settings' ? 'Selection & settings' : manage === 'team' ? 'Mentors' : 'Manage round'}
           subtitle={round.name}
-          width={manage === 'root' ? 'md' : 'lg'}
+          width={manage === 'root' ? 'md' : manage === 'settings' ? 'xl' : 'lg'}
         >
           {manage !== 'root' && (
             <button onClick={() => setManage('root')} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800">

@@ -110,6 +110,7 @@ export function ClanCard({
   preferredLabel = 'Their preference',
   selected = false,
   onSelect,
+  multiple = false,
   disabledReason = null,
   note = null,
   showProgram = false,
@@ -127,6 +128,8 @@ export function ClanCard({
   selected?: boolean;
   /** Makes the card a radio option. */
   onSelect?: () => void;
+  /** One of several that can be ticked, rather than a radio option. */
+  multiple?: boolean;
   /** Why it cannot be chosen here at all. */
   disabledReason?: string | null;
   /** Why the system will not suggest it (it can still be chosen). */
@@ -178,7 +181,7 @@ export function ClanCard({
           {showProgram && clan.programName && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{clan.programName}</span>}
         </span>
         {onSelect && (
-          <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${selected ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 dark:border-slate-600'}`}>
+          <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center border-2 transition-colors ${multiple ? 'rounded-md' : 'rounded-full'} ${selected ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 dark:border-slate-600'}`}>
             {selected && <Check className="h-3 w-3" strokeWidth={3} aria-hidden />}
           </span>
         )}
@@ -224,7 +227,7 @@ export function ClanCard({
   return (
     <button
       type="button"
-      role="radio"
+      role={multiple ? 'checkbox' : 'radio'}
       aria-checked={selected}
       disabled={!!disabledReason}
       onClick={onSelect}

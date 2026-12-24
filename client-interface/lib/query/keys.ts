@@ -149,6 +149,9 @@ export const qk = {
     shortlists: (id: string) => ['rounds', id, 'shortlists'] as const,
     shortlist: (id: string, shortlistId: string) => ['rounds', id, 'shortlist', shortlistId] as const,
     placement: (id: string) => ['rounds', id, 'placement'] as const,
+    placementFor: (id: string, programId: string | null, memberIds: readonly string[]) =>
+      ['rounds', id, 'placement', 'for', programId ?? '', ...memberIds] as const,
+    destinations: (id: string, programId?: string | null) => ['rounds', id, 'destinations', programId ?? ''] as const,
     candidateWork: (id: string, userId: string) => ['rounds', id, 'work', userId] as const,
     extensions: (id: string) => ['rounds', id, 'extensions'] as const,
   },

@@ -320,6 +320,9 @@ router.post('/:id/selection/members/:memberId/decision', authenticate, onRound(P
 router.post('/:id/selection/decide', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.decide);
 router.post('/:id/selection/move', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.moveToClan);
 
+// Where this round can send people: the programmes the caller may place into,
+// and one programme's clans.
+router.get('/:id/selection/destinations', authenticate, readRound, poolClan.destinations);
 router.get('/:id/selection/placement/preview', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.placementPreview);
 // The same, for a chosen set of candidates (selected or not) — the move drawer's suggestion.
 router.post('/:id/selection/placement/preview', authenticate, onRound(PERMISSIONS.POOL_SELECT), poolClan.placementPreview);

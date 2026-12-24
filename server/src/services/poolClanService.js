@@ -408,10 +408,11 @@ class PoolClanService {
     if (settings.targetClanIds !== undefined) {
       const ids = Array.isArray(settings.targetClanIds) ? [...new Set(settings.targetClanIds.filter(Boolean))] : [];
       if (ids.length) {
-        const found = await models.Clan.findAll({ where: { id: ids }, attributes: ['id', 'programId'] });
-        if (found.length !== ids.length || found.some((c) => c.programId !== clan.programId)) {
-          throw new ValidationError('Every clan this round places into must belong to its programme');
-        }
+        // Any programme the actor may place into. A clan already on the list
+        // stays, so saving the quota never trips over a colleague's choice.
+        await require('./poolPlacementService').assertDestinations(
+          { programId: clan.programId }, ids, actor, { keep: clan.selectionSettings?.targetClanIds || [] },
+        );
       }
       next.targetClanIds = ids;
     }
