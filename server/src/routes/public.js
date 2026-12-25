@@ -19,6 +19,9 @@ const clanSchemas = require('../validations/clanValidation');
  * Reads (catalog, cohort page) stay unlimited — they are cacheable and harmless.
  */
 
+// The oldest phone app still supported. Asked on launch, before anyone signs in.
+router.get('/app-version', publicController.getAppVersion);
+
 // Program catalog
 router.get('/programs', publicController.listPrograms);
 router.get('/programs/:id', publicController.getProgram);

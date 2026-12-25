@@ -55,8 +55,9 @@ module.exports = catchAsync(async (req, _res, next) => {
   if (req.path.startsWith('/api/platform')) return next();
   // The public API's key decides the workspace (src/publicApi/v1.js), never a host or a default.
   if (req.path === '/api/v1' || req.path.startsWith('/api/v1/')) return next();
-  // Public catalog and health checks do not require a selected workspace.
-  if (['/api/organizations/plans', '/api/health', '/'].includes(req.path)) return next();
+  // Public catalog and health checks do not require a selected workspace. Nor does
+  // the phone app's version check, which must answer whatever workspace it last had.
+  if (['/api/organizations/plans', '/api/health', '/api/public/app-version', '/'].includes(req.path)) return next();
   const header = req.headers['x-pathment-workspace'];
   const requested = organizationService.normalizeSlug(header);
   if (header !== undefined && !requested) throw new ValidationError('Invalid workspace identifier');
