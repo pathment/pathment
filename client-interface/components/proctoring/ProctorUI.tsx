@@ -152,14 +152,23 @@ export function OverlayButton({ onClick, disabled, busy, icon, children }: {
 
 const hint = 'mt-4 text-xs leading-relaxed text-slate-500';
 
+/** The other way on, under the main button: a button too, so nobody misses it. */
+function GoOnWithout({ onClick, children }: { onClick: () => void; children: string }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-card px-4 py-2 text-sm font-medium text-slate-800 hover:border-brand-400 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+      {children}
+    </button>
+  );
+}
+
 /** The way on for somebody whose camera has really broken. */
 function WithoutCamera({ onClick }: { onClick: () => void }) {
   return (
-    <p className={hint}>
-      Camera not working any more?{' '}
-      <button type="button" onClick={onClick} className="font-medium text-slate-700 underline hover:text-slate-900">Continue without it</button>
-      . The reviewers will see that.
-    </p>
+    <>
+      <GoOnWithout onClick={onClick}>Continue without a camera</GoOnWithout>
+      <p className={hint}>If your camera has stopped working you can carry on. The reviewers will see that you did.</p>
+    </>
   );
 }
 
@@ -264,11 +273,10 @@ export function FullscreenRequiredOverlay({ noun, onEnter, onCannot }: {
         </OverlayButton>
       )}
       footnote={failed > 0 ? (
-        <p className={hint}>
-          Your browser didn&apos;t go fullscreen.{' '}
-          <button type="button" onClick={onCannot} className="font-medium text-slate-700 underline hover:text-slate-900">Continue without it</button>
-          . The reviewers will see that you couldn&apos;t.
-        </p>
+        <>
+          <GoOnWithout onClick={onCannot}>Continue without fullscreen</GoOnWithout>
+          <p className={hint}>Your browser didn&apos;t go fullscreen. You can carry on, and the reviewers will see that it couldn&apos;t.</p>
+        </>
       ) : (
         <p className={hint}>Pressed Esc by mistake? That&apos;s fine, press the button. The screen sharing bar can stay where it is.</p>
       )}

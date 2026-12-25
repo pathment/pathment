@@ -17,7 +17,6 @@ function load(file) {
   new Function('require', 'module', 'exports', js)((id) => (id.startsWith('@/') ? load(`${id.slice(2)}.ts`) : require(id)), mod, mod.exports);
   return mod.exports;
 }
-const devices = load('lib/proctoring/devices.ts');
 const review = load('lib/proctoring/review.ts');
 
 test('nothing submits an attempt because they left', () => {
@@ -27,10 +26,12 @@ test('nothing submits an attempt because they left', () => {
   assert.match(read('components/proctoring/useExamGuard.tsx'), /lock\.awayOpen\) cover = <LeftOverlay/);
 });
 
-test('a missing or broken device is passed over, a blocked one only after checking again', () => {
-  for (const p of ['not_found', 'in_use', 'unknown']) assert.equal(devices.canGoWithout(p, 0), true, p);
-  assert.equal(devices.canGoWithout('denied', 1), false);
-  assert.equal(devices.canGoWithout('denied', 2), true);
+test('the way on without a device is a button, there as soon as something is wrong', () => {
+  const runner = read('components/apply/AssessmentRunner.tsx');
+  assert.match(runner, /const maySkipCam = !cameraRequired && !camSkipped && \(camProblem \? camProblem !== 'not_found' : badPicture\);/);
+  assert.match(runner, /const maySkipMic = !micRequired && !micSkipped && !!micProblem/);
+  assert.match(runner, /<CheckAction onClick=\{\(\) => setCamSkipped\(true\)\}[^>]*icon=.*Continue without a camera/);
+  assert.match(runner, /<CheckAction onClick=\{\(\) => setMicSkipped\(true\)\}[^>]*icon=.*Type my spoken answers/);
 });
 
 test('only an intake assessment lets a broken camera go, and the reviewer is told', () => {

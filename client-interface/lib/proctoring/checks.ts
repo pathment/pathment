@@ -109,8 +109,8 @@ export function useCameraPicture(stream: MediaStream | null): PictureState {
 
 /** One sentence saying what is wrong with the picture and what to do. */
 export function pictureProblemText(state: PictureState): string {
-  if (state === 'blank') return 'Your camera is on, but the picture is black. Open the camera’s privacy shutter or slide cover, make sure nothing covers the lens, or pick another camera below.';
-  if (state === 'frozen') return 'Your camera picture isn’t moving. Close other apps that use the camera, pick another camera below, or unplug it and plug it back in.';
+  if (state === 'blank') return 'Your camera is on, but the picture is black. Open its privacy cover and make sure nothing is over the lens.';
+  if (state === 'frozen') return 'Your camera picture isn’t moving. Close other apps that use the camera, or unplug it and plug it back in.';
   return '';
 }
 

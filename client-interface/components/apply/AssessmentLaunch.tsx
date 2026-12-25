@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowRight, CalendarClock, Check, ClipboardList, Eye, Keyboard, Laptop, ListChecks, Mic, Play, RotateCcw, Timer, Video, X,
+  ArrowRight, CalendarClock, Check, ClipboardList, Eye, Keyboard, Laptop, ListChecks, Loader2, Mic, Play, RotateCcw, Timer, Video, X,
 } from 'lucide-react';
 import { useScrollLock } from '@/lib/hooks/useScrollLock';
 import type { InstructionStep, LaunchFacts } from '@/lib/assessments/launch';
@@ -193,18 +193,19 @@ export function LaunchShell({ title, steps, current, onExit, children, footer, b
 export function CheckRow({ icon, label, state, detail, children }: {
   icon: ReactNode;
   label: string;
-  state: 'checking' | 'ok' | 'problem' | 'warn' | 'idle';
+  /** `settled`: not perfect, but decided and fine to go on with. */
+  state: 'checking' | 'ok' | 'settled' | 'problem' | 'warn' | 'idle';
   /** The state in words, after the label. */
   detail?: string;
   children?: ReactNode;
 }) {
-  const tone = state === 'ok' ? 'text-emerald-700' : state === 'problem' ? 'text-rose-700' : state === 'warn' ? 'text-amber-700' : 'text-slate-400';
+  const tone = state === 'ok' ? 'text-emerald-700' : state === 'problem' ? 'text-rose-700' : state === 'warn' ? 'text-amber-700' : state === 'settled' ? 'text-slate-600' : 'text-slate-500';
   const ring = state === 'ok' ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-500/30 dark:bg-emerald-500/5'
     : state === 'problem' ? 'border-rose-200 bg-rose-50/50 dark:border-rose-500/30 dark:bg-rose-500/5'
       : state === 'warn' ? 'border-amber-200 bg-amber-50/50 dark:border-amber-500/30 dark:bg-amber-500/5'
         : 'border-slate-200 bg-card';
   return (
-    <div className={`rounded-xl border p-3.5 ${ring}`}>
+    <div className={`rounded-xl border p-4 ${ring}`}>
       <div className="flex items-start gap-3">
         <span className={`mt-0.5 shrink-0 ${tone}`}>{icon}</span>
         <div className="min-w-0 flex-1 text-sm">
@@ -214,9 +215,23 @@ export function CheckRow({ icon, label, state, detail, children }: {
           </p>
           {children}
         </div>
-        {state === 'ok' && <Check className="h-5 w-5 shrink-0 text-emerald-600" />}
+        {(state === 'ok' || state === 'settled') && <Check className={`h-5 w-5 shrink-0 ${state === 'ok' ? 'text-emerald-600' : 'text-slate-400'}`} />}
+        {state === 'checking' && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-600" />}
       </div>
     </div>
+  );
+}
+
+/** What to do about a device: always a real button, never a line of small print. */
+export function CheckActions({ children }: { children: ReactNode }) {
+  return <div className="mt-3 flex flex-wrap gap-2">{children}</div>;
+}
+export function CheckAction({ onClick, disabled, icon, children }: { onClick: () => void; disabled?: boolean; icon?: ReactNode; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled}
+      className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-card px-3.5 py-2 text-left text-sm font-medium text-slate-800 hover:border-brand-400 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-50">
+      {icon}{children}
+    </button>
   );
 }
 

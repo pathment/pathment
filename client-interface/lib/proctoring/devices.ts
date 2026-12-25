@@ -46,13 +46,6 @@ export function mediaProblemText(device: MediaDevice, problem: MediaProblem): st
   }
 }
 
-/**
- * May they carry on without this device, where the attempt allows it? One that
- * is missing, busy or broken: yes. One the browser is blocking is probably
- * there, so they are asked to allow it and check again first.
- */
-export const canGoWithout = (problem: MediaProblem, checks: number) => problem !== 'denied' || checks >= 2;
-
 /** Why a device wasn't used, in a reviewer's words (`problem` from a *_unavailable event). */
 export const DEVICE_MISSING_TEXT: Record<string, string> = {
   denied: 'blocked in the browser or the computer’s settings',

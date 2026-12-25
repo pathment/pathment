@@ -54,7 +54,7 @@ test('frames that never change read as frozen; sensor noise does not', () => {
 });
 
 test('the picture and the problem text say what to do', () => {
-  assert.match(checks.pictureProblemText('blank'), /privacy shutter/);
+  assert.match(checks.pictureProblemText('blank'), /privacy cover/);
   assert.match(checks.pictureProblemText('frozen'), /isn’t moving/);
   assert.equal(checks.pictureProblemText('ok'), '');
 });
