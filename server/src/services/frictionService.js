@@ -4,6 +4,8 @@ const { PERMISSIONS: P } = require('../config/permissions');
 const { resolveMenteeClanId } = require('./menteeClanScope');
 const { NotFoundError, ValidationError, ForbiddenError } = require('../utils/errors/errorTypes');
 const clanLifecycleService = require('./clanLifecycleService');
+const notificationOrchestrator = require('./notificationOrchestrator');
+const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 
 // Grace window for a mentee to delete a friction record they logged. Long
 // enough to undo an accidental/duplicate entry, short enough that nobody can
@@ -250,6 +252,9 @@ class FrictionService {
    * bogus request. An already-accepted delay is locked: it has been credited
    * toward the mentee's fair progress, and removing it would retroactively
    * change standings. The route also gates on TASK_REVIEW at the delay's scope.
+   *
+   * The mentee is told, because the row is gone: without a word their request
+   * just disappears.
    */
   async rejectDelay(id, currentUser) {
     const delay = await models.DelayEvent.findByPk(id);
@@ -261,7 +266,30 @@ class FrictionService {
       throw new ValidationError('This delay was already accepted and credited. It can no longer be rejected.');
     }
     await delay.destroy();
+    await this.#notifyDelayRejected(delay);
     return { deleted: true, id };
+  }
+
+  /** The delay is already removed, so a notice that fails must not fail the request. */
+  async #notifyDelayRejected(delay) {
+    const reason = delay.reason.length > 120 ? `${delay.reason.slice(0, 120)}...` : delay.reason;
+    try {
+      await notificationOrchestrator.dispatch({
+        eventKey: NOTIFICATION_EVENTS.DELAY_REJECTED,
+        recipients: [{ userId: delay.menteeId }],
+        payload: {
+          title: 'Delay not accepted',
+          message: `Your delay "${reason}" was not accepted, so it will not count in your favour. Talk to your mentor if that looks wrong.`,
+          actionUrl: '/mentee/progress',
+          actionLabel: 'View progress',
+          relatedEntityType: 'delay_event',
+          relatedEntityId: delay.id,
+          clanId: delay.clanId || null
+        }
+      });
+    } catch (error) {
+      console.error('[friction] delay rejected notice failed:', error.message);
+    }
   }
 }
 

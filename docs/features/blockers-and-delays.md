@@ -16,7 +16,7 @@ job/health/connectivity/…, days, `accepted`, category external/scope/avoidance
 `aiRationale`). See [DATABASE.md §7](../DATABASE.md).
 
 ## Backend
-- **`/api/blockers` + `/api/delays`** (mounted via the friction router): `GET/POST /blockers`, `PATCH /blockers/:id/resolve`; `GET/POST /delays`, `PATCH /delays/:id/accept` (mentor/admin).
+- **`/api/blockers` + `/api/delays`** (mounted via the friction router): `GET/POST /blockers`, `PATCH /blockers/:id/resolve`; `GET/POST /delays`, `PATCH /delays/:id/accept` and `DELETE /delays/:id` (mentor/admin).
 - Accepted delays contribute "credited" days that the **fairness lens** in [Analytics](./analytics-and-insights.md) uses to compute *relative* progress (absolute vs. credited).
 
 ## Frontend
@@ -31,6 +31,7 @@ job/health/connectivity/…, days, `accepted`, category external/scope/avoidance
 
 ## Rules & edge cases
 - A delay only credits the mentee once a mentor **accepts** it (with a category - external/scope/avoidance).
+- Rejecting a pending delay removes it and notifies the mentee in the app (`delay_rejected`). An accepted delay can no longer be rejected.
 - Blockers/delays can attach to a specific assigned task or stand alone.
 - This is the data behind "measured fairly" in the [Mentor Spec](./knowledge-library-and-mentor-spec.md).
 

@@ -15,6 +15,7 @@ const NOTIFICATION_EVENTS = {
   WEEKLY_PROGRESS_REPORT: 'weekly_progress_report',
   EXTENSION_REQUESTED: 'extension_requested',
 EXTENSION_HANDLED: 'extension_handled',
+  DELAY_REJECTED: 'delay_rejected',
   MENTOR_NUDGE: 'mentor_nudge',
   COMMUNITY_MENTION: 'community_mention',
   COMMUNITY_REPLY: 'community_reply',
@@ -233,6 +234,13 @@ const NOTIFICATION_MATRIX = {
     audience: 'mentee',
     preferenceKey: 'extension_handled',
     channels: { inApp: true, email: true, chat: false }
+  },
+  // A logged delay was turned down, so it will not count in the mentee's favour.
+  [NOTIFICATION_EVENTS.DELAY_REJECTED]: {
+    type: 'task',
+    audience: 'mentee',
+    preferenceKey: 'delay_rejected',
+    channels: { inApp: true, email: false, chat: false }
   },
   [NOTIFICATION_EVENTS.MENTOR_NUDGE]: {
     type: 'system',
