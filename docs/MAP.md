@@ -69,6 +69,7 @@ here — see **Known documentation drift**.
 | Analytics & insights | `server/src/routes/{activity,performance}.js` | [features/analytics-and-insights.md](features/analytics-and-insights.md) |
 | AI integration (BYO keys) | `server/src/routes/aiConnections.js`, `server/src/services/` AI layer | [features/ai-integration.md](features/ai-integration.md), [decisions/0006](decisions/0006-bring-your-own-ai-key.md) |
 | RAG subsystem | `server/src/features/rag/` (own models, services, 2 workers) | [RAG_README.md](RAG_README.md) |
+| Phone app: oldest supported version | `server/src/config/mobileApp.js` → `GET /api/public/app-version` · tests: `server/tests/unit/mobile-app-version.test.js` | *(read the source header; set by `MOBILE_MIN_ANDROID_VERSION`)* |
 | Public API v1 + sync + webhooks | `server/src/publicApi/v1.js`, `server/src/integrations/`, `server/src/webhooks/` | *(no feature doc yet — read the source headers)* |
 | Platform console (operator) | `server/src/routes/platform.js`, `server/src/middlewares/platformAdmin.js`, `client-interface/app/platform/` | [features/platform-console.md](features/platform-console.md) |
 | Proctoring (quizzes, interviews) | `server/src/proctoring/` | `server/src/proctoring/README.md` |

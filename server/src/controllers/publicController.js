@@ -3,6 +3,14 @@ const { successResponse } = require('../utils/responses');
 const publicIntakeService = require('../services/publicIntakeService');
 const certificateService = require('../services/certificateService');
 const assessmentService = require('../services/assessmentService');
+const { minimumAndroidVersion } = require('../config/mobileApp');
+
+// ─── Phone app ───────────────────────────────────────────────────────────────
+const getAppVersion = catchAsync(async (req, res) => {
+  res.status(200).json(successResponse('App version retrieved', {
+    android: { minimumVersion: minimumAndroidVersion() },
+  }));
+});
 
 // ─── Catalog ─────────────────────────────────────────────────────────────────
 const listPrograms = catchAsync(async (req, res) => {
@@ -123,6 +131,7 @@ const getAssessmentPreview = catchAsync(async (req, res) => {
 });
 
 module.exports = {
+  getAppVersion,
   listPrograms,
   getProgram,
   getCohort,
