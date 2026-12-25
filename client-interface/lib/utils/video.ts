@@ -33,6 +33,15 @@ export function isDirectVideoUrl(url?: string | null): boolean {
   return /\.(mp4|webm|ogg|m4v)($|\?)/i.test(url || '');
 }
 
+const SAFESTREAM_URL = (process.env.NEXT_PUBLIC_SAFESTREAM_URL || 'https://safestream-learn.vercel.app').replace(/\/+$/, '');
+
+/** The id in a link to a video on SafeStream. */
+export function extractSafestreamId(url: string): string | null {
+  if (!url?.startsWith(`${SAFESTREAM_URL}/watch/`)) return null;
+  const match = url.slice(SAFESTREAM_URL.length).match(/^\/watch\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:[/?#]|$)/i);
+  return match ? match[1] : null;
+}
+
 export interface VideoEmbed {
   /** The player page to show in an iframe. */
   src: string;
@@ -42,6 +51,8 @@ export interface VideoEmbed {
   host: string;
   /** A still from the video, where the host gives one without an API call. */
   thumbnail: string | null;
+  /** The player keeps its controls under the picture, so it needs more height than 16:9. */
+  controlsBelow?: boolean;
 }
 
 /**
@@ -50,6 +61,10 @@ export interface VideoEmbed {
  */
 export function videoEmbed(url?: string | null): VideoEmbed | null {
   if (!url) return null;
+  const safestream = extractSafestreamId(url);
+  if (safestream) {
+    return { src: `${SAFESTREAM_URL}/embed/${safestream}`, allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock', host: 'SafeStream', thumbnail: null, controlsBelow: true };
+  }
   const youtube = extractYoutubeId(url);
   if (youtube) {
     return {

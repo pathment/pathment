@@ -1,13 +1,18 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @next/next/no-img-element */
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Clock, Loader2, Search, Star, Video, X, Play } from 'lucide-react';
 import { VideoPlayerModal } from '@/components/shared/VideoPlayerModal';
-import { talksApi, type TalkItem, type TalkCategory, type ResolveUrlResult } from '@/lib/services/talks-api';
+import { talksApi, type TalkInput, type TalkItem, type TalkCategory, type ResolveUrlResult } from '@/lib/services/talks-api';
 import { talkPlaylistsApi, playlistSummary } from '@/lib/services/talk-playlists-api';
 import { useTalkPlaylists } from '@/lib/hooks/useTalkPlaylists';
 import { SelectMenu } from '@/components/shared/SelectMenu';
+import { SafestreamList } from '@/components/shared/talks/SafestreamList';
+import { matchingTopic, useSafestreamVideos } from '@/lib/hooks/useSafestream';
+import type { SafestreamVideo } from '@/lib/services/safestream-api';
+import { usePermissions } from '@/lib/hooks/usePermissions';
+import { qk, useInvalidate } from '@/lib/query';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { toast } from 'sonner';
@@ -43,8 +48,18 @@ export function TalkPicker({ value, onChange, multiple = false, hideSelected = f
   const [newThumbnail, setNewThumbnail] = useState('');
   const [newCategoryIds, setNewCategoryIds] = useState<string[]>([]);
   const [savingNew, setSavingNew] = useState(false);
+  const quickAddRef = useRef<HTMLDivElement | null>(null);
+  // The list that opens the form can be further down the drawer than the form.
+  useEffect(() => {
+    if (isAddingNew) quickAddRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [isAddingNew, newUrl]);
 
   const debouncedSearch = useDebounce(search, 300);
+  const { can } = usePermissions();
+  const canAdd = can('library.manage');
+  const invalidate = useInvalidate();
+  const searchIsUrl = /^https?:\/\//i.test(debouncedSearch.trim());
+  const safestream = useSafestreamVideos(debouncedSearch.trim(), canAdd && !searchIsUrl);
   const { playlists } = useTalkPlaylists({ enabled: isMulti });
   const [addingPlaylist, setAddingPlaylist] = useState(false);
 
@@ -122,23 +137,13 @@ export function TalkPicker({ value, onChange, multiple = false, hideSelected = f
     onChange(isMulti ? filtered : null);
   };
 
-  const handleQuickAdd = async () => {
-    if (!newUrl.trim() || !newTitle.trim() || !newCategoryIds.length) {
-      toast.error('URL, title, and at least one category are required');
-      return;
-    }
+  const addAndSelect = async (input: TalkInput) => {
     setSavingNew(true);
     try {
-      const res: any = await talksApi.create({
-        url: newUrl.trim(),
-        title: newTitle.trim(),
-        speaker: newSpeaker.trim() || undefined,
-        durationMins: newDuration ? Number(newDuration) : undefined,
-        thumbnailUrl: newThumbnail || undefined,
-        categoryIds: newCategoryIds,
-      });
+      const res: any = await talksApi.create(input);
       const createdTalk: TalkItem = res.data?.talk;
       toast.success('Talk added to library');
+      void invalidate(qk.mentor.talksAll, qk.mentor.talkCategories);
       handleSelect(createdTalk);
       setIsAddingNew(false);
       setNewUrl('');
@@ -155,17 +160,37 @@ export function TalkPicker({ value, onChange, multiple = false, hideSelected = f
     }
   };
 
-  const startQuickAddFromMetadata = (res: ResolveUrlResult) => {
+  const handleQuickAdd = async () => {
+    if (!newUrl.trim() || !newTitle.trim() || !newCategoryIds.length) {
+      toast.error('URL, title, and at least one category are required');
+      return;
+    }
+    await addAndSelect({
+      url: newUrl.trim(),
+      title: newTitle.trim(),
+      speaker: newSpeaker.trim() || undefined,
+      durationMins: newDuration ? Number(newDuration) : undefined,
+      thumbnailUrl: newThumbnail || undefined,
+      categoryIds: newCategoryIds,
+    });
+  };
+
+  /** One click when the library has a topic of the same name; otherwise the form asks for one. */
+  const pickFromSafestream = (video: SafestreamVideo) => {
+    if (video.talk) return handleSelect(video.talk);
+    const { url, title, channel, thumbnailUrl, durationMins, topic } = video;
+    const topicId = matchingTopic(categories, topic);
+    if (topicId) return void addAndSelect({ url, title, speaker: channel || undefined, durationMins, thumbnailUrl, categoryIds: [topicId] });
+    startQuickAddFromMetadata({ url, metadata: { title, speaker: channel, thumbnailUrl, durationMins } }, '');
+  };
+
+  const startQuickAddFromMetadata = (res: Pick<ResolveUrlResult, 'url' | 'metadata'>, topicId = categories[0]?.id) => {
     setNewUrl(res.url);
     setNewTitle(res.metadata.title || '');
     setNewSpeaker(res.metadata.speaker || '');
     setNewThumbnail(res.metadata.thumbnailUrl || '');
-    if (res.metadata.durationMins) {
-      setNewDuration(String(res.metadata.durationMins));
-    }
-    if (categories.length > 0) {
-      setNewCategoryIds([categories[0].id]);
-    }
+    setNewDuration(res.metadata.durationMins ? String(res.metadata.durationMins) : '');
+    setNewCategoryIds(topicId ? [topicId] : []);
     setIsAddingNew(true);
   };
 
@@ -225,7 +250,7 @@ export function TalkPicker({ value, onChange, multiple = false, hideSelected = f
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search talks library or paste YouTube / podcast link..."
+          placeholder="Search talks and SafeStream, or paste a link..."
           className="w-full pl-9 pr-8 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
         />
         {resolvingUrl && (
@@ -312,7 +337,7 @@ export function TalkPicker({ value, onChange, multiple = false, hideSelected = f
 
       {/* Inline Quick Add Form */}
       {isAddingNew && (
-        <div className="p-4 rounded-xl border border-brand-200 dark:border-brand-500/30 bg-white dark:bg-slate-900 space-y-3">
+        <div ref={quickAddRef} className="p-4 rounded-xl border border-brand-200 dark:border-brand-500/30 bg-white dark:bg-slate-900 space-y-3">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Add Talk to Library
@@ -422,7 +447,7 @@ export function TalkPicker({ value, onChange, multiple = false, hideSelected = f
           </div>
         ) : talks.length === 0 ? (
           <div className="py-6 text-center text-xs text-slate-400">
-            No talks found. Paste a video link to add one!
+            No talks in the library match.
           </div>
         ) : (
           talks.map((talk) => {
@@ -495,6 +520,28 @@ export function TalkPicker({ value, onChange, multiple = false, hideSelected = f
           })
         )}
       </div>
+
+      {canAdd && !searchIsUrl && (
+        <div>
+          <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400">From SafeStream</p>
+          <div className="max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 p-1.5">
+            <SafestreamList
+              rows={safestream.videos.map((v) => ({
+                url: v.url,
+                title: v.title,
+                detail: [v.channel, v.durationMins ? `${v.durationMins}m` : ''].filter(Boolean).join(' · '),
+                thumbnailUrl: v.thumbnailUrl,
+                note: v.talk ? (selectedList.some((t) => t.id === v.talk!.id) ? 'Chosen' : 'In library') : undefined,
+              }))}
+              loading={safestream.loading}
+              error={safestream.error}
+              empty="No videos on SafeStream match."
+              disabled={savingNew}
+              onPick={(url) => pickFromSafestream(safestream.videos.find((v) => v.url === url)!)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

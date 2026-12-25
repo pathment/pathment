@@ -11,10 +11,14 @@ const { PERMISSIONS } = require('../config/permissions');
 const canContribute = requirePermissionAnyScope(PERMISSIONS.LIBRARY_MANAGE);
 
 router.get('/', authenticate, c.list);
+router.get('/safestream', authenticate, canContribute, c.searchSafestream);
+router.get('/import-preview', authenticate, canContribute, c.preview);
+// The old names of the two import routes, from when only YouTube could be read.
 router.get('/youtube-preview', authenticate, canContribute, c.preview);
 router.get('/:id', authenticate, c.getOne);
 router.post('/', authenticate, canContribute, c.create);
-router.post('/youtube', authenticate, canContribute, c.importYoutube);
+router.post('/import', authenticate, canContribute, c.importPlaylist);
+router.post('/youtube', authenticate, canContribute, c.importPlaylist);
 router.patch('/:id', authenticate, canContribute, c.update);
 router.post('/:id/talks', authenticate, canContribute, c.addTalk);
 router.post('/:id/sync', authenticate, canContribute, c.sync);
