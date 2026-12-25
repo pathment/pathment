@@ -488,61 +488,61 @@ class CourseService {
 
   // ── one action: enroll first, then the task ───────────────────────────────
   /**
+   * The seat a new task is about to share is Pathment's own record, and it can
+   * outlive the enrollment on Edorax: removed or cancelled there, the mentee
+   * would get a task whose course does not open and never syncs. Ask Edorax
+   * first; when the enrollment is gone, make it again before the task uses it.
+   * Every path that shares a seat comes through here.
+   */
+  async _confirmSeat(holder, menteeId, mentorId, { force = false } = {}) {
+    const { connection, course } = await this.prepare(holder.courseId, { checkSeats: false });
+    const learnerEmail = await this._learnerEmail(menteeId);
+    const asked = async (run) => {
+      try { return await run(); } catch (error) { throw isUnreachable(error) ? unreachable() : error; }
+    };
+    const existing = await asked(() => this._orNull(() => this._call(connection, (c) => buildmentClient.findEnrollment(c, { courseId: course.courseId, learnerEmail }))));
+
+    if (existing && LIVE_LIFECYCLES.includes(existing.lifecycle)) {
+      if (existing.lifecycle === 'COMPLETED' && !force) {
+        throw alreadyCompleted({ where: 'edorax', completedAt: existing.completed_at || null });
+      }
+      await holder.update({
+        externalEnrollmentId: existing.enrollment_id || holder.externalEnrollmentId,
+        lifecycle: existing.lifecycle,
+        lastSyncedAt: null,
+      });
+      return { course, learnerEmail };
+    }
+
+    const refreshed = await this.prepare(holder.courseId); // a seat is about to be taken: is there one?
+    const seat = await asked(() => this._enrollLearner(refreshed, menteeId, mentorId, { force, existingEnrollment: existing }));
+    if (!LIVE_LIFECYCLES.includes(seat.lifecycle)) {
+      throw new AppError('Edorax did not confirm an active enrollment, so the course was not assigned.', 409, 'COURSE_ENROLLMENT_NOT_ACTIVE');
+    }
+    await holder.update({
+      externalEnrollmentId: seat.externalEnrollmentId || holder.externalEnrollmentId,
+      lifecycle: seat.lifecycle,
+      lastSyncedAt: null,
+    });
+    coursesCache.delete(refreshed.connection.organizationId);
+    return { course: refreshed.course, learnerEmail: seat.learnerEmail };
+  }
+
+  /**
    * Take the seat for one mentee BEFORE any task exists. Nothing in Pathment
    * changes if Edorax refuses or cannot be reached. Reuses a seat an earlier,
    * failed attempt left behind (Edorax's enroll is idempotent on the id).
    *
    * A mentee who already holds a seat through another task on this course
-   * shares it: no Edorax call, no second seat, `shared: true`, and the new
+   * shares it: Edorax confirms the seat, no second one is taken, `shared: true`, and the new
    * task gets an id of its own. Edorax reads progress by course and learner,
    * so every task on the seat sees the same report.
    */
   async enrollAhead(courseId, menteeId, mentorId, { moduleScope = null, force = false, clanId = null } = {}) {
     const holder = await this.seatFor(menteeId, courseId, moduleScope, { force, clanId });
     if (holder) {
-      const prepared = await this.prepare(courseId, { checkSeats: false });
-      const learnerEmail = await this._learnerEmail(menteeId);
-      let existing = null;
-      try {
-        existing = await this._orNull(() => this._call(prepared.connection, (c) => buildmentClient.findEnrollment(c, {
-          courseId: prepared.course.courseId,
-          learnerEmail,
-        })));
-      } catch (error) {
-        throw isUnreachable(error) ? unreachable() : error;
-      }
-
-      if (existing && LIVE_LIFECYCLES.includes(existing.lifecycle)) {
-        if (existing.lifecycle === 'COMPLETED' && !force) {
-          throw alreadyCompleted({ where: 'edorax', completedAt: existing.completed_at || null });
-        }
-        await holder.update({
-          externalEnrollmentId: existing.enrollment_id || holder.externalEnrollmentId,
-          lifecycle: existing.lifecycle,
-          lastSyncedAt: null,
-        });
-        return { courseId: prepared.course.courseId, assignmentId: crypto.randomUUID(), learnerEmail, shared: true };
-      }
-
-      // Pathment's local seat can outlive a deleted/cancelled Edorax enrollment.
-      // Recreate or reactivate the provider enrollment before creating another task.
-      const refreshed = await this.prepare(courseId);
-      let seat;
-      try {
-        seat = await this._enrollLearner(refreshed, menteeId, mentorId, { force, existingEnrollment: existing });
-      } catch (error) {
-        throw isUnreachable(error) ? unreachable() : error;
-      }
-      if (!LIVE_LIFECYCLES.includes(seat.lifecycle)) {
-        throw new AppError('Edorax did not confirm an active enrollment, so the course was not assigned.', 409, 'COURSE_ENROLLMENT_NOT_ACTIVE');
-      }
-      await holder.update({
-        externalEnrollmentId: seat.externalEnrollmentId || holder.externalEnrollmentId,
-        lifecycle: seat.lifecycle,
-        lastSyncedAt: null,
-      });
-      coursesCache.delete(refreshed.connection.organizationId);
-      return { courseId: refreshed.course.courseId, assignmentId: seat.assignmentId, learnerEmail: seat.learnerEmail, shared: true };
+      const { course, learnerEmail } = await this._confirmSeat(holder, menteeId, mentorId, { force });
+      return { courseId: course.courseId, assignmentId: crypto.randomUUID(), learnerEmail, shared: true };
     }
     const prepared = await this.prepare(courseId);
     if (!force) {
@@ -685,6 +685,9 @@ class CourseService {
     // and completes from the finished record.
     const holder = await this.seatFor(assignedTask.menteeId, course.courseId, moduleScope, { force, exceptTaskId: assignedTask.id, clanId: assignedTask.clanId || null });
     if (holder) {
+      // Shared only once Edorax confirms it: nobody is watching this path, so a
+      // seat that is gone there would leave a course that never opens.
+      await this._confirmSeat(holder, assignedTask.menteeId, assignedTask.mentorId, { force });
       return this._record(assignedTask, course, {
         learnerEmail: holder.learnerEmail, externalEnrollmentId: holder.externalEnrollmentId, lifecycle: holder.lifecycle,
       }, moduleScope);

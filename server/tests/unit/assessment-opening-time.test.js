@@ -212,7 +212,7 @@ describe('the invitation email', () => {
   const mail = async (cohort) => {
     const send = jest.spyOn(emailService, 'sendEmail').mockResolvedValue({});
     await pipeline._email({ email: 'a@example.com', firstName: 'Sam' }, { name: 'Intake', timezone: 'Asia/Karachi', ...cohort }, paper(), 'https://x/y');
-    return send.mock.calls[0][0];
+    return send.mock.lastCall[0]; // the spy is shared, so the first call may be another test's
   };
 
   it('gives both times in the intake’s timezone and never says it is ready early', async () => {
