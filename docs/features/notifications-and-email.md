@@ -30,7 +30,8 @@ booleans), `quietHours`, `notificationFrequency`. See [DATABASE.md §8, §12](..
 ## Rules & edge cases
 - **In-app** notifications are always created; **email** is preference-gated (+ master switch + the env enable + the matrix's per-event email flag).
 - Only "important" events email (chat/community/nudge are in-app-only by matrix design).
-- Quiet hours apply to in-app, not to email (important mail isn't silently dropped).
+- **Quiet hours** stop phone pushes only. The bell and email still get the notification, and the push is not sent later. They are read on the person's own clock (`user_settings.timezone`) by `utils/quietHours.js`, and saved with `PATCH /api/profile/notifications { quietHours: { enabled, startTime, endTime } }`.
+- Phone push has its own per-category switches in `pushNotifications`, set from the mobile app.
 
 ## Related
 [Messaging](./messaging.md) · [Profile & Settings](./profile-skills-settings.md) · [Authentication](./authentication.md) (transactional mail)

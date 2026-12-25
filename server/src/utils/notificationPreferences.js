@@ -3,6 +3,8 @@
  * Handles checking if a user has enabled notifications for specific types
  */
 
+const { isQuietNow } = require('./quietHours');
+
 /**
  * Check if user has enabled notifications for a specific type via email
  * @param {Object} settings - UserSettings object with emailNotifications JSONB
@@ -93,29 +95,11 @@ const shouldCreateNotification = (settings, notificationType, options = {}) => {
   }
 
   // Check quiet hours if enabled
-  if (respectQuietHours && settings?.quietHours?.enabled) {
-    const { startTime, endTime } = settings.quietHours;
-    const now = new Date();
-    const currentTime = now.getHours() * 60 + now.getMinutes();
-    const start = parseInt(startTime) * 60;
-    const end = parseInt(endTime) * 60;
-
-    if (start < end) {
-      if (currentTime >= start && currentTime < end) {
-        return {
-          should_create: false,
-          reason: 'User is in quiet hours'
-        };
-      }
-    } else {
-      // Quiet hours wrap around midnight
-      if (currentTime >= start || currentTime < end) {
-        return {
-          should_create: false,
-          reason: 'User is in quiet hours'
-        };
-      }
-    }
+  if (respectQuietHours && isQuietNow(settings)) {
+    return {
+      should_create: false,
+      reason: 'User is in quiet hours'
+    };
   }
 
   return {
