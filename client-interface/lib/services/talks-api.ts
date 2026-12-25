@@ -92,6 +92,12 @@ export const talksApi = {
   update: (id: string, data: Partial<TalkInput>) => apiClient.patch(`/talks/${id}`, data),
   remove: (id: string) => apiClient.delete(`/talks/${id}`),
 
+  /** The seconds of a talk the caller really played. Answers with their tasks it counted for. */
+  watch: (talkId: string, spans: [number, number][]) =>
+    apiClient
+      .post<{ data: { tasks: { taskId: string; done: boolean; handedIn: boolean }[] } }>(`/talks/${talkId}/watch`, { spans })
+      .then((res) => res.data),
+
   getReviews: (talkId: string) => apiClient.get<{ reviews: TalkReview[] }>(`/talks/${talkId}/reviews`),
   addReview: (talkId: string, data: { rating: number; feedback?: string }) =>
     apiClient.post<{ talk: TalkItem; review: TalkReview }>(`/talks/${talkId}/reviews`, data),

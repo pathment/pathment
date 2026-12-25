@@ -20,6 +20,7 @@ import { TaskDrawerById } from '@/components/mentor/TaskDrawerById';
 import { AssignTaskDrawer } from '@/components/mentor/AssignTaskDrawer';
 import { taskApi } from '@/lib/services/task-api';
 import { useVideoPlayer } from '@/components/shared/VideoPlayerModal';
+import { useOnTalkWatched } from '@/lib/hooks/useTalkWatch';
 import { DayTemplates } from '@/components/mentee/DayTemplates';
 
 /**
@@ -96,6 +97,7 @@ export function DayPlanner({
   }, [menteeId, clanId]);
 
   useEffect(() => { void load(); }, [load]);
+  useOnTalkWatched(useCallback(() => { void load(true); }, [load]));
 
   const mark = (id: string, on: boolean) => setBusy((prev) => {
     const next = new Set(prev);
@@ -1182,7 +1184,7 @@ function ItemRow({
       {talk && (
         <button
           type="button"
-          onClick={(e) => { e.stopPropagation(); play({ title: talk.title, speaker: talk.speaker, url: talk.url }); }}
+          onClick={(e) => { e.stopPropagation(); play({ title: talk.title, speaker: talk.speaker, url: talk.url, talkId: talk.id }); }}
           aria-label={`Play ${talk.title}`}
           className="mt-px inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-brand-700"
         >

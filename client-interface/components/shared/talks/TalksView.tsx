@@ -302,6 +302,7 @@ export default function TalksView() {
           title={playingTalk.title}
           speaker={playingTalk.speaker}
           url={playingTalk.url}
+          talkId={playingTalk.id}
         />
       )}
 

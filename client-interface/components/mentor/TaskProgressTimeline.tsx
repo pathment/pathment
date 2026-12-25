@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { CalendarDays, Loader2 } from 'lucide-react';
 import { mentorApi } from '@/lib/services/mentor-api';
 import { RichTextReader } from '@/components/shared/RichTextReader';
+import { WatchProgress, type TalkWatchProgress } from '@/components/shared/talks/WatchProgress';
 import { stripHtml } from '@/lib/utils/html';
 import { qk, useApiQuery } from '@/lib/query';
 
@@ -11,7 +12,7 @@ interface ProgressDay {
   dateKey: string;
   isToday: boolean;
   isFuture: boolean;
-  entry: { note: string; minutesSpent: number | null; addedLate?: boolean } | null;
+  entry: { note: string; minutesSpent: number | null; addedLate?: boolean; source?: 'mentee' | 'edorax' | 'safestream' } | null;
 }
 interface ProgressSummary {
   loggedDays: number;
@@ -53,7 +54,7 @@ const PREVIEW_NOTES = 3;
  */
 export function TaskProgressTimeline({ taskId }: { taskId: string }) {
   const [showAll, setShowAll] = useState(false);
-  const { data, loading } = useApiQuery<{ days: ProgressDay[]; summary: ProgressSummary }>({
+  const { data, loading } = useApiQuery<{ days: ProgressDay[]; summary: ProgressSummary; watch?: TalkWatchProgress[] }>({
     queryKey: qk.mentor.taskProgress(taskId),
     queryFn: async () => (await mentorApi.getTaskProgress(taskId)).data,
     enabled: !!taskId,
@@ -104,6 +105,8 @@ export function TaskProgressTimeline({ taskId }: { taskId: string }) {
           {' '}day{summary.elapsedDays === 1 ? '' : 's'}
         </p>
       </div>
+
+      <WatchProgress watch={data?.watch} className="mt-2.5" />
 
       {/* One cell a day, in order, so a run of silence is a shape rather than
           something you have to count. */}
@@ -159,6 +162,11 @@ export function TaskProgressTimeline({ taskId }: { taskId: string }) {
                 <RichTextReader content={d.entry!.note} />
                 {d.entry!.minutesSpent != null && (
                   <span className="ml-1.5 text-slate-400">· {d.entry!.minutesSpent}m</span>
+                )}
+                {d.entry!.source === 'safestream' && (
+                  <span className="ml-1.5 rounded-full bg-brand-50 px-1.5 py-px text-[10px] font-medium text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
+                    from SafeStream
+                  </span>
                 )}
                 {d.entry!.addedLate && (
                   <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-medium text-slate-500 dark:bg-slate-700 dark:text-slate-400">

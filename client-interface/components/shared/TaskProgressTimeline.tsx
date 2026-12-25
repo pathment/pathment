@@ -9,6 +9,8 @@ import { mentorApi } from '@/lib/services/mentor-api';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import RichTextEditor from '@/components/shared/RichTextEditor';
 import { RichTextReader } from '@/components/shared/RichTextReader';
+import { WatchProgress } from '@/components/shared/talks/WatchProgress';
+import { useOnTalkWatched } from '@/lib/hooks/useTalkWatch';
 import { cleanHtml, isBlankHtml } from '@/lib/utils/html';
 import { renderRichContent } from '@/lib/utils/richText';
 
@@ -26,6 +28,9 @@ const dayLabel = (dateKey: string) => {
  * is a different thing and deserves to be said in one line, out loud.
  */
 const COLLAPSE_RUN_FROM = 3;
+
+/** Counted by Edorax or by the SafeStream player, not written by the mentee. */
+const isMeasured = (day: TaskProgressDay) => day.entry?.source === 'edorax' || day.entry?.source === 'safestream';
 
 type TimelineRow =
   | { kind: 'day'; day: TaskProgressDay }
@@ -119,7 +124,8 @@ export function TaskProgressTimeline({
       // Prefill today's box so editing feels like editing, not overwriting blind.
       const today = next?.days.find((d) => d.isToday);
       // Older notes are plain text: give the editor them as paragraphs.
-      setNote(renderRichContent(today?.entry?.note));
+      // What the player recorded is not theirs to edit into: their box starts empty.
+      setNote(today?.entry?.source === 'safestream' ? '' : renderRichContent(today?.entry?.note));
       setNoteVersion((v) => v + 1);
     } catch {
       setData(null);
@@ -129,6 +135,7 @@ export function TaskProgressTimeline({
   }, [taskId, mode]);
 
   useEffect(() => { load(); }, [load]);
+  useOnTalkWatched(load);
 
   /**
    * Above the early returns on purpose: `data` is null while loading, and a
@@ -225,8 +232,8 @@ export function TaskProgressTimeline({
       // control but not a second editor saying the same thing twice.
       // A day Edorax measured is not the mentee's to rewrite or delete: it is
       // a record of what happened, not their account of it.
-      canEdit={canWrite && day.entry?.source !== 'edorax'}
-      canRewrite={canWrite && !day.isToday && day.entry?.source !== 'edorax'}
+      canEdit={canWrite && !isMeasured(day)}
+      canRewrite={canWrite && !day.isToday && !isMeasured(day)}
       editing={editing === day.dateKey}
       draft={draft}
       busy={busyDay === day.dateKey}
@@ -257,6 +264,7 @@ export function TaskProgressTimeline({
 
       {open && (
       <div className="px-5 py-4 border-t border-slate-200">
+        <WatchProgress watch={data.watch} className="mb-4 border-b border-slate-200 pb-4" />
         <ol className="space-y-0">
           {rows.map((row, i) => {
             const isLast = i === rows.length - 1;
@@ -392,16 +400,16 @@ function DayRow({
           </p>
           {/* Written afterwards, and said so. A filled-in gap is still worth
               more than an empty one; it is just not the same thing. */}
-          {day.entry?.addedLate && day.entry?.source !== 'edorax' && (
+          {day.entry?.addedLate && !isMeasured(day) && (
             <span className="rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-medium text-slate-500">
               added later
             </span>
           )}
           {/* Measured, not written. A mentor reading "48 minutes" should know
               whether it was counted or claimed. */}
-          {day.entry?.source === 'edorax' && (
+          {isMeasured(day) && (
             <span className="rounded-full bg-brand-50 px-1.5 py-px text-[10px] font-medium text-brand-700">
-              from Edorax
+              from {day.entry?.source === 'edorax' ? 'Edorax' : 'SafeStream'}
             </span>
           )}
           {canRewrite && filled && !editing && (

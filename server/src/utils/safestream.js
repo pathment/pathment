@@ -49,6 +49,7 @@ const toVideo = (segment) => ({
   channel: segment.channel || null,
   thumbnailUrl: segment.thumbnail_url || null,
   durationMins: toMinutes(segment.duration_sec),
+  durationSec: Math.round(segment.duration_sec) || null,
   topic: segment.category_name || null,
 });
 

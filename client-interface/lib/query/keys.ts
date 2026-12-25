@@ -181,6 +181,7 @@ export const qk = {
   },
 
   me: {
+    all: ['me'] as const,
     activity: (days: number) => ['me', 'activity', days] as const,
     programs: ['me', 'programs'] as const,
     roadmaps: (clanId?: string | null) => ['me', 'roadmaps', clanId ?? ''] as const,

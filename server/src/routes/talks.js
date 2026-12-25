@@ -16,6 +16,9 @@ router.get('/:id', authenticate, c.getOne);
 router.get('/:id/reviews', authenticate, c.getReviews);
 router.post('/:id/reviews', authenticate, c.addReview);
 
+// What the player really played, for the caller's own tasks with this talk.
+router.post('/:id/watch', authenticate, c.watch);
+
 // Mentors and admins hold library.manage. Edit/delete is further limited to the uploader or an admin.
 const canContribute = requirePermissionAnyScope(PERMISSIONS.LIBRARY_MANAGE);
 router.post('/', authenticate, canContribute, c.create);

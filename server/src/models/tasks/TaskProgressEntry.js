@@ -57,12 +57,17 @@ module.exports = (sequelize, DataTypes) => {
      * day is read rather than retyped. The distinction is not bookkeeping —
      * a measured day must not be editable by the person it measures, and a
      * mentor must not read it as a self-report.
+     *
+     * 'safestream' is measured too: the talks they played that day
+     * (talkWatchService). There is more to say about a talk than that it was
+     * played, so the mentee may write over it, and then the day is theirs. How
+     * much they watched is kept apart, in talk_watches, and is still shown.
      */
     source: {
       type: DataTypes.STRING(20),
       allowNull: false,
       defaultValue: 'mentee',
-      validate: { isIn: [['mentee', 'edorax']] }
+      validate: { isIn: [['mentee', 'edorax', 'safestream']] }
     },
     /** The Edorax enrollment a synced day came from, so two seats never blend. */
     externalRef: {

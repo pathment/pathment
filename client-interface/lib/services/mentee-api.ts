@@ -1,5 +1,6 @@
 import { apiClient } from './api-client';
 import { apiConfig } from '@/lib/config/api';
+import type { TalkWatchProgress } from '@/components/shared/talks/WatchProgress';
 
 // ── Task progress ───────────────────────────────────────────────────────────
 export interface TaskProgressEntry {
@@ -15,8 +16,10 @@ export interface TaskProgressEntry {
    * Who wrote this day. 'edorax' is MEASURED — read from what they actually
    * did on the course — and carries different weight from the mentee's own
    * account of a day, so the two are never shown as the same thing.
+   * 'safestream' is measured too: the talks they played that day. The mentee
+   * may write over it, and then the day is theirs.
    */
-  source?: 'mentee' | 'edorax';
+  source?: 'mentee' | 'edorax' | 'safestream';
 }
 
 export interface TaskProgressDay {
@@ -35,6 +38,8 @@ export interface TaskProgress {
   closedBecause: string | null;
   /** Days Edorax measured, which the mentee cannot write over or delete. */
   measuredDays?: string[];
+  /** How much of each SafeStream talk was played. */
+  watch?: TalkWatchProgress[];
   summary: {
     loggedDays: number;
     elapsedDays: number;

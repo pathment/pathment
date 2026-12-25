@@ -99,6 +99,7 @@ function SingleTalkCard({
           title={talk.title}
           speaker={talk.speaker}
           url={talk.url}
+          talkId={talk.id}
         />
       )}
     <div className="rounded-2xl border border-brand-200 dark:border-brand-500/20 bg-card overflow-hidden shadow-xs">
