@@ -6,6 +6,12 @@ const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 /** The in-app titles the deadline notices are stored under; the chain check matches on them. */
 const TOLD_TITLE = { approaching: 'Task deadline approaching', passed: 'Task deadline passed' };
 
+/** How long after a deadline we still open the subject. Older ones are history, not news. */
+const PASSED_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** The most deadline notices of one kind a workspace sends per run; the rest go out next run. */
+const MAX_PER_RUN = 200;
+
 const formatDueDate = (date) => {
   try {
     const d = new Date(date);
@@ -215,13 +221,16 @@ class NotificationScheduler {
    * Told means an in-app notice OR an email on record: old in-app notices get
    * cleared, and in production most of the earlier tasks' notices were gone
    * while their emails were still in the queue.
+   *
+   * With `self`, a task told about under its own id counts too.
    */
-  async chainAlreadyTold(tasks, title, emailType) {
+  async chainAlreadyTold(tasks, title, emailType, { self = false } = {}) {
     const told = new Set();
     const copies = tasks.filter((t) => t.continuedFromTaskId);
-    if (!copies.length) return told;
+    const asked = self ? tasks : copies;
+    if (!asked.length) return told;
 
-    const ancestorsOf = new Map(copies.map((t) => [t.id, []]));
+    const ancestorsOf = new Map(asked.map((t) => [t.id, self ? [t.id] : []]));
     let frontier = new Map(copies.map((t) => [t.id, t.continuedFromTaskId]));
     // A copy of a copy is a later move; ten moves is far past any real chain.
     for (let depth = 0; depth < 10 && frontier.size; depth += 1) {
@@ -251,37 +260,70 @@ class NotificationScheduler {
     const emails = await models.EmailQueue.findAll({
       where: {
         emailType,
-        recipientId: { [Op.in]: [...new Set(copies.map((t) => t.menteeId))] },
+        recipientId: { [Op.in]: [...new Set(asked.map((t) => t.menteeId))] },
         'metadata.relatedEntityId': { [Op.in]: ancestors },
       },
       attributes: ['recipientId', 'metadata'],
     });
     for (const e of emails) seen.add(`${e.recipientId}:${e.metadata?.relatedEntityId}`);
-    for (const t of copies) {
+    for (const t of asked) {
       if (ancestorsOf.get(t.id).some((a) => seen.has(`${t.menteeId}:${a}`))) told.add(t.id);
     }
     return told;
   }
 
-  async notifyDeadlineApproaching() {
-    const now = new Date();
-    const next24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-
-    const tasks = await models.AssignedTask.findAll({
+  /** Unfinished tasks whose deadline falls in `dueDate`. */
+  openTasksDue(dueDate, options = {}) {
+    return models.AssignedTask.findAll({
       where: {
-        dueDate: { [Op.gte]: now, [Op.lte]: next24h },
+        dueDate,
         status: { [Op.in]: ['assigned', 'in_progress', 'submitted', 'revision_needed'] }
       },
       include: [
         { model: models.User, as: 'mentee', attributes: ['id', 'firstName'] },
         { model: models.RoadmapTask, as: 'roadmapTask', attributes: ['id', 'title'] }
       ],
-      limit: 200
+      ...options
     });
-    const alreadyTold = await this.chainAlreadyTold(tasks, TOLD_TITLE.approaching, NOTIFICATION_EVENTS.TASK_DEADLINE_APPROACHING);
+  }
+
+  /**
+   * Unfinished tasks due in `dueDate` whose mentee has not had this notice yet.
+   * Not limited here: a limit on the query let 200 told tasks fill every run
+   * and hide whatever came due behind them.
+   */
+  async untoldTasksDue(dueDate, title, emailType) {
+    const due = await this.openTasksDue(dueDate, { order: [['dueDate', 'ASC']] });
+    const told = await this.chainAlreadyTold(due, title, emailType, { self: true });
+    return due.filter((task) => !told.has(task.id));
+  }
+
+  /**
+   * The tasks in `tasks` whose mentee is not reminded: they already handed the
+   * work in, or they are paused in its clan, and paused people get no reminders
+   * until they are back (config/membership). Their mentor still hears.
+   */
+  async quietForMentee(tasks) {
+    const seats = await models.ClanMembership.findAll({
+      where: { role: 'mentee', status: 'paused', userId: { [Op.in]: [...new Set(tasks.map((t) => t.menteeId))] } },
+      attributes: ['userId', 'clanId'],
+    });
+    const paused = new Set(seats.map((s) => `${s.userId}:${s.clanId}`));
+    const quiet = tasks.filter((t) => t.status === 'submitted' || paused.has(`${t.menteeId}:${t.clanId}`));
+    return new Set(quiet.map((t) => t.id));
+  }
+
+  async notifyDeadlineApproaching() {
+    const now = new Date();
+    const next24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+    const untold = await this.untoldTasksDue(
+      { [Op.gte]: now, [Op.lte]: next24h }, TOLD_TITLE.approaching, NOTIFICATION_EVENTS.TASK_DEADLINE_APPROACHING
+    );
+    const quiet = await this.quietForMentee(untold);
+    const tasks = untold.filter((task) => !quiet.has(task.id)).slice(0, MAX_PER_RUN);
 
     for (const task of tasks) {
-      if (alreadyTold.has(task.id)) continue;
       const taskTitle = task.titleOverride || task.roadmapTask?.title || 'Task';
       const dueDateFormatted = formatDueDate(task.dueDate);
       const menteeName = task.mentee?.firstName || 'there';
@@ -330,7 +372,7 @@ class NotificationScheduler {
         eventKey: NOTIFICATION_EVENTS.TASK_DEADLINE_APPROACHING,
         recipients: [{ userId: task.menteeId }],
         payload: {
-          title: 'Task deadline approaching',
+          title: TOLD_TITLE.approaching,
           message: `"${taskTitle}" is due soon.`,
           actionUrl: `/mentee/tasks/${task.id}`,
           actionLabel: 'Open Task',
@@ -342,7 +384,8 @@ class NotificationScheduler {
         },
         dedupe: {
           relatedEntityType: 'assigned_task',
-          relatedEntityId: task.id
+          relatedEntityId: task.id,
+          title: TOLD_TITLE.approaching
         }
       });
     }
@@ -350,22 +393,32 @@ class NotificationScheduler {
 
   async notifyDeadlinePassed() {
     const now = new Date();
+    const recentFrom = new Date(now.getTime() - PASSED_WINDOW_MS);
 
-    const tasks = await models.AssignedTask.findAll({
-      where: {
-        dueDate: { [Op.lt]: now },
-        status: { [Op.in]: ['assigned', 'in_progress', 'submitted', 'revision_needed'] }
-      },
-      include: [
-        { model: models.User, as: 'mentee', attributes: ['id', 'firstName'] },
-        { model: models.RoadmapTask, as: 'roadmapTask', attributes: ['id', 'title'] }
-      ],
-      limit: 200
-    });
-    const alreadyTold = await this.chainAlreadyTold(tasks, TOLD_TITLE.passed, NOTIFICATION_EVENTS.SUBMISSION_DEADLINE_PASSED);
+    const untold = await this.untoldTasksDue(
+      { [Op.gte]: recentFrom, [Op.lt]: now }, TOLD_TITLE.passed, NOTIFICATION_EVENTS.SUBMISSION_DEADLINE_PASSED
+    );
+    // Older tasks keep the wide dedupe, where any notice about the task counts.
+    // Matching on the title here would announce every old overdue task at once,
+    // months late.
+    const older = await this.openTasksDue({ [Op.lt]: recentFrom }, { limit: MAX_PER_RUN });
+    const alreadyTold = await this.chainAlreadyTold(older, TOLD_TITLE.passed, NOTIFICATION_EVENTS.SUBMISSION_DEADLINE_PASSED);
+    const quiet = await this.quietForMentee([...untold, ...older]);
+    // A quiet mentee is never told, so their tasks come up again every run.
+    // They go last, or they would use up the limit for everybody else.
+    const recent = [
+      ...untold.filter((task) => !quiet.has(task.id)),
+      ...untold.filter((task) => quiet.has(task.id))
+    ].slice(0, MAX_PER_RUN);
+    const recentIds = new Set(recent.map((task) => task.id));
 
-    for (const task of tasks) {
+    for (const task of [...recent, ...older]) {
       if (alreadyTold.has(task.id)) continue;
+      const dedupe = {
+        relatedEntityType: 'assigned_task',
+        relatedEntityId: task.id,
+        ...(recentIds.has(task.id) ? { title: TOLD_TITLE.passed } : {})
+      };
       const taskTitle = task.titleOverride || task.roadmapTask?.title || 'Task';
       const dueDateFormatted = formatDueDate(task.dueDate);
       const menteeName = task.mentee?.firstName || 'there';
@@ -411,32 +464,31 @@ class NotificationScheduler {
       const emailPlainBody = `Task: ${taskTitle}\nDeadline: ${dueDateFormatted}\nStatus: Passed\n\nHi ${menteeName}, the deadline for this task has passed. If you need more time, please request an extension in Pathment or reach out to your mentor.`;
 
       // In-app & Email for mentee
-      await notificationOrchestrator.dispatch({
-        eventKey: NOTIFICATION_EVENTS.SUBMISSION_DEADLINE_PASSED,
-        recipients: [{ userId: task.menteeId }],
-        payload: {
-          title: 'Task deadline passed',
-          message: `Deadline passed for "${taskTitle}".`,
-          actionUrl: `/mentee/tasks/${task.id}`,
-          actionLabel: 'Open Task',
-          relatedEntityType: 'assigned_task',
-          relatedEntityId: task.id,
-          emailSubject: 'Pathment: Submission deadline passed',
-          emailBodyHtml,
-          emailPlainBody
-        },
-        dedupe: {
-          relatedEntityType: 'assigned_task',
-          relatedEntityId: task.id
-        }
-      });
+      if (!quiet.has(task.id)) {
+        await notificationOrchestrator.dispatch({
+          eventKey: NOTIFICATION_EVENTS.SUBMISSION_DEADLINE_PASSED,
+          recipients: [{ userId: task.menteeId }],
+          payload: {
+            title: TOLD_TITLE.passed,
+            message: `Deadline passed for "${taskTitle}".`,
+            actionUrl: `/mentee/tasks/${task.id}`,
+            actionLabel: 'Open Task',
+            relatedEntityType: 'assigned_task',
+            relatedEntityId: task.id,
+            emailSubject: 'Pathment: Submission deadline passed',
+            emailBodyHtml,
+            emailPlainBody
+          },
+          dedupe
+        });
+      }
 
       // Full channels for mentor
       await notificationOrchestrator.dispatch({
         eventKey: NOTIFICATION_EVENTS.SUBMISSION_DEADLINE_PASSED,
         recipients: [{ userId: task.mentorId }],
         payload: {
-          title: 'Task deadline passed',
+          title: TOLD_TITLE.passed,
           message: `Deadline passed for "${taskTitle}".`,
           actionUrl: `/mentor/tasks/${task.id}/feedback`,
           actionLabel: 'Review Task',
@@ -444,10 +496,7 @@ class NotificationScheduler {
           relatedEntityId: task.id,
           emailSubject: 'Pathment: Submission deadline passed'
         },
-        dedupe: {
-          relatedEntityType: 'assigned_task',
-          relatedEntityId: task.id
-        }
+        dedupe
       });
     }
   }
