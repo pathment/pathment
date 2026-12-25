@@ -355,6 +355,10 @@ html[data-accent='graphite'] {
   }
 }
 
+/* A proctored page going blank as a screenshot shortcut starts (useExamLockdown). */
+.exam-veil { display: none; position: fixed; inset: 0; z-index: 70; background: #0f172a; }
+html[data-exam-veil] .exam-veil { display: block; }
+
 /* TipTap Editor Styles */
 .ProseMirror {
   padding: 0.5rem;
@@ -470,6 +474,20 @@ html[data-accent='graphite'] {
 
 .ProseMirror em {
   font-style: italic;
+}
+
+/* An assessment question: closer spacing, and code as applicants see it. */
+.question-editor .ProseMirror > :first-child { margin-top: 0; }
+.question-editor .ProseMirror > :last-child { margin-bottom: 0; }
+.question-editor .ProseMirror p,
+.question-editor .ProseMirror ul,
+.question-editor .ProseMirror ol { margin: 0.5rem 0; }
+.question-editor .ProseMirror li p { margin: 0; }
+.question-editor .ProseMirror pre {
+  background-color: var(--color-slate-900);
+  color: var(--color-slate-100);
+  padding: 0.625rem 0.875rem;
+  margin: 0.5rem 0;
 }
 
 /* Rendered rich-text content (read mode) — mirrors the editor's styling so a

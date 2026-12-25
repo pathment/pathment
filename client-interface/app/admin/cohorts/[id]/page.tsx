@@ -1,5 +1,6 @@
 'use client';
 
+import { QuestionText } from '@/components/shared/QuestionText';
 import { forwardRef, use, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -1200,7 +1201,7 @@ function AssessmentSubmissionView({ assessment, submission, onChanged }: { asses
           return (
             <div key={q.id} className="text-sm">
               <div className="flex items-start justify-between gap-2">
-                <p className="text-slate-500">{i + 1}. {q.prompt}</p>
+                <div className="min-w-0 flex-1"><QuestionText prompt={q.prompt} number={i + 1} /></div>
                 {per && (
                   <span title={per.note || ''} className="shrink-0 rounded-full bg-violet-100 text-violet-700 px-1.5 py-0.5 text-[10px] font-semibold">
                     AI {per.suggestedPoints}/{q.points ?? 0}

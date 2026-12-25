@@ -1,5 +1,6 @@
 'use client';
 
+import { QuestionText } from '@/components/shared/QuestionText';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -206,10 +207,10 @@ export function AssessmentPreview({
                           )}
                           <div id={`pq-${q.id}`} className="scroll-mt-20">
                             <div className="flex items-start gap-3">
-                              <p className="flex-1 font-medium text-slate-800 whitespace-pre-wrap">
-                                <span className="text-slate-400 mr-1">{idx + 1}.</span>{q.prompt || <span className="text-slate-400 italic">No prompt yet</span>}
-                                {q.required && <span className="text-rose-500"> *</span>}
-                              </p>
+                              <div className="min-w-0 flex-1">
+                                {q.prompt.trim() ? <QuestionText prompt={q.prompt} number={idx + 1} required={q.required} />
+                                  : <p className="text-slate-400"><span className="mr-1">{idx + 1}.</span><span className="italic">No prompt yet</span></p>}
+                              </div>
                               {showKey && (
                                 <span className="shrink-0 text-xs font-medium rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 tabular-nums">{q.points || 0} pt{q.points === 1 ? '' : 's'}</span>
                               )}

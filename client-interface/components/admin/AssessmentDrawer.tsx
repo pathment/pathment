@@ -1,5 +1,6 @@
 'use client';
 
+import { QuestionTextEditor } from './QuestionTextEditor';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Code2, Eye, FileJson, GripVertical, Layers, Link2, Loader2, Mic, MonitorPlay, Plus, Save, Timer, Trash2, Video } from 'lucide-react';
 import { toast } from 'sonner';
@@ -407,13 +408,7 @@ function QuestionCard({
             </div>
           </div>
 
-          <textarea
-            rows={2}
-            value={q.prompt}
-            onChange={(e) => onPatch({ prompt: e.target.value })}
-            placeholder={`Question ${idx + 1} prompt`}
-            className="mt-3 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-card"
-          />
+          <QuestionTextEditor value={q.prompt} onChange={(prompt) => onPatch({ prompt })} placeholder={`Write question ${idx + 1}`} />
 
           <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
             <Layers className="w-3.5 h-3.5 text-brand-600" />Section

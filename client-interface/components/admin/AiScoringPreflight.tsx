@@ -1,5 +1,6 @@
 'use client';
 
+import { QuestionText } from '@/components/shared/QuestionText';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Loader2, Sparkles, X, Check } from 'lucide-react';
 import { toast } from 'sonner';
@@ -168,7 +169,7 @@ export function AiScoringPreflight({
                       return (
                         <div key={q.id}>
                           <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs text-slate-700">{i + 1}. {q.prompt}</p>
+                            <div className="min-w-0 flex-1"><QuestionText prompt={q.prompt} number={i + 1} /></div>
                             <span className="shrink-0 text-[11px] text-slate-400">{q.points} pts</span>
                           </div>
                           <div className="mt-1">

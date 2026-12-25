@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Camera, Check, LogOut } from 'lucide-react';
+import { Camera, Check, Code2, LogOut } from 'lucide-react';
 import { useExamLockdown } from '@/lib/proctoring/useExamLockdown';
 import { useSecondScreen } from '@/lib/proctoring/checks';
 import { fmtDuration } from '@/lib/proctoring/review';
@@ -64,7 +64,7 @@ export function useExamGuard({
   onRecoverCamera: () => Promise<void> | void;
   /** A camera that breaks part way need not stop them: carry on without it. Left out, the camera is required. */
   onWithoutCamera?: () => void;
-}): { leaves: number; clear: () => void; overlays: ReactNode } {
+}): { leaves: number; clear: () => void; overlays: ReactNode; covered: boolean } {
   const watch = active && proctored && !preview;
   const secondScreen = useSecondScreen();
   // The browser may ask for the camera again: that prompt taking focus isn't leaving.
@@ -94,6 +94,21 @@ export function useExamGuard({
     else if (proctor.fullscreenBlocked) cover = <FullscreenRequiredOverlay noun={noun} onEnter={proctor.requestFullscreen} onCannot={proctor.continueWithoutFullscreen} />;
     else if (lock.awayOpen) cover = <LeftOverlay noun={noun} times={lock.awayCount} awayMs={lock.lastAwayMs} onAcknowledge={lock.acknowledge} />;
   }
+  if (!cover && lock.panelOpen) {
+    cover = (
+      <BlockOverlay icon={<Code2 className="h-8 w-8" />} title="Close the panel beside the page" clockRunning={!preview}>
+        The developer tools or a side panel are open next to this {noun}, so your questions are hidden. Close it and this goes away by itself.
+      </BlockOverlay>
+    );
+  }
+  if (!cover && lock.inspectOpen) {
+    cover = (
+      <BlockOverlay tone="amber" icon={<Code2 className="h-8 w-8" />} title="Looking at the page’s code is not allowed" clockRunning={!preview}
+        action={<OverlayButton onClick={lock.acknowledge} icon={<Check className="h-5 w-5" />}>I understand, continue</OverlayButton>}>
+        The developer tools stay closed during this {noun}.{preview ? '' : ' This was recorded for the reviewers.'}
+      </BlockOverlay>
+    );
+  }
   if (!cover && lock.screenshotOpen) {
     cover = (
       <BlockOverlay tone="amber" icon={<Camera className="h-8 w-8" />} title="Screenshots are not allowed" clockRunning={!preview}
@@ -106,9 +121,13 @@ export function useExamGuard({
   return {
     leaves: lock.awayCount,
     clear: lock.clear,
+    // Whoever is stopped should find no question behind the cover: hosts take it off the page.
+    covered: !!cover,
     overlays: (
       <>
         {active && proctored && watermark && <Watermark text={watermark} />}
+        {/* Always here, shown by one attribute, so a key press blanks the page at once. */}
+        {active && proctored && <div aria-hidden className="exam-veil" />}
         {/* Solid, not blurred: this is what a snipping tool would capture. */}
         {lock.masked && <div aria-hidden className="fixed inset-0 z-[49] bg-slate-900" />}
         {cover}

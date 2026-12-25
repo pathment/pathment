@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import { AlertTriangle, CheckCircle2, Circle, Loader2, Mic, RotateCcw, Square, Video } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Circle, Loader2, Mic, RotateCcw, Square, Video, Keyboard } from 'lucide-react';
 import { fmtClock } from '@/lib/proctoring/media';
 import type { UploadStatus } from '@/lib/proctoring/useAnswerUploads';
 
@@ -11,11 +11,13 @@ const TONES = {
     box: 'border-slate-700 bg-slate-800/40', hint: 'text-slate-400', progress: 'text-slate-300', track: 'bg-slate-700',
     saved: 'text-emerald-400', failed: 'text-amber-300', captionsBox: 'border-slate-700/60 bg-slate-900/60 text-slate-300',
     unsupported: 'border-amber-500/40 bg-amber-500/10 text-amber-100', unsupportedIcon: 'text-amber-300',
+    other: 'border-slate-600 text-slate-200 hover:border-slate-400',
   },
   light: {
     box: 'border-slate-200 bg-white', hint: 'text-slate-500', progress: 'text-slate-600', track: 'bg-slate-200',
     saved: 'text-emerald-600', failed: 'text-amber-700', captionsBox: 'border-slate-200 bg-slate-50 text-slate-600',
     unsupported: 'border-amber-200 bg-amber-50 text-amber-900', unsupportedIcon: 'text-amber-500',
+    other: 'border-slate-300 bg-card text-slate-800 hover:border-brand-400 hover:text-brand-700',
   },
 };
 
@@ -30,7 +32,7 @@ const TONES = {
  */
 export function VideoAnswer({
   supported, recording, elapsed, maxSeconds, liveStream, cameraStream, takeBlob, savedUrl, upload,
-  transcript, disabled, onStart, onStop, onRetry, tone = 'dark', audioOnly = false,
+  transcript, disabled, onStart, onStop, onRetry, onType, tone = 'dark', audioOnly = false,
 }: {
   supported: boolean;
   recording: boolean;
@@ -51,6 +53,8 @@ export function VideoAnswer({
   onStart: () => void;
   onStop: () => void;
   onRetry: () => void;
+  /** Offers typing beside recording, where the question allows it. */
+  onType?: () => void;
   tone?: 'dark' | 'light';
   /** A voice-only answer: no camera, played back as audio. */
   audioOnly?: boolean;
@@ -136,13 +140,21 @@ export function VideoAnswer({
             <Square className="h-4 w-4 fill-current" />Stop recording
           </button>
         ) : (
-          <button type="button" onClick={onStart} disabled={disabled}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
-            {playback ? <RotateCcw className="h-4 w-4" /> : <Circle className="h-4 w-4 fill-red-500 text-red-500" />}
-            {playback ? 'Record again' : 'Start recording'}
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button type="button" onClick={onStart} disabled={disabled}
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+              {playback ? <RotateCcw className="h-4 w-4" /> : <Circle className="h-4 w-4 fill-red-500 text-red-500" />}
+              {playback ? 'Record again' : 'Start recording'}
+            </button>
+            {onType && (
+              <button type="button" onClick={onType}
+                className={`inline-flex items-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-semibold ${t.other}`}>
+                <Keyboard className="h-4 w-4" />Type my answer instead
+              </button>
+            )}
+          </div>
         )}
-        <p className={`text-xs text-center ${t.hint}`}>
+        <p className={`text-sm text-center ${t.hint}`}>
           {recording
             ? (audioOnly ? 'Answer out loud. It stops by itself when the time is up.' : 'Look at the camera and answer out loud. It stops by itself when the time is up.')
             : playback

@@ -112,12 +112,12 @@ test('sections are counted in order', () => {
 
 const prompt = load(path.join(root, 'lib/assessments/prompt.ts'));
 
-test('pseudocode inside a question shows as code, sentences and lists stay prose', () => {
+test('pseudocode inside a question shows as code, numbered points as a list, sentences as prose', () => {
   const kinds = (s) => prompt.promptParts(s).map((p) => p.kind);
   assert.deepEqual(kinds('Read this pseudocode:\n\nprice1 = 20\nprice2 = 30\ntotal = price1 + price1\nprint(total)\n\nThe expected result is 50.'), ['text', 'code', 'text']);
   assert.deepEqual(kinds('What is the final value?\n\ntotal = 0\nfor n in [2, 5, 4, 7]:\n    if n > 3:\n        total = total + n\n    else:\n        total = total - 1'), ['text', 'code']);
   assert.deepEqual(kinds('Four steps:\n\nVisited the website: 1,000\nCreated an account: 600\n\nWhich step?'), ['text', 'text', 'text']);
-  assert.deepEqual(kinds('Explain:\n\n1. What you are trying to achieve.\n2. What problem you are facing.'), ['text', 'text']);
+  assert.deepEqual(kinds('Explain:\n\n1. What you are trying to achieve.\n2. What problem you are facing.'), ['text', 'list']);
 });
 
 test('one question is shown at a time, with a review page before submitting', () => {

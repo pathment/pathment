@@ -31,7 +31,8 @@ import {
 import { AssessmentCountdownCard } from '@/components/apply/AssessmentCountdown';
 import { useExamGuard } from '@/components/proctoring/useExamGuard';
 import { leftTimes } from '@/lib/proctoring/leaving';
-import { promptParts } from '@/lib/assessments/prompt';
+import { promptPlain } from '@/lib/assessments/prompt';
+import { QuestionText } from '@/components/shared/QuestionText';
 import { ExamShell, ExamTimer, FlagButton, QuestionNav, WarnLine, type NavItem } from '@/components/apply/AssessmentExam';
 import { useOfflineSave, readUnsent } from '@/lib/proctoring/useOfflineSave';
 import { useOnline } from '@/lib/proctoring/useOnline';
@@ -81,7 +82,6 @@ export interface RunnerSubmission {
 type Phase = 'overview' | 'setup' | 'answering' | 'submitting' | 'done';
 
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
-const mmss = (secs: number) => `${Math.floor(Math.max(0, secs) / 60)}:${String(Math.max(0, secs) % 60).padStart(2, '0')}`;
 const input = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-card';
 
 /**
@@ -823,7 +823,7 @@ export function AssessmentRunner({
             <h2 className="text-2xl font-semibold text-slate-900">Check your setup</h2>
             <p className="mt-1 text-slate-600">We make sure everything works before the clock starts. Nothing is recorded on this screen.</p>
 
-            <div className="mt-6 grid gap-5 md:grid-cols-2">
+            <div className={`mt-6 grid gap-5 ${cameraWanted ? 'md:grid-cols-2' : ''}`}>
               {cameraWanted ? (
                 <div className="relative self-start overflow-hidden rounded-2xl bg-slate-900 aspect-video flex items-center justify-center">
                   {camReady
@@ -839,7 +839,7 @@ export function AssessmentRunner({
                     <span className="absolute bottom-3 left-3 rounded-lg bg-black/60 px-2 py-1 text-xs text-white">Checking the picture…</span>
                   )}
                 </div>
-              ) : <div className="hidden md:block" />}
+              ) : null}
 
               <div className="space-y-2.5">
                 {cameraWanted && (
@@ -981,8 +981,6 @@ export function AssessmentRunner({
       case 'code': return 'Write your code or pseudocode below.';
       case 'file_upload': return 'Upload a file.';
       case 'external_link': return 'Paste a link that starts with https://.';
-      case 'audio': return `Record your answer out loud, up to ${mmss(Number(x.config?.maxRecordingSeconds) || 120)}.`;
-      case 'video': return `Record a video answer, up to ${mmss(Number(x.config?.maxRecordingSeconds) || 120)}.`;
       default: return '';
     }
   };
@@ -1047,19 +1045,24 @@ export function AssessmentRunner({
               if (reason && typedAllowed(q) && !a?.videoUrl && !take0) {
                 return (
                   <div>
-                    <p className="mb-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
-                      <Keyboard className="w-3.5 h-3.5 shrink-0 mt-px" />
-                      {TYPING_BECAUSE[reason] ? `${TYPING_BECAUSE[reason]} ` : ''}Type what you would have said. The reviewers will see it was typed.
-                    </p>
-                    <textarea rows={6} value={a?.text || ''} placeholder="Write your answer…"
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:bg-white/5">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <Keyboard className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
+                        <div className="min-w-0 text-sm">
+                          <p className="font-medium text-slate-900">{TYPING_BECAUSE[reason] ? `${TYPING_BECAUSE[reason]} Type your answer here.` : 'Type your answer here'}</p>
+                          <p className="mt-0.5 leading-relaxed text-slate-600">Write what you would have said. The reviewers will see it was typed.</p>
+                        </div>
+                      </div>
+                      {!forced && (
+                        <CheckAction icon={q.type === 'audio' ? <Mic className="h-4 w-4" /> : <Video className="h-4 w-4" />}
+                          onClick={() => setTypedFor((cur) => { const n = { ...cur }; delete n[q.id]; return n; })}>
+                          Record instead
+                        </CheckAction>
+                      )}
+                    </div>
+                    <textarea rows={8} aria-label="Your answer" value={a?.text || ''} placeholder="Write your answer…"
                       onChange={(e) => setAnswer(q.id, { text: e.target.value, typedInstead: true, typedReason: reason })}
                       className={input} />
-                    {!forced && (
-                      <button type="button" onClick={() => setTypedFor((cur) => { const n = { ...cur }; delete n[q.id]; return n; })}
-                        className="mt-1.5 inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700">
-                        {q.type === 'audio' ? <Mic className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}Record instead
-                      </button>
-                    )}
                   </div>
                 );
               }
@@ -1086,13 +1089,8 @@ export function AssessmentRunner({
                     }}
                     onStop={() => void take.stop()}
                     onRetry={() => { const b = takeOf(q.id); if (b) void uploads.upload(token, q.id, 'video', b); }}
+                    onType={typedAllowed(q) && !a?.videoUrl && !take0 ? () => setTypedFor((cur) => ({ ...cur, [q.id]: 'chose_to_type' })) : undefined}
                   />
-                  {typedAllowed(q) && !a?.videoUrl && !take0 && !(take.recording && take.questionId === q.id) && (
-                    <button type="button" onClick={() => setTypedFor((cur) => ({ ...cur, [q.id]: 'chose_to_type' }))}
-                      className="mt-1.5 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-brand-700">
-                      <Keyboard className="w-3.5 h-3.5" />Can&apos;t record? Type your answer instead
-                    </button>
-                  )}
                 </div>
               );
             })()}
@@ -1179,21 +1177,16 @@ export function AssessmentRunner({
                     <FlagButton flagged={!!flagged[q.id]} onToggle={() => setFlagged((f) => ({ ...f, [q.id]: !f[q.id] }))} />
                   </div>
                   <div className={`mt-3 rounded-2xl border bg-card p-5 shadow-sm sm:p-7 ${missing.has(q.id) ? 'border-rose-300 ring-2 ring-rose-200 dark:ring-rose-500/30' : 'border-slate-200'}`}>
-                    <div className={`space-y-3 ${proctored ? 'select-none' : ''}`}>
-                      {promptParts(q.prompt).map((part, pi) => (part.kind === 'code' ? (
-                        <pre key={pi} className="overflow-x-auto rounded-xl bg-slate-900 px-4 py-3 font-mono text-[15px] leading-relaxed text-slate-100">{part.text}</pre>
-                      ) : (
-                        <p key={pi} className="whitespace-pre-wrap text-lg font-medium leading-relaxed text-slate-900 sm:text-xl">{part.text}</p>
-                      )))}
-                    </div>
-                    {hintFor(q) && <p className="mt-2 text-sm text-slate-500">{hintFor(q)}</p>}
-                    <div className="mt-6">{renderAnswer(q)}</div>
+                    <div className={proctored ? 'select-none' : undefined}>{!guard.covered && <QuestionText prompt={q.prompt} size="lg" />}</div>
+                    {hintFor(q) && <p className="mt-4 text-sm text-slate-500">{hintFor(q)}</p>}
+                    {/* Nothing to find behind a warning. A file being chosen keeps its input, or the choice is lost. */}
+                    {(!guard.covered || q.type === 'file_upload') && <div className="mt-6">{renderAnswer(q)}</div>}
                   </div>
                   {missing.has(q.id) && <div className="mt-3"><WarnLine>This question needs an answer before you can submit.</WarnLine></div>}
                 </div>
               )}
 
-              {reviewing && (
+              {reviewing && !guard.covered && (
                 <div className="mx-auto max-w-3xl">
                   <h2 className="text-2xl font-semibold text-slate-900">Review your answers</h2>
                   <p className="mt-1 text-slate-600">Check everything before you submit. Select a question to go back to it.</p>
@@ -1216,7 +1209,7 @@ export function AssessmentRunner({
                         <li key={x.id}>
                           <button type="button" onClick={() => go(i)} disabled={navLocked} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-white/5">
                             <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-xs font-semibold tabular-nums ${it.missing ? 'bg-rose-50 text-rose-700' : it.answered ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`}>{i + 1}</span>
-                            <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{x.prompt}</span>
+                            <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{promptPlain(x.prompt)}</span>
                             {it.flagged && <Flag className="h-4 w-4 shrink-0 fill-amber-400 text-amber-500" />}
                             <span className={`shrink-0 text-xs font-medium ${it.answered ? 'text-emerald-700' : x.required ? 'text-rose-600' : 'text-slate-400'}`}>
                               {it.answered ? 'Answered' : x.required ? 'Not answered' : 'Skipped'}

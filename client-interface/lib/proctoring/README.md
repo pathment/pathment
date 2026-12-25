@@ -23,7 +23,10 @@ The package knows nothing about any host. A host gives it a **transport**, the p
   - If their browser can't go fullscreen at all, they can continue, and that is flagged.
   - `'track'` only logs, and `'off'` ignores fullscreen.
 - **A covered camera.** If the picture goes black, the questions are covered until it shows something. A frozen picture and a virtual camera (OBS and similar) are logged.
-- **Lockdown** (`useExamLockdown`). Copy, cut, paste, drag, right-click and shortcuts are refused and logged. The page goes blank the moment it loses focus, so a snipping tool finds nothing to capture, and a screenshot key covers the questions.
+- **Lockdown** (`useExamLockdown`). Copy, cut, paste, drag, right-click and shortcuts are refused and logged. The page goes blank the moment it loses focus.
+  - **Screenshots.** Windows freezes the picture the instant Win+Shift+S is complete, before the page hears of it, so the page goes blank as soon as the Windows key goes down (Cmd+Shift on a Mac). Print Screen and Ctrl+Shift+S are caught as well.
+  - **Developer tools.** Their shortcuts are refused and cover the questions, and the questions stay covered while the tools are docked beside a fullscreen page. An assessment takes the question off the page while any cover is up.
+  - **What a web page cannot stop:** a snip set on a timer, a recorder that was already running, some extensions, and a phone. The watermark, the camera and the screen snapshots are there for those.
 - **Leaving** (`leaving.ts`). Never ends the attempt. Every time they come back they get a warning with how long they were away and how many times they have left. Another tab, another app, a refresh and closing the page all count, and each leave and its length is logged.
   - The count is kept on the device, and the server counts from its own log (`rules.countLeaves`) when an attempt is reopened, so another device does not start it over.
   - A crash or a power cut is not a leave. The reviewer sees the gap.
