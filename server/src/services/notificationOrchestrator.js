@@ -311,6 +311,12 @@ class NotificationOrchestrator {
     });
   }
 
+  /**
+   * Has this person already been told? By default ANY notice of the same type
+   * about the same entity counts. Pass `dedupe.title` when one entity has
+   * several notices worth hearing (assigned, due soon, overdue) and only this
+   * one repeating is a duplicate.
+   */
   async shouldSkipByDedupe(userId, type, dedupe, payload = null) {
     const dedupeType = dedupe?.relatedEntityType || null;
     const dedupeId = dedupe?.relatedEntityId || null;
@@ -330,6 +336,7 @@ class NotificationOrchestrator {
       where: {
         userId,
         type,
+        ...(dedupe?.title ? { title: dedupe.title } : {}),
         [Op.or]: candidates
       },
       attributes: ['id']
