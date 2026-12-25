@@ -343,13 +343,15 @@ class CourseService {
     return { results, enrolled: results.filter((r) => r.ok).length };
   }
 
-  async _enrollLearner({ connection, course }, menteeId, mentorId, { force = false } = {}) {
+  async _enrollLearner({ connection, course }, menteeId, mentorId, { force = false, existingEnrollment: knownEnrollment = undefined } = {}) {
     const learnerEmail = await this._learnerEmail(menteeId);
 
     // An earlier "Enroll" that was never assigned still holds its seat: reuse
     // that enrollment rather than asking for a second one.
     let assignmentId = crypto.randomUUID();
-    const existing = await this._orNull(() => this._call(connection, (c) => buildmentClient.findEnrollment(c, { courseId: course.courseId, learnerEmail })));
+    const existing = knownEnrollment === undefined
+      ? await this._orNull(() => this._call(connection, (c) => buildmentClient.findEnrollment(c, { courseId: course.courseId, learnerEmail })))
+      : knownEnrollment;
     // Finished on this organization's seat with no Pathment task to show it
     // (assigned before, the task since removed): say so before re-enrolling.
     if (existing?.lifecycle === 'COMPLETED' && !force) throw alreadyCompleted({ where: 'edorax' });
@@ -374,6 +376,7 @@ class CourseService {
       assignmentId,
       lifecycle: LIFECYCLES.includes(result.lifecycle) ? result.lifecycle : 'PENDING_ACCOUNT',
       learnerEmail,
+      externalEnrollmentId: result.enrollment_id || null,
     };
   }
 
@@ -497,8 +500,49 @@ class CourseService {
   async enrollAhead(courseId, menteeId, mentorId, { moduleScope = null, force = false, clanId = null } = {}) {
     const holder = await this.seatFor(menteeId, courseId, moduleScope, { force, clanId });
     if (holder) {
-      const { course } = await this.prepare(courseId, { checkSeats: false });
-      return { courseId: course.courseId, assignmentId: crypto.randomUUID(), learnerEmail: holder.learnerEmail, shared: true };
+      const prepared = await this.prepare(courseId, { checkSeats: false });
+      const learnerEmail = await this._learnerEmail(menteeId);
+      let existing = null;
+      try {
+        existing = await this._orNull(() => this._call(prepared.connection, (c) => buildmentClient.findEnrollment(c, {
+          courseId: prepared.course.courseId,
+          learnerEmail,
+        })));
+      } catch (error) {
+        throw isUnreachable(error) ? unreachable() : error;
+      }
+
+      if (existing && LIVE_LIFECYCLES.includes(existing.lifecycle)) {
+        if (existing.lifecycle === 'COMPLETED' && !force) {
+          throw alreadyCompleted({ where: 'edorax', completedAt: existing.completed_at || null });
+        }
+        await holder.update({
+          externalEnrollmentId: existing.enrollment_id || holder.externalEnrollmentId,
+          lifecycle: existing.lifecycle,
+          lastSyncedAt: null,
+        });
+        return { courseId: prepared.course.courseId, assignmentId: crypto.randomUUID(), learnerEmail, shared: true };
+      }
+
+      // Pathment's local seat can outlive a deleted/cancelled Edorax enrollment.
+      // Recreate or reactivate the provider enrollment before creating another task.
+      const refreshed = await this.prepare(courseId);
+      let seat;
+      try {
+        seat = await this._enrollLearner(refreshed, menteeId, mentorId, { force, existingEnrollment: existing });
+      } catch (error) {
+        throw isUnreachable(error) ? unreachable() : error;
+      }
+      if (!LIVE_LIFECYCLES.includes(seat.lifecycle)) {
+        throw new AppError('Edorax did not confirm an active enrollment, so the course was not assigned.', 409, 'COURSE_ENROLLMENT_NOT_ACTIVE');
+      }
+      await holder.update({
+        externalEnrollmentId: seat.externalEnrollmentId || holder.externalEnrollmentId,
+        lifecycle: seat.lifecycle,
+        lastSyncedAt: null,
+      });
+      coursesCache.delete(refreshed.connection.organizationId);
+      return { courseId: refreshed.course.courseId, assignmentId: seat.assignmentId, learnerEmail: seat.learnerEmail, shared: true };
     }
     const prepared = await this.prepare(courseId);
     if (!force) {
