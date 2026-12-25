@@ -65,7 +65,7 @@ test('markup typed into a question is shown, never run', () => {
 
 test('questions are written and shown through the same pair everywhere', () => {
   assert.match(read('components/admin/AssessmentDrawer.tsx'), /<QuestionTextEditor value=\{q\.prompt\}/);
-  for (const f of ['components/apply/AssessmentRunner.tsx', 'components/admin/AssessmentPreview.tsx', 'components/admin/AiScoringPreflight.tsx', 'app/admin/cohorts/[id]/page.tsx']) assert.match(read(f), /<QuestionText prompt=\{q\.prompt\}/, f);
+  for (const f of ['components/apply/AssessmentRunner.tsx', 'components/admin/AssessmentPreview.tsx', 'components/admin/AiScoringPreflight.tsx', 'components/admin/SubmissionReview.tsx']) assert.match(read(f), /<QuestionText prompt=\{q\.prompt\}/, f);
 });
 
 test('typing a spoken answer is a button beside Start recording', () => {

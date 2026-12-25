@@ -1,6 +1,5 @@
 'use client';
 
-import { QuestionText } from '@/components/shared/QuestionText';
 import { forwardRef, use, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -9,7 +8,7 @@ import { toast } from 'sonner';
 import {
   ArrowLeft, Upload, Loader2, X, CheckCircle2, XCircle,
   Mail, Phone, Check, Link2, Copy, Power, ClipboardCheck, Pencil, Eye, CopyPlus, FormInput, Plus, Bot,
-  Trash2, CalendarRange, Layers, RefreshCw, CheckSquare, Square, Sparkles, Search, Settings, ChevronDown, Columns3,
+  Trash2, CalendarRange, Layers, RefreshCw, CheckSquare, Square, Search, Settings, ChevronDown, Columns3,
   FileText, Send, AlertTriangle, type LucideIcon,
 } from 'lucide-react';
 import { useConfirm } from '@/lib/context/ConfirmContext';
@@ -29,9 +28,8 @@ import { Drawer } from '@/components/shared/Drawer';
 import { tzList } from '@/components/shared/LocationPicker';
 import { DeleteWithPreview } from '@/components/admin/DeleteWithPreview';
 import { SelectMenu, type SelectOption } from '@/components/shared/SelectMenu';
+import { SubmissionReview } from '@/components/admin/SubmissionReview';
 import { RemoveFromIntakePanel } from '@/components/admin/RemoveFromIntakePanel';
-import { CodeEditor } from '@/components/shared/CodeEditor';
-import { ProctorSummary } from '@/components/proctoring/ProctorSummary';
 import RichTextEditor from '@/components/shared/RichTextEditor';
 import { RichContent } from '@/components/shared/RichContent';
 import { formatMomentIn, getBrowserTimeZone, isTimeZone, splitInZone, todayInZone, zonedToInstant, zonePlace } from '@/lib/utils/datetime';
@@ -40,7 +38,6 @@ import { parseCsvToRows } from '@/lib/utils/csv-rows';
 import type { IntakeFormField } from '@/lib/config/intakeFields';
 import { Kiko } from '@/components/shared/Kiko';
 import { shareableUrl } from '@/lib/services/workspace-scope';
-import { TYPED_REASON_TEXT, type TypedReason } from '@/lib/assessments/recorded';
 
 /** Same level-key normalization the server uses, so locally-derived keys match
  *  what the server stores (and the assessment pool's level tags line up). */
@@ -150,9 +147,11 @@ function fullName(a: Application) {
 }
 
 function ApplicationDrawer({
-  app, onClose, onUpdate, onAccept, onReject, levels, levelLabel, onRemoved, onUpdated,
+  app, fields, onClose, onUpdate, onAccept, onReject, levels, levelLabel, onRemoved, onUpdated,
 }: {
   app: Application;
+  /** The intake's form, for the questions behind their answers. */
+  fields?: { key: string; label: string }[];
   onClose: () => void;
   /** Every level this intake offers, so the placement panel can set any of them. */
   levels: { key: string; label: string }[];
@@ -197,7 +196,11 @@ function ApplicationDrawer({
   };
 
   const responses = app.responses ?? {};
-  const entries = Object.entries(responses).filter(([k]) => !['email', 'role'].includes(k.toLowerCase()));
+  // In the form's own order and words; anything the form no longer asks comes last.
+  const questionOf = new Map((fields || []).map((f) => [f.key, f.label]));
+  const place = new Map((fields || []).map((f, i) => [f.key, i]));
+  const entries = Object.entries(responses).filter(([k]) => !['email', 'role', 'firstname', 'lastname'].includes(k.toLowerCase()))
+    .sort(([a], [b]) => (place.get(a) ?? 999) - (place.get(b) ?? 999));
 
   const [sending, setSending] = useState(false);
   const sendAssessment = async () => {
@@ -225,6 +228,7 @@ function ApplicationDrawer({
     <Drawer
       open
       onClose={onClose}
+      width="xl"
       title={fullName(app)}
       headerMeta={(
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
@@ -335,11 +339,14 @@ function ApplicationDrawer({
           {!decided && (
             <div className="space-y-3 rounded-xl border border-slate-200 p-4">
               <p className="text-sm font-medium text-slate-700">Review</p>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Assessment score</label>
-                  <input type="number" min={0} max={100} step="0.5" value={score} onChange={(e) => setScore(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-                </div>
+              <div className={submittedAlready ? '' : 'grid grid-cols-2 gap-3'}>
+                {/* A submission is scored in its own panel below. A second box here could save an older score over it. */}
+                {!submittedAlready && (
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Assessment score</label>
+                    <input type="number" min={0} max={100} step="0.5" value={score} onChange={(e) => setScore(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                  </div>
+                )}
                 <div className="flex items-end">
                   <select value={app.status} onChange={(e) => run(() => onUpdate(app.id, { status: e.target.value }))} disabled={busy} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
                     <option value="pending">Pending</option>
@@ -354,13 +361,18 @@ function ApplicationDrawer({
                 <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm resize-none focus:outline-none focus:ring-2 focus:ring-brand-500" />
               </div>
               <button
-                onClick={() => run(() => onUpdate(app.id, { assessmentScore: score === '' ? undefined : Number(score), reviewerNotes: notes }))}
+                onClick={() => run(() => onUpdate(app.id, { assessmentScore: score === '' || submittedAlready ? undefined : Number(score), reviewerNotes: notes }))}
                 disabled={busy}
                 className="inline-flex items-center gap-1.5 text-sm text-brand-600 hover:text-brand-700"
               >
                 <Check className="w-4 h-4" /> Save review
               </button>
             </div>
+          )}
+
+          {/* What they did in the assessment comes before what they wrote on the form. */}
+          {detail?.submission && detail?.assessment && (
+            <SubmissionReview key={detail.submission.id} assessment={detail.assessment} submission={detail.submission} onChanged={() => { reloadDetail(); onUpdated?.(); }} />
           )}
 
           {/* Intake answers */}
@@ -371,9 +383,9 @@ function ApplicationDrawer({
             ) : (
               <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200">
                 {entries.map(([k, v]) => (
-                  <div key={k} className="flex gap-3 px-3 py-2">
-                    <dt className="w-40 shrink-0 text-xs font-medium text-slate-500 capitalize">{k.replace(/_/g, ' ')}</dt>
-                    <dd className="text-sm text-slate-700 break-words">{String(v ?? '') || '-'}</dd>
+                  <div key={k} className="grid gap-x-4 gap-y-0.5 px-3.5 py-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                    <dt className="text-xs leading-relaxed text-slate-500">{questionOf.get(k) || <span className="capitalize">{k.replace(/_/g, ' ')}</span>}</dt>
+                    <dd className="whitespace-pre-wrap break-words text-sm text-slate-800">{String(v ?? '') || '-'}</dd>
                   </div>
                 ))}
               </dl>
@@ -385,10 +397,6 @@ function ApplicationDrawer({
             <LevelEvidencePanel app={app} levels={levels} levelLabel={levelLabel} onApplied={onClose} />
           )}
 
-          {/* Assessment submission */}
-          {detail?.submission && detail?.assessment && (
-            <AssessmentSubmissionView assessment={detail.assessment} submission={detail.submission} onChanged={reloadDetail} />
-          )}
       </div>
     </Drawer>
   );
@@ -1053,192 +1061,6 @@ function LevelEvidencePanel({ app, levels, levelLabel, onApplied }: {
           fallback placement rather than a finding (Admissions settings → Level criteria).
         </p>
       )}
-    </div>
-  );
-}
-
-function AssessmentSubmissionView({ assessment, submission, onChanged }: { assessment: any; submission: any; onChanged?: () => void }) {
-  const confirm = useConfirm();
-  const [deletingPics, setDeletingPics] = useState(false);
-  const deletePictures = async () => {
-    const ok = await confirm({
-      title: 'Delete proctoring images?',
-      description: 'This permanently removes every camera and screen picture from this assessment. The record of what happened is kept.',
-      confirmLabel: 'Delete images',
-      variant: 'danger',
-    });
-    if (!ok) return;
-    setDeletingPics(true);
-    try {
-      const res = await applicationApi.deleteAssessmentSnapshots(submission.id);
-      toast.success(`Deleted ${res.deleted} image${res.deleted === 1 ? '' : 's'}`);
-      onChanged?.();
-    } catch (e) { toast.error(extractApiErrorMessage(e, 'Could not delete the images')); } finally { setDeletingPics(false); }
-  };
-  const [total, setTotal] = useState(submission.totalScore != null ? String(submission.totalScore) : '');
-  const [busy, setBusy] = useState(false);
-  const [aiBusy, setAiBusy] = useState<'grade' | 'apply' | null>(null);
-  const questions = (assessment.questions || []).slice().sort((a: any, b: any) => a.position - b.position);
-  const answers = submission.answers || {};
-  const ai = submission.aiDraft || null;
-  const hasOpenEnded = questions.some((q: any) => ['short_text', 'long_text', 'code', 'video', 'audio'].includes(q.type));
-  const hasAiScores = !!(ai && ai.perQuestion && Object.keys(ai.perQuestion).length);
-
-  const runAi = async () => {
-    setAiBusy('grade');
-    try { await applicationApi.aiGradeSubmission(submission.id); toast.success('AI scored. Review the suggestions.'); onChanged?.(); }
-    // Show what the server actually said. "Check Settings → AI Connections"
-    // told a program admin to fix it on a page that only takes a personal key,
-    // which was never what this run needed.
-    catch (e) { toast.error(extractApiErrorMessage(e, 'AI scoring failed')); }
-    finally { setAiBusy(null); }
-  };
-  const applyAi = async () => {
-    setAiBusy('apply');
-    try { await applicationApi.applyAi(submission.id); toast.success('AI scores applied'); onChanged?.(); }
-    catch { toast.error('Could not apply AI scores'); }
-    finally { setAiBusy(null); }
-  };
-
-  const renderAnswer = (q: any) => {
-    const a = answers[q.id] || {};
-    if (q.type === 'video' || q.type === 'audio') {
-      return a.videoUrl ? (
-        <div className="space-y-1.5">
-          {q.type === 'audio'
-            ? <audio controls preload="metadata" src={a.videoUrl} className="w-full" />
-            : <video controls playsInline preload="metadata" src={a.videoUrl} className="w-full max-h-72 rounded-lg bg-black" />}
-          {a.transcript && (
-            <details>
-              <summary className="text-xs text-slate-500 cursor-pointer">Live captions</summary>
-              <p className="mt-1 text-xs text-slate-600 whitespace-pre-wrap bg-slate-50 dark:bg-white/5 rounded-lg p-2">{a.transcript}</p>
-            </details>
-          )}
-        </div>
-      ) : a.text?.trim() ? (
-        // Typed instead of recorded (no camera or mic on their device).
-        <div className="space-y-1.5">
-          <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-            Typed instead of {q.type === 'audio' ? 'recorded' : 'filmed'}{a.typedReason && TYPED_REASON_TEXT[a.typedReason as TypedReason] ? ` · ${TYPED_REASON_TEXT[a.typedReason as TypedReason]}` : ''}
-          </span>
-          <p className="whitespace-pre-wrap text-slate-700">{a.text}</p>
-        </div>
-      ) : <span className="text-amber-700">No {q.type === 'audio' ? 'recording' : 'video'} was made.</span>;
-    }
-    if (q.type === 'code') {
-      return a.text ? (
-        <div className="space-y-1.5">
-          <div className="rounded-lg overflow-hidden border border-slate-800">
-            <CodeEditor value={a.text} language={q.config?.codeLanguage || 'javascript'} readOnly minHeight="60px" maxHeight="320px" />
-          </div>
-          {q.rubric && (
-            <details>
-              <summary className="text-xs text-brand-600 cursor-pointer">Model solution / rubric</summary>
-              <pre className="mt-1 text-xs text-slate-600 whitespace-pre-wrap bg-amber-50/60 rounded-lg p-2">{q.rubric}</pre>
-            </details>
-          )}
-        </div>
-      ) : <span className="text-slate-400">No code written.</span>;
-    }
-    if (q.type === 'mcq' || q.type === 'multi_select' || q.type === 'true_false') {
-      const picked = (a.optionIds || []).map((oid: string) => (q.options || []).find((o: any) => o.id === oid)?.label).filter(Boolean);
-      const correct = (q.correctOptionIds || []);
-      const isRight = correct.length && a.optionIds && correct.length === a.optionIds.length && correct.every((c: string) => a.optionIds.includes(c));
-      return (
-        <span className={isRight ? 'text-emerald-700' : 'text-slate-700'}>
-          {picked.length ? picked.join(', ') : '-'}{correct.length ? (isRight ? ' ✓' : ' ✗') : ''}
-        </span>
-      );
-    }
-    if (q.type === 'file_upload') return a.fileUrl ? <a href={a.fileUrl} target="_blank" rel="noreferrer" className="text-brand-600 underline">{a.fileName || 'View file'}</a> : <span className="text-slate-400">-</span>;
-    if (q.type === 'external_link') return a.link ? <a href={a.link} target="_blank" rel="noreferrer" className="text-brand-600 underline break-all">{a.link}</a> : <span className="text-slate-400">-</span>;
-    return <span className="text-slate-700 whitespace-pre-wrap">{a.text || '-'}</span>;
-  };
-
-  const saveGrade = async () => {
-    setBusy(true);
-    try {
-      await applicationApi.gradeSubmission(submission.id, { totalScore: total === '' ? undefined : Number(total) });
-      toast.success('Score saved');
-      onChanged?.();
-    } catch { toast.error('Could not save score'); }
-    finally { setBusy(false); }
-  };
-
-  return (
-    <div className="rounded-xl border border-slate-200 p-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm font-medium text-slate-700">Assessment submission</p>
-          {(submission.submissionCount ?? 1) > 1 && (
-            <p className="text-[11px] text-slate-400">Final version · applicant updated it {submission.submissionCount} times</p>
-          )}
-          {(submission.startedAt || submission.submittedAt) && (
-            <p className="text-[11px] text-slate-400">
-              {submission.startedAt ? `Started ${new Date(submission.startedAt).toLocaleString()}` : ''}
-              {submission.startedAt && submission.submittedAt ? ' · ' : ''}
-              {submission.submittedAt && submission.status !== 'in_progress' ? `submitted ${new Date(submission.submittedAt).toLocaleString()}` : ''}
-              {submission.startedAt && submission.submittedAt && submission.status !== 'in_progress'
-                ? ` (${Math.max(1, Math.round((new Date(submission.submittedAt).getTime() - new Date(submission.startedAt).getTime()) / 60000))} min)` : ''}
-              {submission.status === 'in_progress' ? ' · still answering' : ''}
-            </p>
-          )}
-        </div>
-        <span className="text-xs text-slate-500">
-          Auto {submission.autoScore ?? 0}/{submission.maxScore ?? 0}
-          {submission.totalScore != null ? ` · Final ${submission.totalScore}` : ''}
-        </span>
-      </div>
-      {ai && ai.overall != null && (
-        <div className="mt-3 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2">
-          <p className="text-xs font-medium text-violet-800">AI overall fit: {ai.overall}/100</p>
-          {ai.summary && <p className="mt-0.5 text-xs text-violet-700">{ai.summary}</p>}
-        </div>
-      )}
-      <div className="mt-3 space-y-3">
-        {questions.map((q: any, i: number) => {
-          const per = ai && ai.perQuestion && ai.perQuestion[q.id];
-          return (
-            <div key={q.id} className="text-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1"><QuestionText prompt={q.prompt} number={i + 1} /></div>
-                {per && (
-                  <span title={per.note || ''} className="shrink-0 rounded-full bg-violet-100 text-violet-700 px-1.5 py-0.5 text-[10px] font-semibold">
-                    AI {per.suggestedPoints}/{q.points ?? 0}
-                  </span>
-                )}
-              </div>
-              <div className="mt-0.5">{renderAnswer(q)}</div>
-              {per && per.note && <p className="mt-0.5 text-[11px] text-violet-500 italic">{per.note}</p>}
-            </div>
-          );
-        })}
-      </div>
-      {assessment.proctored && submission.proctor && (
-        <div className="mt-4">
-          <ProctorSummary proctor={submission.proctor} screenRequired submitted={submission.status !== 'in_progress'}
-            canDelete={submission.status !== 'in_progress'} deleting={deletingPics} onDelete={deletePictures} />
-        </div>
-      )}
-      <div className="mt-4 flex flex-wrap items-end gap-2">
-        <div>
-          <label className="block text-xs text-slate-500 mb-1">Final score (override)</label>
-          <input type="number" value={total} onChange={(e) => setTotal(e.target.value)} className="w-28 px-3 py-1.5 border border-slate-200 rounded-lg text-sm bg-card focus:outline-none focus:ring-2 focus:ring-brand-500" />
-        </div>
-        <button onClick={saveGrade} disabled={busy} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5">
-          {busy && <Loader2 className="w-4 h-4 animate-spin" />} Save score
-        </button>
-        {hasOpenEnded && (
-          <button onClick={runAi} disabled={aiBusy !== null} className="px-3 py-1.5 rounded-lg border border-violet-200 bg-violet-50 text-violet-700 text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5">
-            {aiBusy === 'grade' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} {hasAiScores ? 'Re-run AI' : 'AI score'}
-          </button>
-        )}
-        {hasAiScores && (
-          <button onClick={applyAi} disabled={aiBusy !== null} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5">
-            {aiBusy === 'apply' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Apply AI → score
-          </button>
-        )}
-      </div>
     </div>
   );
 }
@@ -2021,6 +1843,7 @@ export default function CohortReviewPage({ params }: { params: Promise<{ id: str
       {liveOpen && (
         <ApplicationDrawer
           app={liveOpen}
+          fields={cohort?.intakeFormSchema as { key: string; label: string }[] | undefined}
           onClose={() => setOpen(null)}
           onUpdate={updateApplication}
           onAccept={acceptApplication}
