@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { sanitizeHtml } from "@/lib/utils/richText";
 import { TaskSubmissionHistory } from "./TaskSubmissionHistory";
 import { DiscussionParticipation } from "./discussions/DiscussionParticipation";
 import { useRouter } from "next/navigation";
@@ -299,7 +300,7 @@ export function MenteeTaskDrawer({
             ) : isHtml ? (
               <div
                 className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300"
-                dangerouslySetInnerHTML={{ __html: description }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(description) }}
               />
             ) : (
               <p className="text-sm text-slate-600 whitespace-pre-wrap">

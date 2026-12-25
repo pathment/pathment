@@ -15,7 +15,7 @@ const getRanking = catchAsync(async (req, res) => {
     user: req.user,
     programId: req.query.programId,
     clanId: req.query.clanId || requestedClanId(req) || null,
-    limit: Number(req.query.limit) || 50
+    limit: Math.min(Math.max(Number(req.query.limit) || 50, 1), 200)
   });
   res.status(200).json(successResponse('Performance ranking', data));
 });

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { X, Plus, CheckCircle2, Clock, Award, RotateCcw } from 'lucide-react';
 import RichTextEditor from '@/components/shared/RichTextEditor';
 import { ResourceLink } from '@/components/shared/ResourceLink';
+import { sanitizeHtml } from '@/lib/utils/richText';
 import { cleanHtml } from '@/lib/utils/html';
 import type { RoadmapStep } from '@/lib/hooks/mentor';
 import { pointsForDifficulty } from '@/lib/config/points';
@@ -121,7 +122,7 @@ export function StepCustomizeModal({
                 <span className="inline-flex items-center gap-1"><Award className="w-3.5 h-3.5" />{pointsForDifficulty(step.difficulty)} pts</span>
               </div>
               {step.description && (isHtml
-                ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300" dangerouslySetInnerHTML={{ __html: step.description }} />
+                ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300" dangerouslySetInnerHTML={{ __html: sanitizeHtml(step.description) }} />
                 : <p className="text-sm text-slate-600 whitespace-pre-wrap">{step.description}</p>)}
               {step.deliverable && (
                 <div className="rounded-lg bg-blue-50 border border-blue-200 px-3 py-2">

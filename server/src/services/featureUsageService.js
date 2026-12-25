@@ -74,6 +74,7 @@ const featureUsageService = {
       JOIN organization_memberships om
         ON om.user_id = u.id AND om.organization_id = :organizationId
       WHERE ae.event_type = 'page_view'
+        AND ae.organization_id = :organizationId
         AND ae.created_at >= NOW() - (:days || ' days')::interval
         AND ae.event_data->>'page' IS NOT NULL
       GROUP BY 1
@@ -109,6 +110,7 @@ const featureUsageService = {
       JOIN organization_memberships om
         ON om.user_id = u.id AND om.organization_id = :organizationId
       WHERE ae.event_type = 'page_view'
+        AND ae.organization_id = :organizationId
         AND ae.created_at >= NOW() - (:days || ' days')::interval
       GROUP BY 1
       `,
@@ -158,6 +160,7 @@ const featureUsageService = {
       JOIN organization_memberships om
         ON om.user_id = u.id AND om.organization_id = :organizationId
       WHERE ae.event_type = 'page_view'
+        AND ae.organization_id = :organizationId
         AND ae.created_at >= NOW() - (:days || ' days')::interval
       GROUP BY 1
       ORDER BY 1 ASC
@@ -212,6 +215,7 @@ const featureUsageService = {
       JOIN organization_memberships om
         ON om.user_id = ae.user_id AND om.organization_id = :organizationId
       WHERE ae.event_type = 'page_view'
+        AND ae.organization_id = :organizationId
       `,
       { replacements: { organizationId } },
     );

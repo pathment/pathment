@@ -3,7 +3,7 @@ const router = express.Router();
 const publicController = require('../controllers/publicController');
 const clanController = require('../controllers/clanController');
 const upload = require('../middlewares/upload');
-const { publicIntakeLimiter, assessmentAttemptLimiter, certificateVerifyLimiter, assessmentPreviewLimiter } = require('../middlewares/rateLimiter');
+const { publicIntakeLimiter, assessmentAttemptLimiter, assessmentAttemptIpLimiter, certificateVerifyLimiter, assessmentPreviewLimiter } = require('../middlewares/rateLimiter');
 const { authenticate, optionalAuth } = require('../middlewares/auth');
 const { validateBody } = require('../middlewares/validate');
 const clanSchemas = require('../validations/clanValidation');
@@ -44,14 +44,14 @@ router.get('/assessment-preview/:token', assessmentPreviewLimiter, publicControl
 router.patch('/applications/:token', publicIntakeLimiter, publicController.updateInfo);
 router.post('/applications/:token/withdraw', publicIntakeLimiter, publicController.withdraw);
 // Per private link, like the rest of the attempt: a classroom submitting together shares one IP.
-router.post('/applications/:token/assessment', assessmentAttemptLimiter, publicController.submitAssessment);
+router.post('/applications/:token/assessment', assessmentAttemptIpLimiter, assessmentAttemptLimiter, publicController.submitAssessment);
 // Taking the assessment: start (clock + capability check), autosave, proctoring, video answers.
-router.post('/applications/:token/assessment/start', assessmentAttemptLimiter, publicController.startAssessment);
-router.patch('/applications/:token/assessment/draft', assessmentAttemptLimiter, publicController.saveAssessmentDraft);
-router.post('/applications/:token/assessment/proctor', assessmentAttemptLimiter, publicController.logAssessmentProctor);
-router.post('/applications/:token/assessment/snapshot', assessmentAttemptLimiter, upload.singleSafe('image'), publicController.uploadAssessmentSnapshot);
-router.post('/applications/:token/assessment/video/sign', assessmentAttemptLimiter, publicController.signAssessmentVideo);
-router.post('/applications/:token/assessment/video', assessmentAttemptLimiter, upload.singleSafeLarge('video'), publicController.attachAssessmentVideo);
+router.post('/applications/:token/assessment/start', assessmentAttemptIpLimiter, assessmentAttemptLimiter, publicController.startAssessment);
+router.patch('/applications/:token/assessment/draft', assessmentAttemptIpLimiter, assessmentAttemptLimiter, publicController.saveAssessmentDraft);
+router.post('/applications/:token/assessment/proctor', assessmentAttemptIpLimiter, assessmentAttemptLimiter, publicController.logAssessmentProctor);
+router.post('/applications/:token/assessment/snapshot', assessmentAttemptIpLimiter, assessmentAttemptLimiter, upload.singleSafe('image'), publicController.uploadAssessmentSnapshot);
+router.post('/applications/:token/assessment/video/sign', assessmentAttemptIpLimiter, assessmentAttemptLimiter, publicController.signAssessmentVideo);
+router.post('/applications/:token/assessment/video', assessmentAttemptIpLimiter, assessmentAttemptLimiter, upload.singleSafeLarge('video'), publicController.attachAssessmentVideo);
 router.post(
   '/applications/:token/upload',
   publicIntakeLimiter,

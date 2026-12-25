@@ -25,11 +25,11 @@ router.get(
   adminController.getDashboardStats
 );
 
-// Create new admin (only admins with 'manage_users' or 'all' permissions)
+// Create new admin (requires access.manage to prevent privilege escalation from user.manage)
 router.post(
   '/create',
   authenticate,
-  requirePermission(PERMISSIONS.USER_MANAGE),
+  requirePermission(PERMISSIONS.ACCESS_MANAGE),
   validateBody(adminSchemas.createAdmin),
   adminController.createAdmin
 );
@@ -228,11 +228,11 @@ router.post(`${absencePerson}/settlements/:settlementId/undo`, absenceManage, va
 
 // ── Admin-hosted live meetings ───────────────────────────────────────────────
 // Schedule/host org broadcasts with audience control (mentors / clan / both).
-// Gated by analytics.view (same as review reporting).
+// Reading stays on analytics.view; mutating/hosting requires cohort.manage.
 router.post(
   '/meetings',
   authenticate,
-  requirePermissionMinScope(PERMISSIONS.ANALYTICS_VIEW),
+  requirePermissionMinScope(PERMISSIONS.COHORT_MANAGE),
   adminMeetingController.create
 );
 router.get(
@@ -244,19 +244,19 @@ router.get(
 router.post(
   '/meetings/:id/start',
   authenticate,
-  requirePermissionMinScope(PERMISSIONS.ANALYTICS_VIEW),
+  requirePermissionMinScope(PERMISSIONS.COHORT_MANAGE),
   adminMeetingController.start
 );
 router.post(
   '/meetings/:id/end',
   authenticate,
-  requirePermissionMinScope(PERMISSIONS.ANALYTICS_VIEW),
+  requirePermissionMinScope(PERMISSIONS.COHORT_MANAGE),
   adminMeetingController.end
 );
 router.delete(
   '/meetings/:id',
   authenticate,
-  requirePermissionMinScope(PERMISSIONS.ANALYTICS_VIEW),
+  requirePermissionMinScope(PERMISSIONS.COHORT_MANAGE),
   adminMeetingController.cancel
 );
 

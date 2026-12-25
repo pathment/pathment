@@ -195,9 +195,20 @@ class PublicIntakeService {
       if (['accepted', 'rejected', 'removed'].includes(application.status)) {
         throw new ConflictError('An application with this email has already been processed');
       }
-      // Changing level invalidates a previously-assigned assessment (re-pick).
-      if (level !== (application.level || null)) fields.assignedAssessmentId = null;
-      await application.update(fields);
+      // Do not overwrite an existing application or hand back a live access
+      // token in an unauthenticated HTTP response — email the applicant their
+      // private link so only the inbox owner can view or resume it.
+      const resumeToken = await this.issueAccessToken(application);
+      const resumeUrl = this.buildStatusUrl(resumeToken);
+      const hasPaper = Boolean(application.assignedAssessmentId && cohort.assessmentRequired && cohort.assessmentMode !== 'on_invite');
+      await this._sendApplicationEmail(email, cohort, resumeUrl, hasPaper, hasPaper).catch(() => {});
+      return {
+        accessToken: null,
+        statusUrl: null,
+        emailSent: true,
+        requiresAssessment: false,
+        application: { id: application.id, status: application.status, email }
+      };
     } else {
       application = await models.Application.create({ cohortId: cohort.id, email, status: 'pending', ...fields });
     }

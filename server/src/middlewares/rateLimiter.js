@@ -4,6 +4,7 @@
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = require('express-rate-limit');
 const config = require('../config');
+const { verifyAccessToken } = require('../utils/jwt');
 
 /**
  * Build a limiter that returns a STRUCTURED 429 ({ success, message, retryAfter })
@@ -93,17 +94,17 @@ const refreshTokenLimiter = make({ windowMs: 60 * 60 * 1000, max: 60, message: '
 function callerKey(req) {
   const auth = req.headers.authorization;
   if (auth && auth.startsWith('Bearer ')) {
-    const payload = auth.slice(7).split('.')[1];
-    if (payload) {
+    const token = auth.slice(7).trim();
+    if (token) {
       try {
-        const { id } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-        if (id) return `u:${id}`;
+        // Verify signature before keying on user id so forged or unsigned
+        // tokens cannot exhaust a victim's quota or mint unbounded buckets.
+        const decoded = verifyAccessToken(token);
+        if (decoded && decoded.id && !decoded.temp) return `u:${decoded.id}`;
       } catch {
-        // Malformed token — fall through to the token string, which at least
-        // buckets this caller consistently with themselves.
+        // Invalid, forged, or expired token — fall back to the caller IP.
       }
     }
-    return `t:${auth.slice(7, 64)}`;
   }
   return `ip:${ipKeyGenerator(req.ip)}`;
 }
@@ -193,6 +194,30 @@ const assessmentAttemptLimiter = make({
   keyGenerator: (req) => `assessment:${String(req.params?.token || '').slice(0, 128)}`,
 });
 
+// Generous per-IP backstop paired with assessmentAttemptLimiter so a classroom
+// behind one NAT is unaffected while rotating fake tokens cannot bypass limits.
+const assessmentAttemptIpLimiter = make({
+  windowMs: 60 * 1000,
+  max: 600,
+  message: 'Too many requests from this network. Please slow down.',
+  skipSuccessfulRequests: false,
+});
+
+// Pre-auth IP backstops for /api/v1 (before API-key DB lookup) and /webhooks.
+const publicApiIpLimiter = make({
+  windowMs: 60 * 1000,
+  max: 300,
+  message: 'Too many API requests from this network. Please slow down.',
+  skipSuccessfulRequests: false,
+});
+
+const webhookIpLimiter = make({
+  windowMs: 60 * 1000,
+  max: 300,
+  message: 'Too many webhook requests.',
+  skipSuccessfulRequests: false,
+});
+
 // Public credential verification. A twelve-character code out of 5.3 x 10^17
 // cannot realistically be brute-forced, so this is not the thing keeping
 // credentials private — it stops the endpoint being used as free lookup traffic
@@ -254,6 +279,9 @@ module.exports = {
   apiLimiter,
   publicIntakeLimiter,
   assessmentAttemptLimiter,
+  assessmentAttemptIpLimiter,
+  publicApiIpLimiter,
+  webhookIpLimiter,
   certificateVerifyLimiter,
   assessmentPreviewLimiter,
   // Exported for tests: the bucketing and exemption rules are the whole point of

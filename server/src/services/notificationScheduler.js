@@ -1,5 +1,12 @@
 const { Op } = require('sequelize');
 const { models } = require('../db');
+
+const escHtml = (value) => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
 const notificationOrchestrator = require('./notificationOrchestrator');
 const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 
@@ -301,14 +308,14 @@ class NotificationScheduler {
       
       <!-- Task Title -->
       <h3 style="margin:0 0 8px;font-size:16px;color:#0f172a;font-weight:700;">
-        ${taskTitle}
+        ${escHtml(taskTitle)}
       </h3>
       
       <!-- Details -->
       <table cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;font-size:14px;color:#475569;">
         <tr>
           <td width="80" style="padding:4px 0;font-weight:600;color:#64748b;">Deadline:</td>
-          <td style="padding:4px 0;color:#0f172a;">${dueDateFormatted}</td>
+          <td style="padding:4px 0;color:#0f172a;">${escHtml(dueDateFormatted)}</td>
         </tr>
         <tr>
           <td width="80" style="padding:4px 0;font-weight:600;color:#64748b;">Status:</td>
@@ -320,7 +327,7 @@ class NotificationScheduler {
 </table>
 
 <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#475569;">
-  Hi ${menteeName}, the deadline for this task is approaching. Please make sure to complete your work and submit it before the deadline to keep your progress on track.
+  Hi ${escHtml(menteeName)}, the deadline for this task is approaching. Please make sure to complete your work and submit it before the deadline to keep your progress on track.
 </p>
       `;
 
@@ -385,14 +392,14 @@ class NotificationScheduler {
       
       <!-- Task Title -->
       <h3 style="margin:0 0 8px;font-size:16px;color:#0f172a;font-weight:700;">
-        ${taskTitle}
+        ${escHtml(taskTitle)}
       </h3>
       
       <!-- Details -->
       <table cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;font-size:14px;color:#475569;">
         <tr>
           <td width="80" style="padding:4px 0;font-weight:600;color:#64748b;">Deadline:</td>
-          <td style="padding:4px 0;color:#0f172a;">${dueDateFormatted}</td>
+          <td style="padding:4px 0;color:#0f172a;">${escHtml(dueDateFormatted)}</td>
         </tr>
         <tr>
           <td width="80" style="padding:4px 0;font-weight:600;color:#64748b;">Status:</td>
@@ -404,7 +411,7 @@ class NotificationScheduler {
 </table>
 
 <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#475569;">
-  Hi ${menteeName}, the deadline for this task has passed. If you need more time, please request an extension in Pathment or reach out to your mentor.
+  Hi ${escHtml(menteeName)}, the deadline for this task has passed. If you need more time, please request an extension in Pathment or reach out to your mentor.
 </p>
       `;
 

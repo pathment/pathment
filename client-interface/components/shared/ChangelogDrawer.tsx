@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { PackageOpen, Wrench, ArrowUpCircle, Rocket, ChevronRight, ChevronDown } from 'lucide-react';
 import { type ChangelogEntry } from '@/lib/services/changelog-api';
+import { sanitizeHtml } from '@/lib/utils/richText';
+import { safeHref } from '@/lib/utils/url';
 import { useChangelogFeed } from '@/lib/hooks/shared/useChangelogFeed';
 import { Drawer } from '@/components/shared/Drawer';
 
@@ -39,13 +41,13 @@ function EntryRow({ entry }: { entry: ChangelogEntry }) {
           </div>
           <div
             className="prose prose-sm dark:prose-invert max-w-none mt-1.5 text-slate-600 dark:text-slate-300"
-            dangerouslySetInnerHTML={{ __html: entry.body }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(entry.body) }}
           />
           <div className="mt-2 flex items-center gap-2">
             <p className="text-xs text-slate-400">{formatDate(entry.publishedAt)}</p>
             {entry.actionUrl && (
               <a
-                href={entry.actionUrl}
+                href={safeHref(entry.actionUrl)}
                 className="inline-flex items-center gap-0.5 text-xs font-medium text-brand-600 hover:text-brand-700"
               >
                 {entry.actionLabel || 'Learn more'} <ChevronRight className="w-3 h-3" />

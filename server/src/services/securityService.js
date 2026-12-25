@@ -358,6 +358,10 @@ class SecurityService {
       paranoid: false
     });
 
+    if (existingTwoFactor && !existingTwoFactor.deletedAt && existingTwoFactor.isVerified && user.twoFactorEnabled) {
+      throw new ValidationError('Two-factor authentication is already enabled. Disable it before setting up a new authenticator.');
+    }
+
     if (existingTwoFactor) {
       if (existingTwoFactor.deletedAt) {
         await existingTwoFactor.restore();
@@ -478,10 +482,16 @@ class SecurityService {
       throw new ValidationError('2FA not enabled for this user');
     }
 
-    // Check if it's a backup code
-    if (twoFactorAuth.backupCodes && twoFactorAuth.backupCodes.includes(token)) {
+    // Check if it's a backup code using constant-time comparison
+    const candidate = String(token || '');
+    const matchedCode = (twoFactorAuth.backupCodes || []).find((code) => {
+      const a = Buffer.from(String(code), 'utf8');
+      const b = Buffer.from(candidate, 'utf8');
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    });
+    if (matchedCode) {
       // Remove used backup code
-      twoFactorAuth.backupCodes = twoFactorAuth.backupCodes.filter(code => code !== token);
+      twoFactorAuth.backupCodes = twoFactorAuth.backupCodes.filter(code => code !== matchedCode);
       await twoFactorAuth.save();
       return { success: true, type: 'backup_code' };
     }

@@ -68,8 +68,8 @@ module.exports = function installOrganizationScope(sequelize, models) {
     model.addHook('beforeBulkUpdate', scope);
     model.addHook('beforeBulkDestroy', scope);
 
-    // Sequelize increment/decrement bypass update hooks. Route both through the
-    // same boundary; instance increments delegate to this public model method.
+    // Sequelize increment/decrement and aggregate (max/min/sum) bypass find/update hooks.
+    // Route them through the same workspace boundary.
     const increment = model.increment;
     model.increment = function workspaceIncrement(fields, options = {}) {
       const keys = typeof fields === 'string' ? [fields] : Array.isArray(fields) ? fields : Object.keys(fields);
@@ -79,6 +79,13 @@ module.exports = function installOrganizationScope(sequelize, models) {
       const scoped = { ...options };
       scope(scoped);
       return increment.call(this, fields, scoped);
+    };
+
+    const aggregate = model.aggregate;
+    model.aggregate = function workspaceAggregate(attribute, aggregateFunction, options = {}) {
+      const scoped = { ...options };
+      scope(scoped);
+      return aggregate.call(this, attribute, aggregateFunction, scoped);
     };
 
 

@@ -1,6 +1,8 @@
 "use client";
 
 import { OpenSourceOrgAvatar } from "@/components/shared/OpenSourceOrgAvatar";
+import { sanitizeHtml } from "@/lib/utils/richText";
+import { toExternalHref } from "@/lib/utils/url";
 import { Suspense, use, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -537,7 +539,7 @@ function ClanTaskDetail({ id }: { id: string }) {
               ) : descriptionIsHtml ? (
                 <div
                   className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300"
-                  dangerouslySetInnerHTML={{ __html: taskDescription }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(taskDescription) }}
                 />
               ) : (
                 <p className="text-slate-600 whitespace-pre-wrap">
@@ -565,7 +567,7 @@ function ClanTaskDetail({ id }: { id: string }) {
                     {task.openSourceOrgs.map((org: any) => (
                       <a
                         key={org.id || org.name}
-                        href={org.url}
+                        href={toExternalHref(org.url)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-brand-200 dark:border-brand-500/30 bg-white dark:bg-slate-900 hover:bg-brand-50 dark:hover:bg-slate-800 text-sm font-medium text-slate-900 dark:text-slate-100 shadow-xs transition-colors group"
@@ -712,7 +714,7 @@ function ClanTaskDetail({ id }: { id: string }) {
                       <div
                         className="prose prose-sm max-w-none text-slate-700 bg-slate-50 rounded-lg p-4 border border-slate-100"
                         dangerouslySetInnerHTML={{
-                          __html: latestSubmission.submissionText,
+                          __html: sanitizeHtml(latestSubmission.submissionText),
                         }}
                       />
                     </div>
@@ -730,7 +732,7 @@ function ClanTaskDetail({ id }: { id: string }) {
                             (url: string, i: number) => (
                               <li key={i}>
                                 <a
-                                  href={url}
+                                  href={toExternalHref(url)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-sm text-brand-600 hover:underline flex items-center gap-2"
@@ -879,7 +881,7 @@ function ClanTaskDetail({ id }: { id: string }) {
                         ) : (
                           <div
                             className="text-sm text-slate-800 whitespace-pre-wrap"
-                            dangerouslySetInnerHTML={{ __html: fb.feedbackText }}
+                            dangerouslySetInnerHTML={{ __html: sanitizeHtml(fb.feedbackText) }}
                           />
                         )}
                       </div>

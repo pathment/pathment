@@ -3,11 +3,55 @@ const router = express.Router();
 const intakeController = require('../controllers/intakeController');
 const { authenticate } = require('../middlewares/auth');
 const { requirePermission, requirePermissionMinScope } = require('../middlewares/authz');
+const { catchAsync } = require('../middlewares/errorHandler');
 const { PERMISSIONS } = require('../config/permissions');
+const authzService = require('../services/authzService');
+const { models } = require('../db');
 
 // Intake (cohorts, applications, links) requires intake.manage; super_admin,
-// intake_manager and program_admin hold it. Org-scoped - same gate everywhere.
-const adminOnly = [authenticate, requirePermissionMinScope(PERMISSIONS.INTAKE_MANAGE)];
+// intake_manager and program_admin hold it. Program-scoped admins may only act
+// on cohorts, applications, and submissions belonging to their programs.
+const scopeToProgram = catchAsync(async (req, _res, next) => {
+  const path = req.path;
+  if (req.method === 'POST' && path === '/cohorts' && req.body?.programId) {
+    await authzService.assertProgramInScope(req.user, req.body.programId);
+    return next();
+  }
+  const cohortMatch = path.match(/^\/cohorts\/([^/]+)/);
+  if (cohortMatch) {
+    const cohort = await models.Cohort.findByPk(cohortMatch[1], { attributes: ['programId'] });
+    if (cohort?.programId) await authzService.assertProgramInScope(req.user, cohort.programId);
+    return next();
+  }
+  const appMatch = path.match(/^\/applications\/([^/]+)/);
+  if (appMatch) {
+    const app = await models.Application.findByPk(appMatch[1], {
+      attributes: ['cohortId'],
+      include: [{ model: models.Cohort, as: 'cohort', attributes: ['programId'] }],
+    });
+    if (app?.cohort?.programId) await authzService.assertProgramInScope(req.user, app.cohort.programId);
+    return next();
+  }
+  const subMatch = path.match(/^\/assessment-submissions\/([^/]+)/);
+  if (subMatch) {
+    const sub = await models.AssessmentSubmission.findByPk(subMatch[1], {
+      attributes: ['applicationId'],
+      include: [{
+        model: models.Application,
+        as: 'application',
+        attributes: ['cohortId'],
+        include: [{ model: models.Cohort, as: 'cohort', attributes: ['programId'] }],
+      }],
+    });
+    if (sub?.application?.cohort?.programId) {
+      await authzService.assertProgramInScope(req.user, sub.application.cohort.programId);
+    }
+    return next();
+  }
+  return next();
+});
+
+const adminOnly = [authenticate, requirePermissionMinScope(PERMISSIONS.INTAKE_MANAGE), scopeToProgram];
 
 // ─── Cohorts ─────────────────────────────────────────────────────────────────
 router.get('/cohorts', ...adminOnly, intakeController.listCohorts);

@@ -598,7 +598,20 @@ class AuthzService {
     if (user.id === menteeId) return true;
 
     const assignments = opts.assignments || (await this.getAssignments(user));
-    if (await this.hasAdminAccess(user, { assignments })) return true;
+    // Only org-wide MENTEE_VIEW (e.g. super_admin / people_admin) sees every
+    // mentee unconditionally. Scoped program_admins are checked against the
+    // mentee's enrolled programs below; read-only analyst/moderator do not get
+    // blanket access here.
+    if (await this.can(user, P.MENTEE_VIEW, { orgWide: true }, { assignments })) return true;
+
+    const programScope = await this.adminProgramScope(user, { assignments });
+    if (Array.isArray(programScope) && programScope.length) {
+      const enrolledInScope = await models.Enrollment.findOne({
+        where: { menteeId, programId: { [Op.in]: programScope } },
+        attributes: ['id'],
+      });
+      if (enrolledInScope) return true;
+    }
 
     // When a clan is selected, access must come through THAT clan — not another
     // membership the mentee happens to share with the viewer.
@@ -667,7 +680,7 @@ class AuthzService {
     // this they could approve and score their own submissions. Admins keep
     // their override (they answer to the audit log, not to a clan role).
     if (task.menteeId && task.menteeId === userId) {
-      return this.hasAdminAccess(user, { assignments });
+      return this.can(user, P.TASK_REVIEW, { orgWide: true }, { assignments });
     }
 
     if (task.mentorId && task.mentorId === userId) return true; // the assigning mentor

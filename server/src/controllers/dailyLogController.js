@@ -15,8 +15,9 @@ const { requestedClanId } = require('../middlewares/portalScope');
  * on the Points screen come from one place and cannot disagree.
  */
 const getMyDailyLogs = catchAsync(async (req, res) => {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 14, 1), 365);
   const [entries, streak] = await Promise.all([
-    dailyLogService.list(req.user.id, Number(req.query.limit) || 14, requestedClanId(req)),
+    dailyLogService.list(req.user.id, limit, requestedClanId(req)),
     gamificationService.readStreak(req.user.id)
   ]);
 

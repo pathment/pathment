@@ -10,6 +10,7 @@ import { Avatar } from '@/components/shared/Avatar';
 import { FeedbackAssist } from '@/components/mentor/FeedbackAssist';
 import { looksLikeHtml } from '@/lib/utils/html';
 import { toExternalHref } from '@/lib/utils/url';
+import { sanitizeHtml } from '@/lib/utils/richText';
 import { RichContent } from '@/components/shared/RichContent';
 import { SubmissionFileList } from '@/components/shared/SubmissionFileList';
 import { VideoLinks, nonVideoLinks } from '@/components/shared/VideoPlayerModal';
@@ -320,7 +321,7 @@ export function ReviewDrawer({
               <div>
                 <p className="text-xs font-medium text-slate-500 mb-0.5">The task</p>
                 {looksLikeHtml(item.brief)
-                  ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-700" dangerouslySetInnerHTML={{ __html: item.brief }} />
+                  ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-700" dangerouslySetInnerHTML={{ __html: sanitizeHtml(item.brief) }} />
                   : <p className="text-sm text-slate-700 whitespace-pre-wrap">{item.brief}</p>}
               </div>
             )}

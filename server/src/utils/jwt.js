@@ -12,6 +12,7 @@ const crypto = require('crypto');
  */
 const generateAccessToken = (payload, expiresIn) => {
   return jwt.sign(payload, process.env.JWT_SECRET, {
+    algorithm: 'HS256',
     expiresIn: expiresIn || process.env.JWT_ACCESS_EXPIRY || '15m'
   });
 };
@@ -24,6 +25,7 @@ const generateAccessToken = (payload, expiresIn) => {
  */
 const generateRefreshToken = (payload, expiresIn) => {
   return jwt.sign(payload, process.env.JWT_REFRESH_SECRET, {
+    algorithm: 'HS256',
     expiresIn: expiresIn || process.env.JWT_REFRESH_EXPIRY || '7d'
   });
 };
@@ -34,7 +36,7 @@ const generateRefreshToken = (payload, expiresIn) => {
  * @returns {Object} Decoded token payload
  */
 const verifyAccessToken = (token) => {
-  return jwt.verify(token, process.env.JWT_SECRET);
+  return jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
 };
 
 /**
@@ -43,7 +45,7 @@ const verifyAccessToken = (token) => {
  * @returns {Object} Decoded token payload
  */
 const verifyRefreshToken = (token) => {
-  return jwt.verify(token, process.env.JWT_REFRESH_SECRET);
+  return jwt.verify(token, process.env.JWT_REFRESH_SECRET, { algorithms: ['HS256'] });
 };
 
 /**
@@ -59,7 +61,7 @@ const generateRandomToken = () => {
  * @returns {String} 6-digit code
  */
 const generateVerificationCode = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 };
 
 /**

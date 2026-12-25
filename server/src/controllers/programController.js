@@ -176,6 +176,7 @@ class ProgramController {
    * @access Admin, Mentor
    */
   cloneProgram = catchAsync(async (req, res) => {
+    await authzService.assertProgramInScope(req.user, req.params.id);
     const program = await programService.cloneProgram(
       req.params.id,
       req.user.id,

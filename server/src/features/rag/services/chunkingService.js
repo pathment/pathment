@@ -2,9 +2,15 @@ const pdfParse = require('pdf-parse');
 const config   = require('../ragConfig');
 const logger   = require('../../../utils/logger');
 
+const MAX_PDF_BYTES = 15 * 1024 * 1024;
+const MAX_PDF_PAGES = 200;
+
 async function extractTextFromBuffer(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length > MAX_PDF_BYTES) {
+    throw new Error('PDF exceeds maximum allowed size');
+  }
   try {
-    const data = await pdfParse(buffer);
+    const data = await pdfParse(buffer, { max: MAX_PDF_PAGES });
     return data.text.trim();
   } catch (err) {
     logger.error('Failed to parse PDF buffer', { error: err.message });

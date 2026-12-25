@@ -2,6 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import { sanitizeHtml } from '@/lib/utils/richText';
 import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock, Loader2 } from 'lucide-react';
 
 import { publicApi, type PublicProgram } from '@/lib/services/public-api';
@@ -70,7 +71,7 @@ export default function PublicProgramDetailPage() {
         </div>
       </div>
       {program.description && (/<[a-z][\s\S]*>/i.test(program.description)
-        ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300 mt-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: program.description }} />
+        ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300 mt-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: sanitizeHtml(program.description) }} />
         : <p className="mt-3 text-slate-600 leading-relaxed whitespace-pre-wrap">{program.description}</p>)}
 
       {program.targetAudience && (

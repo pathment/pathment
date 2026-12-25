@@ -32,8 +32,11 @@ router.post('/session/heartbeat', async (req, res, next) => {
   }
   try {
     const decoded = verifyAccessToken(bodyToken);
-    const user = await models.User.findByPk(decoded.id, { attributes: { exclude: ['password'] } });
-    if (!user || user.status !== 'active') {
+    if (decoded.temp) {
+      return res.status(401).json({ success: false, message: 'Invalid token' });
+    }
+    const user = await models.User.findByPk(decoded.id, { attributes: { exclude: ['passwordHash'] } });
+    if (!user || user.status !== 'active' || !user.emailVerified) {
       return res.status(401).json({ success: false, message: 'Invalid token' });
     }
     req.user = user;

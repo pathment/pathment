@@ -96,7 +96,7 @@ class ProfileController {
 } = req.body;
 
     // Verify user is a mentee
-    const user = await models.User.findByPk(userId);
+    const user = await models.User.findByPk(userId, { attributes: { exclude: ['passwordHash'] } });
     if (!(await req.loadCapabilities()).includes('mentee')) {
       throw new ForbiddenError('Only mentees can complete mentee profiles');
     }
@@ -165,7 +165,7 @@ await user.update({
     } = req.body;
 
     // Verify user is a mentor
-    const user = await models.User.findByPk(userId);
+    const user = await models.User.findByPk(userId, { attributes: { exclude: ['passwordHash'] } });
     if (!(await req.loadCapabilities()).includes('mentor')) {
       throw new ForbiddenError('Only mentors can complete mentor profiles');
     }
@@ -248,7 +248,7 @@ await user.update({
     await models.UserSkill.bulkCreate(userSkills);
 
     // Update user onboarding status
-    const user = await models.User.findByPk(userId);
+    const user = await models.User.findByPk(userId, { attributes: { exclude: ['passwordHash'] } });
     await user.update({
       onboardingStep: 2,
       profileCompleted: true // Profile is now complete
@@ -266,7 +266,7 @@ await user.update({
    */
   skipSkills = catchAsync(async (req, res) => {
     const userId = req.user.id;
-    const user = await models.User.findByPk(userId);
+    const user = await models.User.findByPk(userId, { attributes: { exclude: ['passwordHash'] } });
 
     await user.update({
       onboardingStep: 2,
@@ -296,7 +296,7 @@ await user.update({
       }
     }
 
-    const user = await models.User.findByPk(userId);
+    const user = await models.User.findByPk(userId, { attributes: { exclude: ['passwordHash'] } });
     if (!user) {
       throw new NotFoundError('User not found');
     }
@@ -355,8 +355,16 @@ await user.update({
     await user.save();
 
     // Clean up the old Cloudinary asset (only ours), best-effort.
-    if (previous && previous.includes('res.cloudinary.com') && previous.includes(PROFILE_FOLDER)) {
-      deleteFromCloudinary(extractPublicId(previous), 'image').catch(() => {});
+    // Parse the URL and check that the extracted public_id itself starts with
+    // PROFILE_FOLDER/ so crafted URLs cannot delete arbitrary Cloudinary assets.
+    if (previous) {
+      try {
+        const parsed = new URL(previous);
+        const publicId = parsed.hostname === 'res.cloudinary.com' ? extractPublicId(previous) : null;
+        if (publicId && publicId.startsWith(`${PROFILE_FOLDER}/`)) {
+          deleteFromCloudinary(publicId, 'image').catch(() => {});
+        }
+      } catch { /* ignore malformed previous URL */ }
     }
 
     res.json(successResponse('Profile photo updated', { profilePictureUrl: url }));
@@ -461,7 +469,7 @@ await user.update({
     const { isAcceptingMentees, maxMentees } = req.body;
 
     // Verify user is a mentor
-    const user = await models.User.findByPk(userId);
+    const user = await models.User.findByPk(userId, { attributes: { exclude: ['passwordHash'] } });
     if (!(await req.loadCapabilities()).includes('mentor')) {
       throw new ForbiddenError('Only mentors can update availability settings');
     }
@@ -501,7 +509,7 @@ await user.update({
     const { autoReplyEnabled } = req.body;
 
     // Verify user is a mentor
-    const user = await models.User.findByPk(userId);
+    const user = await models.User.findByPk(userId, { attributes: { exclude: ['passwordHash'] } });
     if (!(await req.loadCapabilities()).includes('mentor')) {
       throw new ForbiddenError('Only mentors can update auto-reply settings');
     }

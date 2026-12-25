@@ -1,5 +1,8 @@
 'use client';
 
+import { sanitizeHtml } from '@/lib/utils/richText';
+import { toExternalHref } from '@/lib/utils/url';
+
 /* eslint-disable @typescript-eslint/no-explicit-any -- the task payload is
    untyped at its source (`useTaskDetail` returns `any`); typing it here would
    invent a contract the API does not yet publish. */
@@ -284,7 +287,7 @@ export function TaskDrawer({
             ) : descriptionIsHtml ? (
               <div
                 className="prose prose-sm max-w-none text-slate-600 dark:prose-invert dark:text-slate-300"
-                dangerouslySetInnerHTML={{ __html: description }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(description) }}
               />
             ) : (
               <p className="whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{description}</p>
@@ -328,7 +331,7 @@ export function TaskDrawer({
               {latest.submissionText && (
                 <div
                   className="prose prose-sm max-w-none rounded-lg border border-slate-100 bg-slate-50 p-3 text-slate-700 dark:border-slate-800 dark:bg-slate-900/40 dark:prose-invert"
-                  dangerouslySetInnerHTML={{ __html: latest.submissionText }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(latest.submissionText) }}
                 />
               )}
               {Array.isArray(latest.submissionUrls) && latest.submissionUrls.length > 0 && (
@@ -336,7 +339,7 @@ export function TaskDrawer({
                   {latest.submissionUrls.map((url: string) => (
                     <li key={url}>
                       <a
-                        href={url}
+                        href={toExternalHref(url)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 break-all text-sm text-brand-600 hover:underline"

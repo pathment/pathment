@@ -1,6 +1,8 @@
 'use client';
 
 import { use } from 'react';
+import { sanitizeHtml } from '@/lib/utils/richText';
+import { toExternalHref } from '@/lib/utils/url';
 import {
   Star,
   Send,
@@ -162,7 +164,7 @@ export default function FeedbackProvision({ params }: PageProps) {
             </span>
           </div>
           {taskDescription && (/<[a-z][\s\S]*>/i.test(taskDescription)
-            ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300 mb-4" dangerouslySetInnerHTML={{ __html: taskDescription }} />
+            ? <div className="prose prose-sm max-w-none dark:prose-invert text-slate-600 dark:text-slate-300 mb-4" dangerouslySetInnerHTML={{ __html: sanitizeHtml(taskDescription) }} />
             : <p className="text-slate-600 text-sm mb-4 whitespace-pre-wrap">{taskDescription}</p>)}
 
           {taskDeliverable && (
@@ -204,7 +206,7 @@ export default function FeedbackProvision({ params }: PageProps) {
         <h3 className="text-lg text-slate-900 mb-4">Mentee&apos;s Submission</h3>
         
         <div className="prose prose-sm max-w-none mb-6 p-4 bg-slate-50 rounded-lg">
-          <div dangerouslySetInnerHTML={{ __html: submission.submissionText }} />
+          <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(submission.submissionText) }} />
         </div>
 
         {/* Links */}
@@ -215,7 +217,7 @@ export default function FeedbackProvision({ params }: PageProps) {
               {submission.submissionUrls.map((url: string, index: number) => (
                 <a
                   key={index}
-                  href={url}
+                  href={toExternalHref(url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors"

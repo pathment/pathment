@@ -19,14 +19,14 @@ function apiBase() {
 /** Build the unsubscribe URL for a user (or null if we can't). */
 function unsubscribeUrl(userId) {
   if (!userId || !process.env.JWT_SECRET) return null;
-  const token = jwt.sign({ uid: userId, purpose: PURPOSE }, process.env.JWT_SECRET, { expiresIn: '400d' });
+  const token = jwt.sign({ uid: userId, purpose: PURPOSE }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '400d' });
   return `${apiBase()}/api/email/unsubscribe?token=${encodeURIComponent(token)}`;
 }
 
 /** Verify a token → the user id, or null. */
 function userIdFromToken(token) {
   try {
-    const d = jwt.verify(String(token || ''), process.env.JWT_SECRET);
+    const d = jwt.verify(String(token || ''), process.env.JWT_SECRET, { algorithms: ['HS256'] });
     return d && d.purpose === PURPOSE && d.uid ? d.uid : null;
   } catch { return null; }
 }

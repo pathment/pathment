@@ -10,13 +10,97 @@ import { looksLikeHtml } from './html';
  *    asterisks.
  */
 
-const DANGEROUS_TAGS = /<\/?(script|style|iframe|object|embed|link|meta|form|input|button|svg|math)[^>]*>/gi;
+const ALLOWED_TAGS = new Set([
+  'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'sub', 'sup', 'mark',
+  'code', 'pre', 'blockquote', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'a', 'hr', 'span', 'div', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'img',
+]);
+
+const DROP_SUBTREE_TAGS = new Set([
+  'script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'base',
+  'form', 'input', 'button', 'textarea', 'select', 'option', 'svg', 'math', 'template', 'noscript',
+]);
+
+function isSafeUrl(raw: string, allowRelative: boolean): boolean {
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f\s]+/g, '').toLowerCase();
+  if (!cleaned) return false;
+  if (allowRelative && (cleaned.startsWith('/') || cleaned.startsWith('#')) && !cleaned.startsWith('//')) {
+    return true;
+  }
+  return cleaned.startsWith('https://') || cleaned.startsWith('http://') || cleaned.startsWith('mailto:');
+}
+
+function sanitizeNode(node: Node, doc: Document): Node | null {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return doc.createTextNode(node.textContent || '');
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return null;
+
+  const el = node as Element;
+  const tag = el.tagName.toLowerCase();
+  if (DROP_SUBTREE_TAGS.has(tag)) return null;
+
+  if (!ALLOWED_TAGS.has(tag)) {
+    const frag = doc.createDocumentFragment();
+    Array.from(el.childNodes).forEach((child) => {
+      const cleanChild = sanitizeNode(child, doc);
+      if (cleanChild) frag.appendChild(cleanChild);
+    });
+    return frag;
+  }
+
+  const out = doc.createElement(tag);
+  if (tag === 'a') {
+    const href = el.getAttribute('href') || '';
+    if (isSafeUrl(href, true)) {
+      out.setAttribute('href', href.trim());
+    }
+    if (el.getAttribute('target') === '_blank') {
+      out.setAttribute('target', '_blank');
+      out.setAttribute('rel', 'noopener noreferrer');
+    }
+  } else if (tag === 'img') {
+    const src = el.getAttribute('src') || '';
+    if (!isSafeUrl(src, false)) return null;
+    out.setAttribute('src', src.trim());
+    const alt = el.getAttribute('alt');
+    if (alt) out.setAttribute('alt', alt);
+    const title = el.getAttribute('title');
+    if (title) out.setAttribute('title', title);
+  } else if (tag === 'td' || tag === 'th') {
+    const colspan = el.getAttribute('colspan');
+    const rowspan = el.getAttribute('rowspan');
+    if (colspan && /^\d+$/.test(colspan)) out.setAttribute('colspan', colspan);
+    if (rowspan && /^\d+$/.test(rowspan)) out.setAttribute('rowspan', rowspan);
+  }
+
+  Array.from(el.childNodes).forEach((child) => {
+    const cleanChild = sanitizeNode(child, doc);
+    if (cleanChild) out.appendChild(cleanChild);
+  });
+  return out;
+}
 
 export function sanitizeHtml(html: string): string {
-  return String(html)
-    .replace(DANGEROUS_TAGS, '')
-    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')             // on* event handlers
-    .replace(/(href|src)\s*=\s*("|')\s*javascript:[^"']*\2/gi, '$1=$2#$2'); // javascript: URIs
+  const input = String(html ?? '');
+  if (!input) return '';
+
+  if (typeof DOMParser !== 'undefined') {
+    const parsed = new DOMParser().parseFromString(input, 'text/html');
+    const container = parsed.createElement('div');
+    Array.from(parsed.body.childNodes).forEach((child) => {
+      const clean = sanitizeNode(child, parsed);
+      if (clean) container.appendChild(clean);
+    });
+    return container.innerHTML;
+  }
+
+  // SSR / Node fallback (no DOMParser): strip active-element subtrees and all
+  // HTML tags to plain escaped text so unsanitized markup never renders server-side.
+  const withoutDangerous = input
+    .replace(/<(script|style|iframe|object|embed|svg|math|noscript)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<[^>]+>/g, '');
+  return esc(withoutDangerous);
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

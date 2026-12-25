@@ -33,7 +33,7 @@ const authenticate = catchAsync(async (req, res, next) => {
 
   // Get user from database
   const user = await models.User.findByPk(decoded.id, {
-    attributes: { exclude: ['password'] }
+    attributes: { exclude: ['passwordHash'] }
   });
 
   if (!user) {
@@ -93,7 +93,7 @@ const authenticateTemporary = catchAsync(async (req, res, next) => {
   }
 
   const user = await models.User.findByPk(decoded.id, {
-    attributes: { exclude: ['password'] }
+    attributes: { exclude: ['passwordHash'] }
   });
 
   if (!user) throw new AuthenticationError('User no longer exists');
@@ -114,7 +114,7 @@ const authenticateAccount = catchAsync(async (req, _res, next) => {
   if (!authHeader || !authHeader.startsWith('Bearer ')) throw new AuthenticationError('Authentication required');
   const decoded = verifyAccessToken(authHeader.split(' ')[1]);
   if (decoded.temp) throw new AuthenticationError('Two-factor verification is not complete');
-  const user = await models.User.findByPk(decoded.id, { attributes: { exclude: ['password'] } });
+  const user = await models.User.findByPk(decoded.id, { attributes: { exclude: ['passwordHash'] } });
   if (!user || user.status !== 'active') throw new AuthenticationError('Your account is unavailable');
   if (!user.emailVerified) throw new AuthenticationError('Please verify your email before continuing');
   req.user = user;
@@ -207,7 +207,7 @@ const optionalAuth = async (req, res, next) => {
       // A half-finished 2FA sign-in is not a signed-in user, even optionally.
       if (!decoded.temp) {
         const user = await models.User.findByPk(decoded.id, {
-          attributes: { exclude: ['password'] }
+          attributes: { exclude: ['passwordHash'] }
         });
 
         if (user && user.status === 'active') {

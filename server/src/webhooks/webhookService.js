@@ -65,16 +65,31 @@ function sign(secret, timestamp, body) {
 /** One POST, resolving with { status, body, ms } or rejecting on a network failure. */
 function post(urlString, headers, body) {
   return new Promise((resolve, reject) => {
-    const url = new URL(urlString);
+    let url;
+    try { url = new URL(checkUrl(urlString)); } catch (err) { reject(err); return; }
     const started = Date.now();
     const lib = url.protocol === 'https:' ? https : http;
     const req = lib.request(url, {
       method: 'POST', headers: { ...headers, 'Content-Length': Buffer.byteLength(body) }, timeout: TIMEOUT_MS, lookup: safeLookup,
     }, (res) => {
       let data = '';
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve({ status: res.statusCode, body: data.slice(0, 1000), ms: Date.now() - started });
+      };
       res.setEncoding('utf8');
-      res.on('data', (chunk) => { if (data.length < 2000) data += chunk; });
-      res.on('end', () => resolve({ status: res.statusCode, body: data.slice(0, 1000), ms: Date.now() - started }));
+      res.on('data', (chunk) => {
+        if (settled) return;
+        data += chunk;
+        if (data.length >= 2000) {
+          finish();
+          res.destroy();
+        }
+      });
+      res.on('end', finish);
+      res.on('close', finish);
     });
     req.on('timeout', () => { req.destroy(new Error(`No response within ${TIMEOUT_MS / 1000} seconds`)); });
     req.on('error', reject);

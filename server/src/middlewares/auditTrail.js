@@ -14,16 +14,20 @@ const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Keys whose values must never be written to the audit log, matched loosely.
-const SENSITIVE = ['password', 'token', 'secret', 'apikey', 'api_key', 'otp', 'code', 'pin', 'authorization'];
+const SENSITIVE = [
+  'password', 'token', 'secret', 'apikey', 'api_key', 'key',
+  'credential', 'private', 'otp', 'code', 'pin', 'authorization', 'cookie',
+];
 const isSensitive = (key) => SENSITIVE.some((s) => key.toLowerCase().includes(s));
 
-function sanitize(obj) {
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return undefined;
+function sanitize(obj, depth = 0) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || depth > 3) return undefined;
   const out = {};
   for (const [k, v] of Object.entries(obj)) {
     if (isSensitive(k)) out[k] = '[redacted]';
     else if (typeof v === 'string' && v.length > 500) out[k] = `${v.slice(0, 500)}…`;
-    else if (v && typeof v === 'object') out[k] = '[object]';
+    else if (v && typeof v === 'object' && !Array.isArray(v)) out[k] = sanitize(v, depth + 1) || '[object]';
+    else if (Array.isArray(v)) out[k] = `[array(${v.length})]`;
     else out[k] = v;
   }
   return Object.keys(out).length ? out : undefined;

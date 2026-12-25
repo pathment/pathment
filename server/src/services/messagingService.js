@@ -994,6 +994,12 @@ class MessagingService {
   }
 
   async sendMessage(senderId, payload, { attachment = null } = {}) {
+    if (!payload || typeof payload !== 'object') {
+      throw new ValidationError('Invalid message payload');
+    }
+    if (typeof payload.messageText === 'string' && payload.messageText.length > 5000) {
+      throw new ValidationError('Message text cannot exceed 5000 characters');
+    }
     const result = await sequelize.transaction(async (transaction) => {
       const { conversationId, messageText, subject, parentMessageId, relatedTaskId, relatedEnrollmentId } = payload;
 
