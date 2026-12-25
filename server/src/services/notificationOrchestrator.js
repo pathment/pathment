@@ -77,7 +77,7 @@ class NotificationOrchestrator {
         // column that is not selected is undefined, which the preference helper
         // treats as "no preference recorded" and allows, so every per-event push
         // switch a person turned off in the app went on buzzing their phone.
-        attributes: ['emailNotifications', 'pushNotifications', 'quietHours']
+        attributes: ['emailNotifications', 'pushNotifications', 'quietHours', 'timezone', 'preferences']
       }]
     });
 
@@ -284,7 +284,7 @@ class NotificationOrchestrator {
         model: models.UserSettings,
         as: 'settings',
         required: false,
-        attributes: ['pushNotifications', 'quietHours']
+        attributes: ['pushNotifications', 'quietHours', 'timezone', 'preferences']
       }]
     });
 

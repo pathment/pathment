@@ -119,5 +119,7 @@ describe('dispatch reads the push preferences column', () => {
 
     const query = models.User.findAll.mock.calls[0][0];
     expect(query.include[0].attributes).toContain('pushNotifications');
+    // Quiet hours cannot be read without the clock they are read on.
+    expect(query.include[0].attributes).toEqual(expect.arrayContaining(['quietHours', 'timezone']));
   });
 });

@@ -5,6 +5,7 @@ const { PROFILE_MESSAGES } = require('../utils/responses/messages');
 const { catchAsync } = require('../middlewares/errorHandler');
 const { uploadToCloudinary, deleteFromCloudinary, extractPublicId } = require('../utils/cloudinaryUpload');
 const pushService = require('../services/pushService');
+const { quietHoursOf, mergeQuietHours } = require('../utils/quietHours');
 
 // Profile photos are strictly PNG / JPG (the cropper exports one of these).
 const ALLOWED_IMAGE_MIME = ['image/png', 'image/jpeg', 'image/jpg'];
@@ -42,7 +43,7 @@ class ProfileController {
           // emailNotifications/pushNotifications MUST be returned — the settings
           // UI reads them to render the toggles. Omitting them made saved prefs
           // load as empty → every toggle showed ON again after a refresh.
-          attributes: ['timezone', 'language', 'theme', 'colorTheme', 'preferences', 'emailNotifications', 'pushNotifications']
+          attributes: ['timezone', 'language', 'theme', 'colorTheme', 'preferences', 'emailNotifications', 'pushNotifications', 'quietHours']
         },
         {
           model: models.MentorStyleProfile,
@@ -57,6 +58,7 @@ class ProfileController {
     }
 
     const out = user.toJSON();
+    if (out.settings) out.settings.quietHours = quietHoursOf(out.settings);
     // The stored mentor_profiles.current_mentee_count only ever tracked legacy
     // 1:1 matches, so it reads 0 for clan-based mentors. Show the REAL cohort
     // size (clans + matches) so "X of Y mentees" matches the My Mentees page.
@@ -422,18 +424,29 @@ await user.update({
     const [settings] = await models.UserSettings.findOrCreate({ where: { userId: req.user.id }, defaults: { userId: req.user.id } });
     const current = settings.preferences && typeof settings.preferences === 'object' ? settings.preferences : {};
     const next = { ...current, [group]: { ...(current[group] || {}), ...values } };
-    await settings.update({ preferences: next });
+    const patch = { preferences: next };
+    // App versions up to 1.4.0 save quiet hours here. Copy the choice to the
+    // column delivery reads, or switching it off there would not switch it off.
+    if (group === 'notifications' && typeof values.quietHoursEnabled === 'boolean') {
+      patch.quietHours = mergeQuietHours(settings, {
+        enabled: values.quietHoursEnabled,
+        startTime: values.quietFrom,
+        endTime: values.quietTo
+      });
+    }
+    await settings.update(patch);
     res.json(successResponse('Preferences saved', { preferences: next }));
   });
 
   /**
    * Update the notification channel preferences that ACTUALLY gate delivery.
-   * PATCH /api/profile/notifications { emailNotifications?: {...}, pushNotifications?: {...} }
+   * PATCH /api/profile/notifications
+   *   { emailNotifications?: {...}, pushNotifications?: {...}, quietHours?: { enabled, startTime, endTime } }
    * Merges into the user_settings columns the notification orchestrator reads,
    * so toggling a category here genuinely turns its emails on/off.
    */
   updateNotificationPreferences = catchAsync(async (req, res) => {
-    const { emailNotifications, pushNotifications } = req.body || {};
+    const { emailNotifications, pushNotifications, quietHours } = req.body || {};
     const [settings] = await models.UserSettings.findOrCreate({ where: { userId: req.user.id }, defaults: { userId: req.user.id } });
 
     const patch = {};
@@ -445,10 +458,12 @@ await user.update({
       const current = settings.pushNotifications && typeof settings.pushNotifications === 'object' ? settings.pushNotifications : {};
       patch.pushNotifications = { ...current, ...pushNotifications };
     }
+    if (quietHours !== undefined) patch.quietHours = mergeQuietHours(settings, quietHours);
     if (Object.keys(patch).length) await settings.update(patch);
     res.json(successResponse('Notification preferences saved', {
       emailNotifications: settings.emailNotifications,
-      pushNotifications: settings.pushNotifications
+      pushNotifications: settings.pushNotifications,
+      quietHours: quietHoursOf(settings)
     }));
   });
 
