@@ -25,6 +25,7 @@ import { IntakeScoreToolbar } from '@/components/admin/IntakeScoreToolbar';
 import { LevelCriteriaEditor } from '@/components/admin/LevelCriteriaEditor';
 import { IntakeAutomationPanel } from '@/components/admin/IntakeAutomationPanel';
 import { Drawer } from '@/components/shared/Drawer';
+import { tzList } from '@/components/shared/LocationPicker';
 import { DeleteWithPreview } from '@/components/admin/DeleteWithPreview';
 import { SelectMenu, type SelectOption } from '@/components/shared/SelectMenu';
 import { RemoveFromIntakePanel } from '@/components/admin/RemoveFromIntakePanel';
@@ -32,7 +33,7 @@ import { CodeEditor } from '@/components/shared/CodeEditor';
 import { ProctorSummary } from '@/components/proctoring/ProctorSummary';
 import RichTextEditor from '@/components/shared/RichTextEditor';
 import { RichContent } from '@/components/shared/RichContent';
-import { getBrowserTimeZone, splitLocal } from '@/lib/utils/datetime';
+import { formatMomentIn, getBrowserTimeZone, isTimeZone, splitInZone, todayInZone, zonedToInstant, zonePlace } from '@/lib/utils/datetime';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { parseCsvToRows } from '@/lib/utils/csv-rows';
 import type { IntakeFormField } from '@/lib/config/intakeFields';
@@ -414,6 +415,9 @@ function SettingsSection({ icon: Icon, title, hint, action, children }: {
   );
 }
 
+/** Does this moment read the same on the admin's own clock? */
+const sameClock = (at: Date, tz: string) => formatMomentIn(at, tz) === formatMomentIn(at);
+
 export interface IntakePanelHandle { save: () => void }
 
 /** Admissions settings: program schedule + capacity, the public link + apply
@@ -433,12 +437,30 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
   const [description, setDescription] = useState<string>(cohort?.description || '');
   const [seats, setSeats] = useState<string>(cohort?.capacity != null ? String(cohort.capacity) : '');
   const [maxApps, setMaxApps] = useState<string>(cohort?.maxApplications != null ? String(cohort.maxApplications) : '');
-  const [opensDate, setOpensDate] = useState<string>(splitLocal(cohort?.applyOpensAt).date);
-  const [opensTime, setOpensTime] = useState<string>(splitLocal(cohort?.applyOpensAt).time);
-  const [closesDate, setClosesDate] = useState<string>(splitLocal(cohort?.applyClosesAt).date);
-  const [closesTime, setClosesTime] = useState<string>(splitLocal(cohort?.applyClosesAt).time);
-  const [assessDeadlineDate, setAssessDeadlineDate] = useState<string>(splitLocal(cohort?.assessmentDeadline).date);
-  const [assessDeadlineTime, setAssessDeadlineTime] = useState<string>(splitLocal(cohort?.assessmentDeadline).time);
+  // Every date below is typed and shown in the INTAKE's timezone (the one saved
+  // with them, else the admin's own), whoever is looking.
+  // Keyed on the values, not the cohort object: a background refresh that changed
+  // nothing must not wipe what is being typed.
+  const { timezone: savedZone, applyOpensAt, applyClosesAt, assessmentOpensAt, assessmentDeadline } = cohort || {};
+  const stored = useMemo(() => {
+    const zone = isTimeZone(savedZone) ? savedZone : getBrowserTimeZone();
+    return {
+      zone,
+      opens: splitInZone(applyOpensAt, zone),
+      closes: splitInZone(applyClosesAt, zone),
+      assessOpens: splitInZone(assessmentOpensAt, zone),
+      assessDeadline: splitInZone(assessmentDeadline, zone),
+    };
+  }, [savedZone, applyOpensAt, applyClosesAt, assessmentOpensAt, assessmentDeadline]);
+  const [tz, setTz] = useState<string>(stored.zone);
+  const [opensDate, setOpensDate] = useState<string>(stored.opens.date);
+  const [opensTime, setOpensTime] = useState<string>(stored.opens.time);
+  const [closesDate, setClosesDate] = useState<string>(stored.closes.date);
+  const [closesTime, setClosesTime] = useState<string>(stored.closes.time);
+  const [assessOpensDate, setAssessOpensDate] = useState<string>(stored.assessOpens.date);
+  const [assessOpensTime, setAssessOpensTime] = useState<string>(stored.assessOpens.time);
+  const [assessDeadlineDate, setAssessDeadlineDate] = useState<string>(stored.assessDeadline.date);
+  const [assessDeadlineTime, setAssessDeadlineTime] = useState<string>(stored.assessDeadline.time);
   const [levelLabels, setLevelLabels] = useState<string[]>((cohort?.levels || []).map((l: any) => l.label));
   const [criteriaOpen, setCriteriaOpen] = useState(false);
   const [pool, setPool] = useState<{ assessmentId: string; level: string | null }[]>([]);
@@ -454,10 +476,15 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
   useImperativeHandle(ref, () => ({ save: () => { void saveSettings(); } }));
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
 
-  const tz = getBrowserTimeZone();
-  // Today (local) as YYYY-MM-DD — the floor for the apply window. You can't open
+  const zoneOptions = useMemo(() => [...new Set([tz, getBrowserTimeZone(), 'UTC', ...tzList()])].map((z) => ({ value: z, label: z.replace(/_/g, ' ') })), [tz]);
+  // Today (in the intake's timezone) as YYYY-MM-DD — the floor for the apply window. You can't open
   // applications in the past, and close must be today-or-later and on/after open.
-  const todayStr = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  const todayStr = todayInZone(tz);
+  // What the assessment times mean, said back before they are saved.
+  const assessOpensInstant = assessOpensDate ? zonedToInstant(assessOpensDate, assessOpensTime || '00:00', tz) : null;
+  const assessEndsInstant = assessDeadlineDate ? zonedToInstant(assessDeadlineDate, assessDeadlineTime || '23:59', tz)
+    : closesDate ? zonedToInstant(closesDate, closesTime || '23:59', tz) : null;
+  const windowBroken = !!assessOpensInstant && !!assessEndsInstant && assessOpensInstant >= assessEndsInstant;
   const closesMin = [opensDate, todayStr].filter(Boolean).sort().pop() as string;
   const levelOptions = normLevels(levelLabels);
   const publishedAssessments = assessments.filter((a) => a.status === 'published');
@@ -481,12 +508,14 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
     setDescription(cohort?.description || '');
     setSeats(cohort?.capacity != null ? String(cohort.capacity) : '');
     setMaxApps(cohort?.maxApplications != null ? String(cohort.maxApplications) : '');
-    setOpensDate(splitLocal(cohort?.applyOpensAt).date); setOpensTime(splitLocal(cohort?.applyOpensAt).time);
-    setClosesDate(splitLocal(cohort?.applyClosesAt).date); setClosesTime(splitLocal(cohort?.applyClosesAt).time);
-    setAssessDeadlineDate(splitLocal(cohort?.assessmentDeadline).date); setAssessDeadlineTime(splitLocal(cohort?.assessmentDeadline).time);
+    setTz(stored.zone);
+    setOpensDate(stored.opens.date); setOpensTime(stored.opens.time);
+    setClosesDate(stored.closes.date); setClosesTime(stored.closes.time);
+    setAssessOpensDate(stored.assessOpens.date); setAssessOpensTime(stored.assessOpens.time);
+    setAssessDeadlineDate(stored.assessDeadline.date); setAssessDeadlineTime(stored.assessDeadline.time);
     setLevelLabels((cohort?.levels || []).map((l: any) => l.label));
     setFormFields(cohort?.intakeFormSchema || []);
-  }, [cohort?.assessmentRequired, cohort?.assessmentMode, cohort?.description, cohort?.capacity, cohort?.maxApplications, cohort?.applyOpensAt, cohort?.applyClosesAt, cohort?.assessmentDeadline, cohort?.levels, cohort?.intakeFormSchema]);
+  }, [cohort?.assessmentRequired, cohort?.assessmentMode, cohort?.description, cohort?.capacity, cohort?.maxApplications, stored, cohort?.levels, cohort?.intakeFormSchema]);
 
   const enabled = Boolean(cohort?.publicEnabled && cohort?.publicSlug);
   const applyUrl = cohort?.publicSlug && typeof window !== 'undefined' ? shareableUrl(`/apply/${cohort.publicSlug}`) : '';
@@ -508,12 +537,16 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
   const saveSettings = async () => {
     // Apply window must be today-or-later, and close on/after open (the date
     // inputs also enforce this, but a typed value could slip past the picker).
-    if (opensDate && opensDate < todayStr) { toast.error('Apply opens can’t be in the past'); return; }
-    if (closesDate && closesDate < todayStr) { toast.error('Apply closes can’t be in the past'); return; }
+    // A date already saved may be in the past by now: that isn't a mistake.
+    if (opensDate && opensDate < todayStr && opensDate !== stored.opens.date) { toast.error('Apply opens can’t be in the past'); return; }
+    if (closesDate && closesDate < todayStr && closesDate !== stored.closes.date) { toast.error('Apply closes can’t be in the past'); return; }
     const openAt = opensDate ? `${opensDate}T${opensTime || '00:00'}` : '';
     const closeAt = closesDate ? `${closesDate}T${closesTime || '23:59'}` : '';
     if (openAt && closeAt && closeAt < openAt) { toast.error('Apply closes must be after Apply opens'); return; }
-    if (assessDeadlineDate && assessDeadlineDate < todayStr) { toast.error('Assessment deadline can’t be in the past'); return; }
+    if (assessOpensDate && assessOpensDate < todayStr && assessOpensDate !== stored.assessOpens.date) { toast.error('The assessment can’t open in the past'); return; }
+    if (assessDeadlineDate && assessDeadlineDate < todayStr && assessDeadlineDate !== stored.assessDeadline.date) { toast.error('The last time to start the assessment can’t be in the past'); return; }
+    if (!assessOpensDate && assessOpensTime) { toast.error('Choose the date the assessment opens'); return; }
+    if (windowBroken) { toast.error(assessDeadlineDate ? 'The assessment must open before the last time to start it' : 'Applications close before the assessment opens. Set a last time to start'); return; }
     setBusy(true);
     try {
       await cohortApi.update(cohortId, {
@@ -529,6 +562,8 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
         applyOpensTime: opensTime || null,
         applyClosesDate: closesDate || null,
         applyClosesTime: closesTime || null,
+        assessmentOpensDate: assessOpensDate || null,
+        assessmentOpensTime: assessOpensTime || null,
         assessmentDeadlineDate: assessDeadlineDate || null,
         assessmentDeadlineTime: assessDeadlineTime || null,
         assessmentRequired: required,
@@ -777,15 +812,39 @@ function IntakePanel({ cohortId, cohort, onChange, onBusyChange }, ref) {
           </div>
         </div>
 
-        {/* Optional separate assessment deadline (defaults to the apply-closes date). */}
-        <div className="mt-3 max-w-md">
-          <label className="block text-xs font-medium text-slate-500 mb-1">Assessment deadline <span className="text-slate-400 font-normal">(optional, defaults to Apply closes)</span></label>
-          <div className="flex gap-2">
-            <input type="date" min={todayStr} value={assessDeadlineDate} onChange={(e) => setAssessDeadlineDate(e.target.value)} className={`${field} flex-1 [color-scheme:light] dark:[color-scheme:dark]`} />
-            <input type="time" value={assessDeadlineTime} onChange={(e) => setAssessDeadlineTime(e.target.value)} title="Time (default end of day)" className={`${field} w-28 [color-scheme:light] dark:[color-scheme:dark]`} />
+        {/* When it can be taken: opens at, last time to start, and whose clock that is. */}
+        <fieldset className="mt-4 border-t border-slate-100 pt-4">
+          <legend className="sr-only">When the assessment can be taken</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {([
+              ['Assessment opens', 'optional', assessOpensDate, setAssessOpensDate, assessOpensTime, setAssessOpensTime, todayStr, 'start of day'],
+              ['Last time to start', 'optional, defaults to Apply closes', assessDeadlineDate, setAssessDeadlineDate, assessDeadlineTime, setAssessDeadlineTime, [assessOpensDate, todayStr].filter(Boolean).sort().pop(), 'end of day'],
+            ] as const).map(([label, note, date, setDate, time, setTime, min, fallback]) => (
+              <div key={label}>
+                <span className="block text-xs font-medium text-slate-500 mb-1">{label} <span className="text-slate-400 font-normal">({note})</span></span>
+                <div className="grid grid-cols-[minmax(0,1fr)_8.5rem] gap-2">
+                  <input type="date" aria-label={`${label}, date`} min={min} value={date} onChange={(e) => setDate(e.target.value)} className={`${field} [color-scheme:light] dark:[color-scheme:dark]`} />
+                  <input type="time" aria-label={`${label}, time`} value={time} onChange={(e) => setTime(e.target.value)} title={`Time (default ${fallback})`} className={`${field} [color-scheme:light] dark:[color-scheme:dark]`} />
+                </div>
+              </div>
+            ))}
           </div>
-          <p className="mt-1 text-[11px] text-slate-400">Applicants can take / update the assessment until this time (in <strong className="font-medium">{tz}</strong>). Leave blank to use the apply-closes date.</p>
-        </div>
+          <div className="mt-3 sm:max-w-xs">
+            <span className="block text-xs font-medium text-slate-500 mb-1">Timezone of this intake</span>
+            <SelectMenu value={tz} onChange={setTz} options={zoneOptions} ariaLabel="Timezone of this intake" className="w-full" />
+          </div>
+          {windowBroken ? (
+            <p role="alert" className="mt-3 text-xs text-rose-600">{assessDeadlineDate ? 'The assessment must open before the last time to start it.' : 'Applications close before the assessment opens. Set a last time to start.'}</p>
+          ) : (
+            <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600 dark:bg-white/5">
+              {assessOpensInstant ? (
+                <p>{`Opens ${formatMomentIn(assessOpensInstant, tz)} in ${zonePlace(tz)}${sameClock(assessOpensInstant, tz) ? '' : `, which is ${formatMomentIn(assessOpensInstant)} for you`}. Until then applicants see a countdown in their own time and no questions.`}</p>
+              ) : <p>No opening time: applicants can start as soon as they have the link.</p>}
+              {assessEndsInstant && <p className="mt-1">{`Closes ${formatMomentIn(assessEndsInstant, tz)} in ${zonePlace(tz)}. On a timed assessment, anyone who began before then still gets their full time. On an untimed one, this is the last moment to submit.`}</p>}
+              <p className="mt-1">The timezone also applies to the application dates above.</p>
+            </div>
+          )}
+        </fieldset>
 
         <p className="mt-3 text-xs text-slate-400">Build reusable assessments in the <Link href="/admin/assessments" className="text-brand-600">Assessments library</Link>.</p>
       </SettingsSection>

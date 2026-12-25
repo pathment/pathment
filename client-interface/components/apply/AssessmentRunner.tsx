@@ -10,7 +10,7 @@ import {
   publicApi, assessmentProctorApi, assessmentVideoEndpoints,
   type AssessmentAnswer, type PublicAssessmentQuestion,
 } from '@/lib/services/public-api';
-import { extractApiErrorMessage } from '@/lib/utils/api-error';
+import { extractApiErrorMessage, getErrorCode } from '@/lib/utils/api-error';
 import { audioRecordingSupported, videoRecordingSupported } from '@/lib/proctoring/media';
 import { useProctor } from '@/lib/proctoring/useProctor';
 import { useScreenShare } from '@/lib/proctoring/useScreenShare';
@@ -28,6 +28,7 @@ import {
 import {
   listDevices, pictureProblemText, useCameraPicture, useMicHeard, useSecondScreen, type DeviceOption,
 } from '@/lib/proctoring/checks';
+import { AssessmentCountdownCard } from '@/components/apply/AssessmentCountdown';
 import { useExamGuard } from '@/components/proctoring/useExamGuard';
 import { leftTimes } from '@/lib/proctoring/leaving';
 import { promptParts } from '@/lib/assessments/prompt';
@@ -63,6 +64,8 @@ export interface RunnerAssessment {
   enforceTimeLimit?: boolean;
   proctored?: boolean;
   required: boolean;
+  /** The questions are only an outline (no wording): `start` returns the real ones. */
+  questionsHeld?: boolean;
   questions: PublicAssessmentQuestion[];
 }
 
@@ -99,7 +102,7 @@ const input = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus
  * records, but the take stays in the page.
  */
 export function AssessmentRunner({
-  token, assessment, submission, canEdit, assessmentDeadline, serverNow, onChanged, applicantName, preview,
+  token, assessment, submission, canEdit, assessmentDeadline, serverNow, opening, onChanged, applicantName, preview,
 }: {
   token: string;
   assessment: RunnerAssessment;
@@ -108,6 +111,8 @@ export function AssessmentRunner({
   canEdit: boolean;
   assessmentDeadline?: string | null;
   serverNow?: string;
+  /** It hasn't opened yet: count down instead of offering to start. */
+  opening?: { opensAt: string; timezone?: string | null; onRefresh: () => Promise<void> | void } | null;
   /** After a start / submit, so the page reloads its status. */
   onChanged: () => void;
   /** Written faintly across a proctored attempt. */
@@ -116,7 +121,9 @@ export function AssessmentRunner({
   preview?: { onRestart: () => void };
 }) {
   const previewing = !!preview;
-  const questions = assessment.questions;
+  /** The questions `start` handed over, when the page only had their outline. */
+  const [released, setReleased] = useState<PublicAssessmentQuestion[] | null>(null);
+  const questions = released ?? assessment.questions;
   const proctored = !!assessment.proctored;
   const timed = !!(assessment.enforceTimeLimit && assessment.timeLimitMins);
   const hasVideo = questions.some((q) => q.type === 'video');
@@ -449,6 +456,7 @@ export function AssessmentRunner({
       const res = await publicApi.startAssessment(token, browserCapabilities());
       if (res.serverNow) skewRef.current = Date.parse(res.serverNow) - Date.now();
       if (res.status !== 'in_progress') { toast.message('Time is up. Your saved answers were submitted.'); onChanged(); return false; }
+      if (assessment.questionsHeld) setReleased(res.questions ?? []);
       setDeadlineAt(res.deadlineAt);
       setServerLeaves(res.leaves || 0);
       setPhase('answering');
@@ -456,6 +464,12 @@ export function AssessmentRunner({
       return true;
     } catch (e) {
       toast.error(extractApiErrorMessage(e, 'Could not start the assessment'));
+      // Closed or moved while they were getting ready: show where it stands.
+      if (['ASSESSMENT_CLOSED', 'ASSESSMENT_NOT_OPEN'].includes(getErrorCode(e) || '')) {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
+        screen.stop();
+        onChanged();
+      }
       return false;
     }
   };
@@ -596,7 +610,7 @@ export function AssessmentRunner({
   // ── Header bits shared by every phase ──────────────────────────────────────
   const meta = (
     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-      {assessmentDeadline && <span className="inline-flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5" />Due {fmt(assessmentDeadline)}</span>}
+      {assessmentDeadline && <span className="inline-flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5" />{`${timed ? 'Start by' : 'Due'} ${fmt(assessmentDeadline)}`}</span>}
       {assessment.timeLimitMins ? (
         <span className="inline-flex items-center gap-1"><Timer className="w-3.5 h-3.5" />{timed ? `${assessment.timeLimitMins} min once you start` : `About ${assessment.timeLimitMins} min`}</span>
       ) : null}
@@ -615,7 +629,8 @@ export function AssessmentRunner({
   // ── Done / closed / submitted ──────────────────────────────────────────────
   const previewBar = preview ? <PreviewBar onRestart={preview.onRestart} /> : null;
 
-  if (phase === 'done' || (submitted && phase === 'overview') || (!canEdit && phase === 'overview')) {
+  const waiting = !!opening && !submission && phase === 'overview';
+  if (phase === 'done' || (submitted && phase === 'overview') || (!canEdit && !waiting && phase === 'overview')) {
     return (
       <div className="mt-6 rounded-2xl border border-slate-200 bg-card p-6">
         {title}
@@ -627,7 +642,9 @@ export function AssessmentRunner({
               {!oneSitting && (submission?.submissionCount || 1) > 1 ? ` We'll review your latest answers (updated ${submission!.submissionCount}×).` : ' We\'ll review it and be in touch by email.'}
             </p>
           ) : (
-            <p className="text-sm text-slate-600">This assessment is closed.</p>
+            <p className="text-sm text-slate-600">{assessmentDeadline && Date.parse(serverNow || '') > Date.parse(assessmentDeadline)
+              ? `This assessment closed on ${fmt(assessmentDeadline)}. Contact the program team if you think this is a mistake.`
+              : 'This assessment is closed.'}</p>
           )}
           {uploads.unsent > 0 && (
             <p className="mt-3 inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -662,6 +679,20 @@ export function AssessmentRunner({
     needsCheck: needsSetup,
     dueAt: assessmentDeadline,
   };
+
+  // ── Not open yet: the countdown ────────────────────────────────────────────
+  if (waiting && opening) {
+    return (
+      <AssessmentCountdownCard
+        facts={facts}
+        opensAt={opening.opensAt}
+        timezone={opening.timezone}
+        serverNow={serverNow}
+        blocker={deviceProblem ? <DeviceProblemNotice problem={deviceProblem} noun="assessment" tone="light" /> : undefined}
+        onRefresh={opening.onRefresh}
+      />
+    );
+  }
 
   // ── Overview: "your assessment is ready" ───────────────────────────────────
   if (phase === 'overview') {

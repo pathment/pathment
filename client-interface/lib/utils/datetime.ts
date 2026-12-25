@@ -125,3 +125,55 @@ export function splitLocal(iso?: string | number | Date | null): { date: string;
 export function viewerZoneLabel(): string {
   return zoneLabel(getViewerTimeZone());
 }
+
+/** Is this a timezone the runtime knows? */
+export function isTimeZone(tz?: string | null): tz is string {
+  if (!tz) return false;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; }
+}
+
+/** Split a stored UTC instant into date + time (HH:MM) inputs AS READ IN `tz`. */
+export function splitInZone(iso: string | number | Date | null | undefined, tz: string): { date: string; time: string } {
+  const d = toDate(iso);
+  if (!d) return { date: '', time: '' };
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+  return { date: dateInZone(d, tz), time };
+}
+
+/** How far ahead of UTC `tz` is at that instant, in ms (daylight saving included). */
+function offsetMsAt(ms: number, tz: string): number {
+  const p: Record<string, number> = {};
+  for (const part of new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }).formatToParts(new Date(ms))) p[part.type] = Number(part.value);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+}
+
+/**
+ * The instant meant by a date and time read in `tz`. The server's
+ * `zonedWallClockToUtc` is what is stored; this one is for showing the person
+ * filling the form what their choice means. Same rule, tested against it.
+ */
+export function zonedToInstant(date: string, time: string, tz: string): Date | null {
+  const [y, m, d] = date.split('-').map(Number);
+  const [h, min] = time.split(':').map(Number);
+  if (!y || !m || !d || Number.isNaN(h) || Number.isNaN(min)) return null;
+  const guess = Date.UTC(y, m - 1, d, h, min);
+  const first = guess - offsetMsAt(guess, tz);
+  return new Date(guess - offsetMsAt(first, tz));
+}
+
+/** "Saturday 26 December, 5:00 PM" as read in `tz` (default: the viewer's). */
+export function formatMomentIn(value: string | number | Date | null | undefined, tz?: string): string {
+  const d = toDate(value);
+  if (!d) return '';
+  const timeZone = tz || getViewerTimeZone();
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long' }).format(d);
+  const time = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
+  return `${day}, ${time}`;
+}
+
+/** "Asia/Karachi" → "Karachi"; "America/Argentina/Buenos_Aires" → "Buenos Aires". */
+export function zonePlace(tz: string): string {
+  return (tz.split('/').pop() || tz).replace(/_/g, ' ');
+}

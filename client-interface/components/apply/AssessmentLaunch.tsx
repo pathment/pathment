@@ -30,6 +30,21 @@ function Fact({ icon, label, value }: { icon: ReactNode; label: string; value: s
   );
 }
 
+/** What the assessment asks of them, at a glance. */
+export function LaunchFactGrid({ facts }: { facts: LaunchFacts }) {
+  const recorded = facts.hasVideo ? 'Written and video' : facts.hasAudio ? 'Written and spoken' : 'Written';
+  return (
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      {facts.minutes ? <Fact icon={<Timer className="h-3.5 w-3.5" />} label="Time" value={`${facts.minutes} minutes`} /> : null}
+      <Fact icon={<ListChecks className="h-3.5 w-3.5" />} label="Questions"
+        value={`${facts.questionCount}${facts.sections.length > 1 ? ` in ${facts.sections.length} parts` : ''}`} />
+      <Fact icon={<Eye className="h-3.5 w-3.5" />} label="Proctoring" value={facts.proctored ? 'Camera and screen' : 'None'} />
+      <Fact icon={facts.hasVideo ? <Video className="h-3.5 w-3.5" /> : facts.hasAudio ? <Mic className="h-3.5 w-3.5" /> : <Keyboard className="h-3.5 w-3.5" />}
+        label="Answers" value={recorded} />
+    </div>
+  );
+}
+
 export function AssessmentReadyCard({ facts, resuming, blocker, onStart }: {
   facts: LaunchFacts;
   /** They started already: the clock is running. */
@@ -38,7 +53,6 @@ export function AssessmentReadyCard({ facts, resuming, blocker, onStart }: {
   blocker?: ReactNode;
   onStart: () => void;
 }) {
-  const recorded = facts.hasVideo ? 'Written and video' : facts.hasAudio ? 'Written and spoken' : 'Written';
   return (
     <section className="mt-6 overflow-hidden rounded-2xl border border-brand-200 bg-card shadow-sm dark:border-brand-500/30">
       <div className="bg-gradient-to-br from-brand-600 to-brand-700 px-6 py-6 text-white">
@@ -54,18 +68,11 @@ export function AssessmentReadyCard({ facts, resuming, blocker, onStart }: {
 
       <div className="p-6">
         {facts.description && <p className="text-sm text-slate-600 whitespace-pre-wrap">{facts.description}</p>}
-        <div className={`grid grid-cols-2 gap-2.5 sm:grid-cols-4 ${facts.description ? 'mt-4' : ''}`}>
-          {facts.minutes ? <Fact icon={<Timer className="h-3.5 w-3.5" />} label="Time" value={`${facts.minutes} minutes`} /> : null}
-          <Fact icon={<ListChecks className="h-3.5 w-3.5" />} label="Questions"
-            value={`${facts.questionCount}${facts.sections.length > 1 ? ` in ${facts.sections.length} parts` : ''}`} />
-          <Fact icon={<Eye className="h-3.5 w-3.5" />} label="Proctoring" value={facts.proctored ? 'Camera and screen' : 'None'} />
-          <Fact icon={facts.hasVideo ? <Video className="h-3.5 w-3.5" /> : facts.hasAudio ? <Mic className="h-3.5 w-3.5" /> : <Keyboard className="h-3.5 w-3.5" />}
-            label="Answers" value={recorded} />
-        </div>
+        <div className={facts.description ? 'mt-4' : ''}><LaunchFactGrid facts={facts} /></div>
 
-        {facts.dueAt && (
+        {facts.dueAt && !(facts.timed && resuming) && (
           <p className="mt-4 inline-flex items-center gap-1.5 text-sm text-slate-600">
-            <CalendarClock className="h-4 w-4 text-brand-600" />Complete it by <span className="font-medium text-slate-800">{fmtDate(facts.dueAt)}</span>
+            <CalendarClock className="h-4 w-4 text-brand-600" />{facts.timed ? 'Start it by ' : 'Complete it by '}<span className="font-medium text-slate-800">{fmtDate(facts.dueAt)}</span>
           </p>
         )}
 

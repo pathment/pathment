@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const { models } = require('../db');
-const { NotFoundError, ValidationError, ConflictError } = require('../utils/errors/errorTypes');
+const { NotFoundError, ValidationError, ConflictError, AssessmentNotOpenError, AssessmentClosedError } = require('../utils/errors/errorTypes');
 const { generateRandomToken, hashToken } = require('../utils/jwt');
 const cohortIntakeService = require('./cohortIntakeService');
 const assessmentService = require('./assessmentService');
@@ -14,20 +14,33 @@ const ACCESS_TOKEN_TTL_DAYS = 60;
 // How many of an applicant's recent links keep working. Enough to cover the
 // apply email, the assessment email and a resend; not an unbounded keyring.
 const ACCESS_TOKENS_KEPT = 5;
-// A timed attempt's answers still land this long after the clock runs out (the
-// browser auto-submits at zero; this absorbs a slow network).
-const TIMED_GRACE_MS = 90 * 1000;
+// TIMED_GRACE_MS: a timed attempt's answers still land this long after the clock
+// runs out (the browser auto-submits at zero; this absorbs a slow network).
+const { TIMED_GRACE_MS, attemptDeadline, assessmentWindow, onOwnClock, describeMoment } = require('../utils/assessmentWindow');
 const proctoring = require('../proctoring/rules');
 const media = require('../proctoring/media');
 
 /** Proctored or strictly timed: one sitting, no revising after submit. */
 const oneShot = (assessment) => Boolean(assessment?.proctored || (assessment?.enforceTimeLimit && assessment?.timeLimitMins));
-/** When a timed attempt ends, or null when it isn't timed or hasn't started. */
-const attemptDeadline = (assessment, submission) => (
-  assessment?.enforceTimeLimit && assessment?.timeLimitMins && submission?.startedAt
-    ? new Date(new Date(submission.startedAt).getTime() + assessment.timeLimitMins * 60 * 1000)
-    : null
-);
+
+/**
+ * May this application work on its assessment right now? Throws when not.
+ * Whoever already began is judged by the clock they began with, so moving the
+ * opening time or passing the last start never cuts a running attempt short.
+ */
+function assertWindowOpen(cohort, assessment, submission) {
+  // Handed in for good: each caller says so in its own words.
+  if (oneShot(assessment) && submission && submission.status !== 'in_progress') return;
+  const { opensAt, notOpen, closed } = assessmentWindow(cohort);
+  if (notOpen && !submission) {
+    throw new AssessmentNotOpenError(`This assessment opens on ${describeMoment(opensAt, cohort?.timezone)}.`);
+  }
+  if (closed && !onOwnClock(assessment, submission)) {
+    throw new AssessmentClosedError(submission
+      ? 'The deadline to submit or update this assessment has passed.'
+      : 'The last time to start this assessment has passed.');
+  }
+}
 
 /**
  * The public, unauthenticated intake surface: a program catalog anyone can
@@ -196,7 +209,10 @@ class PublicIntakeService {
         throw new ConflictError('An application with this email has already been processed');
       }
       // Changing level invalidates a previously-assigned assessment (re-pick).
-      if (level !== (application.level || null)) fields.assignedAssessmentId = null;
+      if (level !== (application.level || null)) {
+        await this._refuseLevelChangeMidAttempt(application.id);
+        fields.assignedAssessmentId = null;
+      }
       await application.update(fields);
     } else {
       application = await models.Application.create({ cohortId: cohort.id, email, status: 'pending', ...fields });
@@ -317,11 +333,10 @@ class PublicIntakeService {
     // Editing info closes with the apply window; the assessment can have its OWN
     // (later/earlier) deadline, falling back to the apply-closes date.
     const infoDeadline = cohort?.applyClosesAt || null;
-    const assessmentDeadline = cohort?.assessmentDeadline || cohort?.applyClosesAt || null;
+    const { opensAt: assessmentOpensAt, closesAt: assessmentDeadline, notOpen, closed: pastAssessmentDeadline } = assessmentWindow(cohort, now);
     // Removed by an admin counts as settled: nothing more can be changed.
     const decided = ['accepted', 'rejected', 'removed'].includes(application.status);
     const pastInfoDeadline = !!(infoDeadline && now > new Date(infoDeadline));
-    const pastAssessmentDeadline = !!(assessmentDeadline && now > new Date(assessmentDeadline));
 
     // The applicant's OWN assigned assessment (level-aware, randomly drawn at
     // apply time and stored, so it's stable across visits). Assign lazily if an
@@ -329,16 +344,29 @@ class PublicIntakeService {
     let assessment = null;
     let submission = null;
     let full = null;
+    // Counting down to the opening. Never for someone who already has an attempt.
+    let assessmentNotOpen = false;
     const assignedId = awaitingInvite ? null
       : cohort ? await assessmentService.ensureAssignedAssessment(application, cohort) : application.assignedAssessmentId;
     if (assignedId) {
       full = await assessmentService.getAssessment(assignedId);
-      assessment = { ...assessmentService.sanitizeForApplicant(full), required: cohort?.assessmentRequired };
       let existing = await models.AssessmentSubmission.findOne({
         where: { assessmentId: assignedId, applicationId: application.id }
       });
       // A timed attempt whose clock ran out is finished with what was saved.
       if (existing) existing = await this._finalizeIfExpired(existing, full, application);
+      assessmentNotOpen = notOpen && !existing;
+      /*
+       * The questions leave the server only when they may be read: not before
+       * the opening time, and for a timed or proctored paper not before the
+       * attempt has begun. Otherwise the browser's network tab shows the whole
+       * paper with no clock running and nobody watching.
+       */
+      const held = assessmentNotOpen || (oneShot(full) && !existing?.startedAt);
+      assessment = {
+        ...(held ? assessmentService.outlineForApplicant(full) : assessmentService.sanitizeForApplicant(full)),
+        required: cohort?.assessmentRequired,
+      };
       if (existing) {
         const deadlineAt = attemptDeadline(full, existing);
         submission = {
@@ -356,14 +384,15 @@ class PublicIntakeService {
 
     const withdrawn = application.status === 'withdrawn';
     // Whether they can still take/revise the assessment, edit their info, or withdraw.
-    const canEditAssessment = !!assignedId && !decided && !withdrawn && !pastAssessmentDeadline && (!submission || submission.status !== 'graded')
+    const canEditAssessment = !!assignedId && !decided && !withdrawn && !assessmentNotOpen
+      && (!pastAssessmentDeadline || onOwnClock(full, submission)) && (!submission || submission.status !== 'graded')
       // Proctored or strictly timed: one sitting, no revising after submit.
       && !(oneShot(full) && submission && submission.status !== 'in_progress');
     const canEditInfo = !decided && !withdrawn && !pastInfoDeadline;
     const canWithdraw = !decided && !withdrawn;
     // Level can only be changed while it's safe (no assessment submitted yet) —
     // otherwise switching level would re-roll the assessment and discard their work.
-    const canChangeLevel = canEditInfo && !(submission && submission.status !== 'in_progress');
+    const canChangeLevel = canEditInfo && !(submission && (submission.status !== 'in_progress' || (oneShot(full) && submission.startedAt)));
 
     return {
       application: {
@@ -394,6 +423,10 @@ class PublicIntakeService {
       serverNow: new Date().toISOString(),
       deadline: infoDeadline,
       assessmentDeadline,
+      assessmentOpensAt,
+      assessmentNotOpen,
+      // The intake's own timezone, shown beside the applicant's local time.
+      assessmentTimezone: cohort?.timezone || null,
       canEditAssessment,
       canEditInfo,
       canChangeLevel,
@@ -446,6 +479,7 @@ class PublicIntakeService {
     const levelChanged = level !== (application.level || null);
     if (levelChanged) {
       const sub = await models.AssessmentSubmission.findOne({ where: { applicationId: application.id } });
+      await this._refuseLevelChangeMidAttempt(application.id);
       if (sub && sub.status !== 'in_progress') {
         throw new ValidationError('You can’t change your level after submitting the assessment.');
       }
@@ -472,6 +506,20 @@ class PublicIntakeService {
     return { ok: true };
   }
 
+  /**
+   * Changing level draws the assessment again. Once a timed or proctored one
+   * has begun that would hand out a new clock (and another look at a paper), so
+   * the level is settled from the moment they press Begin.
+   */
+  async _refuseLevelChangeMidAttempt(applicationId) {
+    const begun = await models.AssessmentSubmission.findAll({ where: { applicationId, startedAt: { [Op.ne]: null } }, attributes: ['id', 'assessmentId'] });
+    for (const row of begun) {
+      // eslint-disable-next-line no-await-in-loop
+      const paper = await models.Assessment.findByPk(row.assessmentId, { attributes: ['id', 'proctored', 'enforceTimeLimit', 'timeLimitMins'] });
+      if (oneShot(paper)) throw new ConflictError('You can’t change your level after starting the assessment.');
+    }
+  }
+
   /** Withdraw an application (self-serve). Allowed any time before a decision. */
   async withdrawApplication(rawToken) {
     const application = await this._findByAccessToken(rawToken);
@@ -496,11 +544,6 @@ class PublicIntakeService {
     if (['accepted', 'rejected', 'removed'].includes(application.status)) {
       throw new ConflictError('Your application has already been decided. The assessment can no longer be changed.');
     }
-    const assessmentDeadline = cohort?.assessmentDeadline || cohort?.applyClosesAt;
-    if (assessmentDeadline && new Date() > new Date(assessmentDeadline)) {
-      throw new ValidationError('The deadline to submit or update this assessment has passed.');
-    }
-
     const assignedId = await assessmentService.ensureAssignedAssessment(application, cohort);
     if (!assignedId) throw new ValidationError('No assessment is attached to this application');
 
@@ -515,6 +558,7 @@ class PublicIntakeService {
     let existing = await models.AssessmentSubmission.findOne({
       where: { assessmentId: assignedId, applicationId: application.id }
     });
+    assertWindowOpen(cohort, full, existing);
     // Once an admin has graded it, the applicant can't overwrite their work.
     if (existing && existing.status === 'graded') {
       throw new ConflictError('This assessment has already been graded and can no longer be changed.');
@@ -576,14 +620,12 @@ class PublicIntakeService {
     if (cohort?.assessmentMode === 'on_invite' && !application.assessmentInvitedAt) {
       throw new ConflictError("Your assessment hasn't been sent yet. We'll email you when it is.");
     }
-    const assessmentDeadline = cohort?.assessmentDeadline || cohort?.applyClosesAt;
-    if (!forRecording && assessmentDeadline && new Date() > new Date(assessmentDeadline)) {
-      throw new ValidationError('The deadline to submit or update this assessment has passed.');
-    }
     const assignedId = await assessmentService.ensureAssignedAssessment(application, cohort);
     if (!assignedId) throw new ValidationError('No assessment is attached to this application');
     const assessment = await assessmentService.getAssessment(assignedId);
     const submission = await models.AssessmentSubmission.findOne({ where: { assessmentId: assignedId, applicationId: application.id } });
+    // A recording may still be arriving after the end; nothing arrives before the start.
+    if (!forRecording || !submission) assertWindowOpen(cohort, assessment, submission);
     return { application, cohort, assessment, submission };
   }
 
@@ -657,6 +699,8 @@ class PublicIntakeService {
     return {
       status: row.status, startedAt: row.startedAt, deadlineAt: attemptDeadline(assessment, row), serverNow: new Date().toISOString(),
       leaves,
+      // Held back by the status page until now (see getApplicationStatus).
+      questions: row.status === 'in_progress' ? assessmentService.sanitizeForApplicant(assessment).questions : [],
     };
   }
 
@@ -738,7 +782,8 @@ class PublicIntakeService {
 
   /** Upload a file for a file_upload answer (gated by the applicant's token). */
   async uploadAssessmentFile(rawToken, file) {
-    await this._findByAccessToken(rawToken);
+    const { assessment, submission } = await this._attempt(rawToken);
+    if (oneShot(assessment) && submission?.status !== 'in_progress') throw new ConflictError('This assessment is not in progress.');
     if (!file || !file.buffer) throw new ValidationError('No file provided');
     const result = await uploadToCloudinary(file.buffer, 'pathment/assessments', 'auto');
     const url = result.secure_url || result.url;
@@ -847,12 +892,17 @@ class PublicIntakeService {
       : hasAssessment
         ? 'You can complete an optional assessment to strengthen your application, or just track its status.'
         : "We've received your application and will be in touch.";
+    const { opensAt, notOpen } = assessmentWindow(cohort);
+    const opens = hasAssessment && notOpen
+      ? `<p>The assessment opens on <strong>${describeMoment(opensAt, cohort.timezone)}</strong>. Your link shows a countdown in your own time.</p>`
+      : '';
     const cta = requiresAssessment ? 'Start assessment / track status' : hasAssessment ? 'Take assessment / track status' : 'Track your application';
     const html = `
       <div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto">
         <h2 style="color:#0052D6">Application received</h2>
         <p>Thanks for applying to <strong>${programName}</strong> (${cohort.name}).</p>
         <p>${action}</p>
+        ${opens}
         <p style="margin:24px 0">
           <a href="${statusUrl}" style="background:#0066FF;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">${cta}</a>
         </p>

@@ -140,5 +140,31 @@ Covered by `server/tests/unit/leaving-an-attempt.test.js`,
 `server/tests/pools/intake-assessment-proctoring.test.js` (12) and
 `client-interface/tests/assessment-proctoring-gate.test.cjs` (4).
 
+## When the assessment can be taken
+
+Two optional times on the intake, both typed and shown in the intake's own `timezone` and stored
+as exact moments:
+
+| Setting | Column | Meaning |
+|---|---|---|
+| Assessment opens | `assessment_opens_at` (migration 176) | Before it, the applicant's link shows a countdown |
+| Last time to start | `assessment_deadline`, else `apply_closes_at` | Timed: nobody new can start after it, and whoever began keeps their full time. Untimed: the last moment to submit |
+
+One rule, `server/src/utils/assessmentWindow.js`, judged by the server's clock only:
+
+- **Refused early.** Start, draft, submit, upload, proctor events, snapshots and recordings all
+  answer `ASSESSMENT_NOT_OPEN` before the opening and `ASSESSMENT_CLOSED` after the last start.
+- **The questions are not in the page.** Before the opening, and for a timed or proctored paper
+  until the attempt has begun, the status payload holds an outline only (`outlineForApplicant`:
+  kinds, sections, no wording or options). `POST …/assessment/start` returns the questions.
+- **Changing level cannot restart the clock.** It is refused once a timed or proctored attempt has begun.
+- **The countdown** (`AssessmentCountdown.tsx`, `lib/assessments/opening.ts`) runs on the server's
+  time carried by a timer that ignores the device clock. At zero it asks for the status again, and
+  the start button appears because the server says so. It also asks every two minutes, and after
+  sleep, so a time an admin moves reaches a page already open.
+
+Covered by `server/tests/unit/assessment-opening-time.test.js` and
+`client-interface/tests/assessment-opening-time.test.cjs`.
+
 ## Related
 [Authentication](./authentication.md) · [Programs, Cohorts & Clans](./programs-cohorts-clans.md) · [Authorization](./authorization-rbac.md) · [Profile & Settings](./profile-skills-settings.md) (carry-forward target)

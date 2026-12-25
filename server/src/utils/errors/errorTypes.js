@@ -51,6 +51,20 @@ class ClanFrozenError extends AppError {
   }
 }
 
+/** The assessment's opening time hasn't come yet. */
+class AssessmentNotOpenError extends AppError {
+  constructor(message = 'This assessment has not opened yet.') {
+    super(message, 403, 'ASSESSMENT_NOT_OPEN');
+  }
+}
+
+/** The last time to start (or submit) the assessment has passed. */
+class AssessmentClosedError extends AppError {
+  constructor(message = 'This assessment is closed.') {
+    super(message, 403, 'ASSESSMENT_CLOSED');
+  }
+}
+
 class UnprocessableEntityError extends AppError {
   constructor(message = 'Unable to process the request') {
     super(message, 422, 'UNPROCESSABLE');
@@ -79,6 +93,8 @@ module.exports = {
   NotFoundError,
   ConflictError,
   ClanFrozenError,
+  AssessmentNotOpenError,
+  AssessmentClosedError,
   UnprocessableEntityError,
   TooManyRequestsError,
   InternalServerError

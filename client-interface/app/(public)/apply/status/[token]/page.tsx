@@ -32,6 +32,10 @@ interface StatusData {
   serverNow?: string;
   deadline?: string | null;
   assessmentDeadline?: string | null;
+  /** When the assessment opens, and whether the server says it still hasn't. */
+  assessmentOpensAt?: string | null;
+  assessmentNotOpen?: boolean;
+  assessmentTimezone?: string | null;
   canEditAssessment?: boolean;
   canEditInfo?: boolean;
   canChangeLevel?: boolean;
@@ -113,6 +117,12 @@ export default function ApplicationStatusPage() {
       .catch((e) => setError(extractApiErrorMessage(e, 'This link is not valid or has expired.')))
       .finally(() => setLoading(false));
   }, [token]);
+
+  /** The countdown asking again: the page stays as it is, whatever happens. */
+  const refresh = useCallback(
+    () => publicApi.getStatus(token).then((d: StatusData) => setData(d)).catch(() => {}),
+    [token],
+  );
 
   useEffect(() => { if (token) load(); }, [token, load]);
 
@@ -318,13 +328,15 @@ export default function ApplicationStatusPage() {
       {assessment && !withdrawn && (
         <AssessmentRunner
           // A new assessment (level changed) or a fresh load starts the runner over.
-          key={`${assessment.id}:${submission?.status || 'none'}:${submission?.submissionCount || 0}`}
+          key={`${assessment.id}:${data.assessmentNotOpen ? 'waiting' : 'open'}:${submission?.status || 'none'}:${submission?.submissionCount || 0}`}
           token={token}
           assessment={assessment}
           submission={submission}
           canEdit={!!data.canEditAssessment}
           assessmentDeadline={assessDeadline}
           serverNow={data.serverNow}
+          opening={data.assessmentNotOpen && data.assessmentOpensAt
+            ? { opensAt: data.assessmentOpensAt, timezone: data.assessmentTimezone, onRefresh: refresh } : null}
           applicantName={`${application.firstName || ''} ${application.lastName || ''}`.trim() || application.email}
           onChanged={load}
         />

@@ -151,7 +151,7 @@ export const publicApi = {
 
   /** Begin: starts the clock (timed), checks the browser can run it (proctored / video). */
   startAssessment: (token: string, capabilities: string[]) =>
-    apiClient.post<{ data: { status: string; startedAt: string; deadlineAt: string | null; serverNow: string; leaves?: number } }>(`/public/applications/${encodeURIComponent(token)}/assessment/start`, { capabilities })
+    apiClient.post<{ data: { status: string; startedAt: string; deadlineAt: string | null; serverNow: string; leaves?: number; questions?: PublicAssessmentQuestion[] } }>(`/public/applications/${encodeURIComponent(token)}/assessment/start`, { capabilities })
       .then((r) => r.data),
 
   /** Autosave while answering. */

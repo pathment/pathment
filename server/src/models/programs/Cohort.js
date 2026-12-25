@@ -118,7 +118,14 @@ module.exports = (sequelize, DataTypes) => {
       allowNull: true,
       field: 'pass_threshold'
     },
-    // Optional separate deadline for the assessment. Null = use applyClosesAt.
+    // Before this the assessment can't be started and its questions aren't sent;
+    // the applicant sees a countdown. Null = open as soon as they have the link.
+    assessmentOpensAt: {
+      type: DataTypes.DATE,
+      field: 'assessment_opens_at'
+    },
+    // Last time to START a timed assessment (whoever began keeps their full
+    // time), or to submit an untimed one. Null = use applyClosesAt.
     assessmentDeadline: {
       type: DataTypes.DATE,
       field: 'assessment_deadline'

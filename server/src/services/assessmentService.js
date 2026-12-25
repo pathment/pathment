@@ -347,6 +347,31 @@ class AssessmentService {
     };
   }
 
+  /**
+   * The same view with the questions held back: how many, of what kind and in
+   * which section, which is all the instructions and the camera check need. No
+   * wording, options or starter code. Sent until the applicant may read them.
+   */
+  outlineForApplicant(assessmentJson) {
+    const view = this.sanitizeForApplicant(assessmentJson);
+    return {
+      ...view,
+      questionsHeld: true,
+      questions: view.questions.map((q) => ({
+        id: q.id,
+        type: q.type,
+        prompt: '',
+        required: q.required,
+        options: [],
+        config: {
+          ...(q.config.section ? { section: q.config.section } : {}),
+          ...(q.config.allowTyped === false ? { allowTyped: false } : {}),
+          ...(q.config.maxRecordingSeconds ? { maxRecordingSeconds: q.config.maxRecordingSeconds } : {}),
+        },
+      })),
+    };
+  }
+
   // ── Grading ──────────────────────────────────────────────────────────────────
   /**
    * Auto-grade the answerable items. Returns { autoScore, maxScore, hasManual }.

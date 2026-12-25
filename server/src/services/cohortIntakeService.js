@@ -3,6 +3,7 @@ const { Op } = require('sequelize');
 const { models, sequelize } = require('../db');
 const { NotFoundError, ValidationError } = require('../utils/errors/errorTypes');
 const { endOfDayInZone, zonedWallClockToUtc } = require('../utils/timezone');
+const { isTimeZone } = require('../utils/assessmentWindow');
 const notificationOrchestrator = require('./notificationOrchestrator');
 const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
 const { normalizeFormSchema } = require('../config/intakeProfileFields');
@@ -132,7 +133,7 @@ class CohortIntakeService {
       'name', 'description', 'status', 'capacity', 'startDate', 'endDate',
       // public intake link + assessment configuration
       'applyOpensAt', 'applyClosesAt', 'maxApplications', 'intakeFormSchema',
-      'assessmentId', 'assessmentRequired', 'assessmentDeadline', 'timezone', 'passThreshold', 'assessmentMode'
+      'assessmentId', 'assessmentRequired', 'assessmentOpensAt', 'assessmentDeadline', 'timezone', 'passThreshold', 'assessmentMode'
     ];
     const patch = {};
     for (const key of allowed) {
@@ -151,6 +152,7 @@ class CohortIntakeService {
     // June 30" = end-of-day June 30 in the cohort's timezone (correct everywhere);
     // "Opens June 1" = start-of-day. A full ISO `applyClosesAt`/`applyOpensAt`
     // still wins if sent directly (back-compat).
+    if (patch.timezone && !isTimeZone(patch.timezone)) throw new ValidationError('Choose a valid timezone');
     const tz = patch.timezone ?? cohort.timezone ?? 'UTC';
     // A specific time wins; otherwise the window defaults to the whole day —
     // opens at start-of-day (00:00), closes at end-of-day (23:59) in the org zone.
@@ -162,6 +164,12 @@ class CohortIntakeService {
     if (data.applyOpensDate !== undefined) {
       patch.applyOpensAt = data.applyOpensDate
         ? zonedWallClockToUtc(data.applyOpensDate, data.applyOpensTime || '00:00', tz)
+        : null;
+    }
+    // When the assessment opens (blank time → start of day; blank date → open already).
+    if (data.assessmentOpensDate !== undefined) {
+      patch.assessmentOpensAt = data.assessmentOpensDate
+        ? zonedWallClockToUtc(data.assessmentOpensDate, data.assessmentOpensTime || '00:00', tz)
         : null;
     }
     // Optional separate assessment deadline (blank time → end-of-day).
@@ -181,6 +189,19 @@ class CohortIntakeService {
       capacity: patch.capacity ?? cohort.capacity,
       maxApplications: patch.maxApplications ?? cohort.maxApplications,
     });
+
+    // The assessment must open before its last start, or nobody could ever take it.
+    if (['assessmentOpensAt', 'assessmentDeadline', 'applyClosesAt'].some((k) => patch[k] !== undefined)) {
+      const merged = (k) => (patch[k] !== undefined ? patch[k] : cohort[k]);
+      const opens = merged('assessmentOpensAt');
+      const ends = merged('assessmentDeadline') || merged('applyClosesAt');
+      if (opens && Number.isNaN(new Date(opens).getTime())) throw new ValidationError('The assessment opening time is not valid');
+      if (opens && ends && new Date(opens) >= new Date(ends)) {
+        throw new ValidationError(merged('assessmentDeadline')
+          ? 'The assessment must open before the last time to start it'
+          : 'Applications close before the assessment opens. Set a last time to start the assessment');
+      }
+    }
 
     // Validate an attached assessment exists and is usable.
     const finalAssessmentId = patch.assessmentId !== undefined ? patch.assessmentId : cohort.assessmentId;

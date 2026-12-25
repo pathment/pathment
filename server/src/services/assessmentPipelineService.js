@@ -15,6 +15,7 @@
 const { models } = require('../db');
 const { NotFoundError, ValidationError } = require('../utils/errors/errorTypes');
 const { generateRandomToken, hashToken } = require('../utils/jwt');
+const { assessmentWindow, describeMoment } = require('../utils/assessmentWindow');
 
 const ACCESS_TOKEN_TTL_DAYS = 60;
 const CLOSED = ['removed', 'rejected', 'withdrawn'];
@@ -146,31 +147,39 @@ class AssessmentPipelineService {
   async _email(app, cohort, assessment, link) {
     const emailService = require('./emailService');
     const programName = cohort.program?.name || 'the programme';
-    const deadline = cohort.assessmentDeadline || cohort.applyClosesAt;
+    const { opensAt, closesAt, notOpen } = assessmentWindow(cohort);
+    const timed = Boolean(assessment.enforceTimeLimit && assessment.timeLimitMins);
     const notes = [];
+    // Times are written in the intake's timezone; the link shows their own.
+    if (notOpen) {
+      notes.push(`It opens on ${describeMoment(opensAt, cohort.timezone)}. You can open your link before then to see a countdown in your own time. The start button appears by itself.`);
+    }
     if (assessment.timeLimitMins) {
       notes.push(assessment.enforceTimeLimit
         ? `It is timed: you have ${assessment.timeLimitMins} minutes once you start, so begin when you have that time free.`
         : `It takes about ${assessment.timeLimitMins} minutes.`);
     }
     if (assessment.proctored) {
-      notes.push('It is proctored: take it on a laptop or desktop (Chrome, Edge or Firefox), with your camera on and your entire screen shared.');
+      notes.push('It is proctored: take it on a laptop or desktop with Chrome or Edge, one screen connected, and your entire screen shared. Keep your camera on if you have one. You can still take it if your camera or microphone is missing or broken.');
     }
-    if (deadline) notes.push(`Please complete it by ${new Date(deadline).toUTCString().replace(' GMT', ' UTC')}.`);
+    if (closesAt) {
+      const by = describeMoment(closesAt, cohort.timezone);
+      notes.push(timed ? `The last time to start is ${by}. Once you begin, you get your full ${assessment.timeLimitMins} minutes.` : `Please complete it by ${by}.`);
+    }
     const name = app.firstName ? ` ${app.firstName}` : '';
     const text = [
       `Hi${name},`,
       `You're invited to take the ${assessment.title} assessment for ${programName}${cohort.name ? ` (${cohort.name})` : ''}.`,
       ...notes,
-      `Start here: ${link}`,
+      `${notOpen ? 'Your assessment page' : 'Start here'}: ${link}`,
       'This link is personal to you, so please don\'t share it.',
     ].join('\n\n');
     const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;color:#1e293b;line-height:1.6">
-      <h2 style="color:#0052D6;margin:0 0 12px">Your assessment is ready</h2>
+      <h2 style="color:#0052D6;margin:0 0 12px">${notOpen ? 'Your assessment is scheduled' : 'Your assessment is ready'}</h2>
       <p>Hi${name},</p>
       <p>You're invited to take the <strong>${assessment.title}</strong> assessment for <strong>${programName}</strong>${cohort.name ? ` (${cohort.name})` : ''}.</p>
       ${notes.map((n) => `<p>${n}</p>`).join('')}
-      <p style="margin:24px 0"><a href="${link}" style="background:#0066FF;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Start my assessment</a></p>
+      <p style="margin:24px 0"><a href="${link}" style="background:#0066FF;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">${notOpen ? 'Open my assessment page' : 'Start my assessment'}</a></p>
       <p style="color:#64748b;font-size:13px">This link is personal to you, so please don't share it.</p>
     </div>`;
     return emailService.sendEmail({
