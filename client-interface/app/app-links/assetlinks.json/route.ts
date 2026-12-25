@@ -33,7 +33,12 @@ export async function GET() {
   return NextResponse.json(
     [
       {
-        relation: ['delegate_permission/common.handle_all_urls'],
+        // The second lets a password saved on this site be offered in the app,
+        // and one saved in the app be offered here.
+        relation: [
+          'delegate_permission/common.handle_all_urls',
+          'delegate_permission/common.get_login_creds',
+        ],
         target: {
           namespace: 'android_app',
           package_name: PACKAGE,

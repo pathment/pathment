@@ -266,7 +266,7 @@ export default function LoginPage() {
             <div className="relative">
               <Mail className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
               <input
-                id="login-email" autoComplete="email" type="email" autoFocus
+                id="login-email" autoComplete="username" type="email" autoFocus
                 value={formData.email}
                 onChange={(event) => setFormData((current) => ({ ...current, email: event.target.value }))}
                 className="w-full rounded-xl border border-slate-300 py-3.5 pl-12 pr-4 text-base focus:border-transparent focus:outline-none focus:ring-2 focus:ring-brand-500"
@@ -284,7 +284,7 @@ export default function LoginPage() {
               <span className="min-w-0 truncate text-sm font-medium text-slate-800">{formData.email}</span>
               <button type="button" onClick={() => { setStep('email'); setFormData((current) => ({ ...current, password: '' })); setError(''); }} className="ml-3 shrink-0 text-sm font-semibold text-brand-700 hover:text-brand-800">Change</button>
             </div>
-            <input type="email" autoComplete="email" value={formData.email} readOnly className="sr-only" tabIndex={-1} aria-hidden="true" />
+            <input type="email" autoComplete="username" value={formData.email} readOnly className="sr-only" tabIndex={-1} aria-hidden="true" />
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <label htmlFor="login-password" className="text-sm font-medium text-slate-700">Password</label>

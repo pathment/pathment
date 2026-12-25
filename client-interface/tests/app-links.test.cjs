@@ -62,7 +62,11 @@ test('android: a configured fingerprint is published for the app package', async
   assert.equal(response.body[0].target.package_name, 'me.pathment.app');
   // Upper case, which is the form Android compares.
   assert.deepEqual(response.body[0].target.sha256_cert_fingerprints, [FINGERPRINT]);
-  assert.deepEqual(response.body[0].relation, ['delegate_permission/common.handle_all_urls']);
+  // Opening links, and sharing saved passwords with the app.
+  assert.deepEqual(response.body[0].relation, [
+    'delegate_permission/common.handle_all_urls',
+    'delegate_permission/common.get_login_creds',
+  ]);
 });
 
 test('android: both signing keys are published, upload and Play', async () => {
