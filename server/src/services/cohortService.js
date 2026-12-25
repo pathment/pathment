@@ -581,6 +581,8 @@ class CohortService {
         id: t.id,
         title: t.titleOverride || t.roadmapTask?.title || 'Task',
         type: t.typeOverride || t.roadmapTask?.type || null,
+        // A personal plan item records the mentee as who set it. Nobody assigned it.
+        source: t.mentorId === menteeId ? 'Added by the mentee' : null,
         status: t.status,
         dueDate: t.dueDate,
         submittedAt: t.submittedAt || null,
