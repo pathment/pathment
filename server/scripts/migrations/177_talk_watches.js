@@ -1,5 +1,5 @@
 /**
- * Migration: 176_talk_watches
+ * Migration: 177_talk_watches
  *
  * How much of each SafeStream talk a mentee has played, per task
  * (talkWatchService). It fills the task's daily log and sends the task to the
@@ -11,13 +11,13 @@
  * Rollback drops it, and refuses while it holds anything. `--rollback --force`
  * drops it anyway; tasks, submissions and daily logs are never touched.
  *
- * Run:      node server/scripts/migrations/176_talk_watches.js [--dry-run]
- * Rollback: node server/scripts/migrations/176_talk_watches.js --rollback [--force]
+ * Run:      node server/scripts/migrations/177_talk_watches.js [--dry-run]
+ * Rollback: node server/scripts/migrations/177_talk_watches.js --rollback [--force]
  */
 const sequelize = require('./_db');
 
 async function up({ db = sequelize, dryRun = false } = {}) {
-  console.log(`▶ Migration 176${dryRun ? ' (dry run)' : ''}`);
+  console.log(`▶ Migration 177${dryRun ? ' (dry run)' : ''}`);
   console.log('  · creates talk_watches');
   if (dryRun) { console.log('  (dry run: nothing written)'); return; }
   await db.transaction(async (transaction) => {
@@ -36,18 +36,18 @@ async function up({ db = sequelize, dryRun = false } = {}) {
       PRIMARY KEY (assigned_task_id, talk_id))`, { transaction });
     await db.query('CREATE INDEX IF NOT EXISTS talk_watches_talk_idx ON talk_watches (talk_id)', { transaction });
   });
-  console.log('✅ Migration 176 complete');
+  console.log('✅ Migration 177 complete');
 }
 
 async function down({ db = sequelize, force = false } = {}) {
-  console.log('▶ Rolling back migration 176');
+  console.log('▶ Rolling back migration 177');
   const [[{ present }]] = await db.query("SELECT to_regclass('talk_watches') IS NOT NULL AS present");
   if (present && !force) {
     const [[{ count }]] = await db.query('SELECT COUNT(*)::int AS count FROM talk_watches');
     if (count) throw new Error(`talk_watches holds ${count} row(s). Pass --force to drop them.`);
   }
   await db.query('DROP TABLE IF EXISTS talk_watches');
-  console.log('✅ Rollback 176 complete');
+  console.log('✅ Rollback 177 complete');
 }
 
 if (require.main === module) {

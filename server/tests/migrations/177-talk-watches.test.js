@@ -1,9 +1,9 @@
 'use strict';
 
-/** Migration 176: apply, re-run and rollback, and its table matches the model. */
+/** Migration 177: apply, re-run and rollback, and its table matches the model. */
 
 const { sequelize: db, models } = require('../../src/db');
-const migration = require('../../scripts/migrations/176_talk_watches');
+const migration = require('../../scripts/migrations/177_talk_watches');
 
 beforeEach(() => { jest.spyOn(console, 'log').mockImplementation(() => {}); });
 // Later suites use the same database: leave it migrated.

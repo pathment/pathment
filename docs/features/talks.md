@@ -16,7 +16,7 @@ daily plan that gives a mentee one talk with each meal.
 
 - `TalkWatch`: how much of one SafeStream talk was played for one task, as spans of seconds.
 
-Playlists and the three columns arrive with **migration 175**, `talk_watches` with **migration 176**.
+Playlists and the three columns arrive with **migration 175**, `talk_watches` with **migration 177**.
 
 ## Who may do what
 Everyone in the workspace reads and watches. `library.manage` (mentors, admins) adds talks and
