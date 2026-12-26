@@ -119,6 +119,7 @@ here — see **Known documentation drift**.
 | Client lint | `cd client-interface && npm run lint` | yes (advisory — ~400 known errors) |
 | Client tests | `cd client-interface && node --test tests/<name>.test.cjs` | no |
 | Secrets | gitleaks + tracked `.env`/key check | yes (blocking) |
+| Mobile route contract | `cd server && npm run contract:mobile`, against `server/contracts/mobile-api-routes.json` (copied from the mobile repo) | yes (blocking) |
 | Workflow lint, dependency review | actionlint, `dependency-review-action` | yes |
 
 Server tests require `server/.env.test` with a `DATABASE_URL` whose name contains
