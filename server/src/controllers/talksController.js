@@ -1,6 +1,7 @@
 const { catchAsync } = require('../middlewares/errorHandler');
 const { successResponse } = require('../utils/responses');
 const talksService = require('../services/talksService');
+const talkWatchService = require('../services/talkWatchService');
 
 const list = catchAsync(async (req, res) => {
   const { search, categoryId, limit, offset } = req.query;
@@ -42,6 +43,10 @@ const addReview = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('Review recorded', result));
 });
 
+const watch = catchAsync(async (req, res) => {
+  res.status(200).json(successResponse('Watching saved', await talkWatchService.record(req.user, req.params.id, req.body)));
+});
+
 const getReviews = catchAsync(async (req, res) => {
   const reviews = await talksService.getReviews(req.params.id);
   res.status(200).json(successResponse('Reviews retrieved', { reviews }));
@@ -75,6 +80,7 @@ module.exports = {
   update,
   remove,
   addReview,
+  watch,
   getReviews,
   listCategories,
   createCategory,

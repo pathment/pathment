@@ -23,6 +23,7 @@ export function PlaylistPlayer({ playlist, startAt, onClose }: {
       title={talk.title}
       speaker={talk.speaker}
       url={talk.url}
+      talkId={talk.id}
       aside={(
         <>
           <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">

@@ -33,7 +33,7 @@ export function isDirectVideoUrl(url?: string | null): boolean {
   return /\.(mp4|webm|ogg|m4v)($|\?)/i.test(url || '');
 }
 
-const SAFESTREAM_URL = (process.env.NEXT_PUBLIC_SAFESTREAM_URL || 'https://safestream-learn.vercel.app').replace(/\/+$/, '');
+export const SAFESTREAM_URL = (process.env.NEXT_PUBLIC_SAFESTREAM_URL || 'https://safestream-learn.vercel.app').replace(/\/+$/, '');
 
 /** The id in a link to a video on SafeStream. */
 export function extractSafestreamId(url: string): string | null {

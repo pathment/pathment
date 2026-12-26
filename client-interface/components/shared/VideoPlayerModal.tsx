@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, ExternalLink, Maximize2, Minimize2, Play, X, Video } from 'lucide-react';
+import { useTalkWatch } from '@/lib/hooks/useTalkWatch';
 import { downloadHref, toExternalHref } from '@/lib/utils/url';
 import { extractVimeoId, extractYoutubeId, isDirectVideoUrl, isPlayableVideoUrl, videoEmbed } from '@/lib/utils/video';
 
@@ -22,11 +23,15 @@ export interface VideoPlayerModalProps {
   downloadUrl?: string;
   /** The file is a video we hold (its type is known), so play it here whatever its extension. */
   direct?: boolean;
+  /** The library talk being played, so that watching it is saved for the viewer's tasks. */
+  talkId?: string;
   /** Shown beside the video: the rest of a playlist. */
   aside?: ReactNode;
 }
 
-export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadUrl, direct = false, aside }: VideoPlayerModalProps) {
+export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadUrl, direct = false, talkId, aside }: VideoPlayerModalProps) {
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  useTalkWatch({ talkId, url, frame: frameRef, playing: open });
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -128,6 +133,7 @@ export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadU
           : 'aspect-video flex items-center justify-center'} ${aside ? 'shrink-0 lg:w-auto lg:flex-1 lg:shrink lg:self-start' : ''}`}>
           {embed ? (
             <iframe
+              ref={frameRef}
               key={url}
               src={embed.src}
               title={title}

@@ -29,7 +29,7 @@ it('turns a video into what a talk needs', async () => {
   axios.get.mockResolvedValue({ data: segment });
   expect(await safestream.fetchVideo(ID)).toEqual({
     url: `${WEB}/watch/${ID}`, key: `safestream:${ID}`, title: 'CAP theorem', channel: 'A channel',
-    thumbnailUrl: 'https://i.ytimg.com/x.jpg', durationMins: 23, topic: 'Tech',
+    thumbnailUrl: 'https://i.ytimg.com/x.jpg', durationMins: 23, durationSec: 1374, topic: 'Tech',
   });
 });
 

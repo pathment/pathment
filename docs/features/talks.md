@@ -14,7 +14,9 @@ daily plan that gives a mentee one talk with each meal.
 - `assigned_tasks.playlist_id`, `meal_slot_id`, `meal_date`: the series, the meal and the day a
   talk was given for. The unique index `assigned_tasks_one_talk_per_meal` allows one per meal per day.
 
-Playlists and the three columns arrive with **migration 175**.
+- `TalkWatch`: how much of one SafeStream talk was played for one task, as spans of seconds.
+
+Playlists and the three columns arrive with **migration 175**, `talk_watches` with **migration 177**.
 
 ## Who may do what
 Everyone in the workspace reads and watches. `library.manage` (mentors, admins) adds talks and
@@ -33,6 +35,21 @@ playlists. Only the person who made a playlist, or an admin, changes it. Setting
   It depends on YouTube's page shape; when it cannot read one it says so and nothing is saved.
 - `PUT /api/schedules/talk-meals` and `POST /api/schedules/talk-meals/status` (`mealTalksService`).
   The rules without a database are in `utils/mealTalks.js`.
+
+## Watching is logged, and hands the task in
+SafeStream's player reports the seconds it really played, and `POST /api/talks/:id/watch`
+(`talkWatchService`) puts them on every open task the caller has with that talk, wherever in Pathment
+it was played.
+
+- **Log:** the day gets a progress entry with `source: 'safestream'` ("Watched 12 of 20 min of …"). The
+  mentee may write over it; how much they watched is still shown beside it, to them and the mentor.
+- **Done:** at nine tenths of a talk. When every talk of the task is done it is submitted for review, once.
+  Work a mentor sent back is the mentee's to submit again. A meal talk is ticked off, as it has no review.
+- **What counts:** a skipped part does not, nor a part played twice, nor more seconds than the time since
+  the last report allows. The length comes from SafeStream's API. The rest is the browser's word, so it is
+  a good record of honest watching and not proof against somebody determined to fake it.
+- **What cannot be measured:** a talk from YouTube or anywhere else, and a video opened on SafeStream's own
+  site. A task with such a talk in it is handed in by the mentee.
 
 ## One talk with each meal
 A meal is a block in `MenteeSchedule.schedule` with `kind: 'playlist'`. Talks are given when the
@@ -63,8 +80,8 @@ Later changes to the playlist do not change that task.
 - **Mentee:** the day planner shows each talk in its block with Play and a tick box.
 
 ## Tests
-`server/tests/unit/{meal-talks,youtube-playlist,safestream}.test.js` (no database),
-`server/tests/mentor/{talks,talk-playlists,safestream-talks}.test.js`, `server/tests/migrations/175-talk-playlists.test.js`.
+`server/tests/unit/{meal-talks,youtube-playlist,safestream,watch-spans}.test.js` (no database),
+`server/tests/mentor/{talks,talk-playlists,safestream-talks,talk-watching}.test.js`, `server/tests/migrations/175-talk-playlists.test.js`.
 
 ## Related
 [Scheduling & 1:1s](./scheduling.md) · [Roadmaps & Tasks](./roadmaps-and-tasks.md)

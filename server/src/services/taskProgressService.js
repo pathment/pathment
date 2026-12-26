@@ -180,7 +180,8 @@ class TaskProgressService {
     }
     let entry;
     if (existing) {
-      await existing.update({ note: text, minutesSpent: minutes });
+      // Their words over a day read from the player: now it is their account.
+      await existing.update({ note: text, minutesSpent: minutes ?? (existing.source === 'safestream' ? existing.minutesSpent : null), source: 'mentee' });
       entry = existing;
     } else {
       entry = await models.TaskProgressEntry.create({
@@ -282,6 +283,8 @@ class TaskProgressService {
       // Days the mentee cannot write, because Edorax measured them. The client
       // takes this from here rather than re-deriving the rule and drifting.
       measuredDays: entries.filter((e) => e.source === 'edorax').map((e) => e.dateKey),
+      // How much of each talk the player saw played, whoever wrote the days.
+      watch: await require('./talkWatchService').forTask(assignedTaskId),
       summary: {
         loggedDays,
         elapsedDays: elapsed,
@@ -329,6 +332,9 @@ class TaskProgressService {
     // hide it from the mentor.
     if (entry.source === 'edorax') {
       throw new ValidationError('That day is recorded from Edorax, so it cannot be removed here.');
+    }
+    if (entry.source === 'safestream') {
+      throw new ValidationError('That day is recorded from the talks you watched, so it cannot be removed.');
     }
     await entry.destroy();
     return { removed: true, dateKey };
