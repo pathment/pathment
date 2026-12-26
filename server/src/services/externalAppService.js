@@ -5,6 +5,8 @@ const { INTEGRATIONS } = require('../config/externalApps');
 const { encrypt, decrypt, mask } = require('../utils/secretCrypto');
 const organizationService = require('./organizationService');
 const buildmentClient = require('./buildmentClient');
+const { NOTIFICATION_EVENTS } = require('../config/notificationMatrix');
+const logger = require('../utils/logger');
 
 /**
  * externalAppService - the external app catalog + per-workspace connections.
@@ -141,7 +143,7 @@ class ExternalAppService {
   }
 
   /** Re-verify the stored keys and record the outcome. */
-  async test(organizationId, appId) {
+  async test(organizationId, appId, user = null) {
     const orgId = organizationId || await organizationService.currentId();
     const row = await models.OrganizationApp.findOne({
       where: { organizationId: orgId, appId },
@@ -153,11 +155,13 @@ class ExternalAppService {
       throw new ValidationError('This connection has no keys to test. Connect it again');
     }
     const result = await VERIFIERS[integrationKey](withEndpoint(row.app, JSON.parse(decrypt(row.credentialsEncrypted))));
-    await row.update({
-      status: result.connected ? 'connected' : 'error',
-      ...(result.connected ? { metadata: result.metadata || {}, lastVerifiedAt: new Date() } : {})
-    });
-    return { appId, status: row.status, error: result.connected ? null : result.error };
+    if (!result.connected) {
+      // Whoever pressed Test is looking at the answer; the other admins are not.
+      await this.markRejected(row, { exceptUserId: user?.id });
+      return { appId, status: 'error', error: result.error };
+    }
+    await row.update({ status: 'connected', metadata: result.metadata || {}, lastVerifiedAt: new Date() });
+    return { appId, status: row.status, error: null };
   }
 
   async disconnect(organizationId, appId) {
@@ -188,9 +192,49 @@ class ExternalAppService {
     };
   }
 
-  /** The provider rejected the stored keys mid-flight: stop offering the integration. */
-  async markRejected(row) {
-    await row.update({ status: 'error' });
+  /**
+   * The provider rejected the stored keys: stop offering the integration and
+   * tell the workspace's admins. `row` needs its `app` loaded.
+   *
+   * One conditional UPDATE decides both. Many calls can fail on the same keys
+   * at once, and only the one that moves connected → error alerts. Matching the
+   * keys that were refused means a late failure on old keys cannot switch off a
+   * connection an admin has just renewed.
+   */
+  async markRejected(row, { exceptUserId = null } = {}) {
+    const [changed] = await models.OrganizationApp.update({ status: 'error' }, {
+      where: {
+        id: row.id, organizationId: row.organizationId, status: 'connected', credentialsEncrypted: row.credentialsEncrypted
+      }
+    });
+    if (changed) await this._alertRejected(row, exceptUserId);
+  }
+
+  /** Never fatal: the connection is already marked, and the caller has its own error to raise. */
+  async _alertRejected(row, exceptUserId) {
+    try {
+      const { runWithRequestContext, getRequestContext } = require('../utils/auditContext');
+      // Always the connection's own workspace, whatever context the call ran in.
+      await runWithRequestContext({ ...getRequestContext(), organizationId: row.organizationId }, async () => {
+        const admins = await require('./workspaceRecipients').admins();
+        const recipients = admins.filter((a) => a.id !== exceptUserId).map((a) => ({ userId: a.id }));
+        const name = row.app?.name || 'A connected app';
+        await require('./notificationOrchestrator').dispatch({
+          eventKey: NOTIFICATION_EVENTS.APP_KEYS_REJECTED,
+          recipients,
+          // No related entity: it would dedupe the next incident against this one.
+          payload: {
+            title: `${name} rejected this workspace's keys`,
+            message: `${name} no longer accepts the keys saved in Pathment, so anything that uses it has stopped. The keys may have been changed in ${name}. Reconnect it with the current keys in Settings → Apps.`,
+            actionUrl: '/admin/settings?tab=apps',
+            actionLabel: 'Open Apps',
+            emailActionLabel: `Reconnect ${name}`
+          }
+        });
+      });
+    } catch (error) {
+      logger.error('Admins not told about rejected app keys', { organizationId: row.organizationId, appId: row.appId, message: error.message });
+    }
   }
 
   // ── catalog authoring (platform admin) ──────────────────────────────────

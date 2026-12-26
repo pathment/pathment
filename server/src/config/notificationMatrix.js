@@ -95,7 +95,9 @@ EXTENSION_HANDLED: 'extension_handled',
   POOL_INCOMING_MENTEES: 'pool_incoming_mentees',
   // A selection round's mentors and admins: a candidate finished a course on
   // Edorax. Nobody hands it in, so without this nobody hears.
-  ROUND_COURSE_COMPLETED: 'round_course_completed'
+  ROUND_COURSE_COMPLETED: 'round_course_completed',
+  // Workspace admins: a connected app stopped accepting its saved keys.
+  APP_KEYS_REJECTED: 'app_keys_rejected'
 };
 
 // Which role's "hat" a notification concerns, so the bell + list can scope to the
@@ -343,6 +345,14 @@ const NOTIFICATION_MATRIX = {
     type: 'system',
     audience: 'admin',
     preferenceKey: 'pool_attention',
+    channels: { inApp: true, email: true, chat: false }
+  },
+  // A connected app (Edorax) refused the workspace's saved keys, so everything
+  // behind it has stopped until an admin reconnects. Once per incident.
+  [NOTIFICATION_EVENTS.APP_KEYS_REJECTED]: {
+    type: 'system',
+    audience: 'admin',
+    preferenceKey: 'app_keys_rejected',
     channels: { inApp: true, email: true, chat: false }
   },
   // Candidate: the final outcome (selected and placed / waitlisted / not
@@ -734,6 +744,7 @@ const EMAIL_PREFERENCE_CATEGORIES = [
   { group: 'Program', key: 'mentee_returned', label: 'A paused mentee returns to my clan' },
   { group: 'Program', key: 'mentee_reengage', label: 'Reminders to come back when I\'m paused' },
   { group: 'Program', key: 'feedback_status_updated', label: 'Updates on my feedback / bug reports' },
+  { group: 'Program', key: 'app_keys_rejected', label: 'A connected app stops accepting our keys (admins)' },
   { group: 'Selection pools', key: 'pool_attention', label: 'A selection pool needs my decision (pool operators)' },
   { group: 'Selection pools', key: 'pool_outcome', label: 'The outcome of a selection pool I am in' }
 ];

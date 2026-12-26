@@ -15,7 +15,7 @@ const connect = catchAsync(async (req, res) => {
 });
 
 const test = catchAsync(async (req, res) => {
-  const result = await externalAppService.test(req.organizationId, req.params.id);
+  const result = await externalAppService.test(req.organizationId, req.params.id, req.user);
   res.status(200).json(successResponse('Connection tested', result));
 });
 
