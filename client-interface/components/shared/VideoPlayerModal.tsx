@@ -123,7 +123,9 @@ export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadU
 
         {/* Video Stage */}
         <div className={aside ? 'flex min-h-0 flex-col lg:flex-row' : undefined}>
-        <div ref={stageRef} className={`relative aspect-video w-full bg-black flex items-center justify-center ${aside ? 'shrink-0 lg:w-auto lg:flex-1 lg:shrink lg:self-start' : ''}`}>
+        <div ref={stageRef} className={`relative w-full bg-black ${embed?.controlsBelow
+          ? "max-h-[calc(100dvh-8rem)] overflow-hidden before:block before:pt-[calc(56.25%+8rem)] before:content-['']"
+          : 'aspect-video flex items-center justify-center'} ${aside ? 'shrink-0 lg:w-auto lg:flex-1 lg:shrink lg:self-start' : ''}`}>
           {embed ? (
             <iframe
               key={url}
@@ -131,7 +133,7 @@ export function VideoPlayerModal({ open, onClose, title, url, speaker, downloadU
               title={title}
               allow={embed.allow}
               allowFullScreen
-              className="w-full h-full border-0"
+              className={`${embed.controlsBelow ? 'absolute inset-0 ' : ''}w-full h-full border-0`}
             />
           ) : isDirectVideo ? (
             <video

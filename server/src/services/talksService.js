@@ -4,6 +4,7 @@ const authzService = require('./authzService');
 const { PERMISSIONS } = require('../config/permissions');
 const { NotFoundError, ValidationError, ConflictError, AuthorizationError } = require('../utils/errors/errorTypes');
 const { fetchVideoMetadata, extractYoutubeId } = require('../utils/videoMetadata');
+const safestream = require('../utils/safestream');
 
 const likeEscape = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,6 +22,8 @@ class TalksService {
     if (!['http:', 'https:'].includes(parsed.protocol)) {
       throw new ValidationError('Enter a valid link starting with http:// or https://');
     }
+    const safestreamId = safestream.extractVideoId(value);
+    if (safestreamId) return { url: safestream.videoUrl(safestreamId), urlKey: safestream.videoKey(safestreamId) };
     // A YouTube video is its id, however it was linked (youtu.be, a watch link,
     // one with a playlist or a timestamp on it). The id is case-sensitive.
     const youtubeId = extractYoutubeId(value);
@@ -156,7 +159,7 @@ class TalksService {
    * as their key, so a YouTube video is also looked up by the id in its url.
    */
   async _findByUrl(url, urlKey, exceptId = null) {
-    const youtubeId = extractYoutubeId(url);
+    const youtubeId = urlKey.startsWith('youtube:') ? extractYoutubeId(url) : null;
     const where = youtubeId
       ? { [Op.or]: [{ urlKey }, { url: { [Op.like]: `%${likeEscape(youtubeId)}%` } }] }
       : { urlKey };
@@ -172,10 +175,29 @@ class TalksService {
     if (existing) throw new ConflictError(`This talk is already in the library as "${existing.title}"`);
   }
 
+  /** What the video's own site says about it. */
+  async _metadata(url) {
+    const safestreamId = safestream.extractVideoId(url);
+    if (!safestreamId) return fetchVideoMetadata(url);
+    const { title, channel, thumbnailUrl, durationMins } = await safestream.fetchVideo(safestreamId);
+    return { title, speaker: channel, thumbnailUrl, description: null, durationMins };
+  }
+
+  /** Videos on SafeStream for these words, each with its talk when the library has it. */
+  async searchSafestream(search, user) {
+    const videos = await safestream.searchVideos(search);
+    const talks = await models.Talk.findAll({
+      where: { urlKey: { [Op.in]: videos.map((v) => v.key) } }, include: this._includes,
+    });
+    const isAdmin = await this._isAdmin(user);
+    const byKey = new Map(talks.map((t) => [t.urlKey, this._shape(t, user, isAdmin)]));
+    return videos.map(({ key, ...video }) => ({ ...video, talk: byKey.get(key) || null }));
+  }
+
   async resolveUrl(rawUrl) {
     const { url, urlKey } = this.normalizeUrl(rawUrl);
     const existing = await this._findByUrl(url, urlKey);
-    const metadata = await fetchVideoMetadata(url);
+    const metadata = await this._metadata(url);
     return {
       url,
       exists: Boolean(existing),
@@ -199,7 +221,7 @@ class TalksService {
     let autoMeta = null;
     if (!data.title || !data.thumbnailUrl || !data.speaker || !data.description || !data.durationMins) {
       try {
-        autoMeta = await fetchVideoMetadata(url);
+        autoMeta = await this._metadata(url);
       } catch (_) {}
     }
 
@@ -252,7 +274,7 @@ class TalksService {
       patch.urlKey = urlKey;
       if (data.thumbnailUrl === undefined && !talk.thumbnailUrl) {
         try {
-          const meta = await fetchVideoMetadata(url);
+          const meta = await this._metadata(url);
           if (meta.thumbnailUrl) patch.thumbnailUrl = meta.thumbnailUrl;
         } catch (_) {}
       }

@@ -1,12 +1,15 @@
 # Talks, playlists and talks with meals
 
-**What it is:** a library of talks (video links), playlists that put talks in an order, and a
+**What it is:** a library of talks, mostly picked from SafeStream (a reviewed video library), playlists that put talks in an order, and a
 daily plan that gives a mentee one talk with each meal.
 
 ## Data model
 - `Talk`, `TalkCategory`, `TalkCategoryLink`, `TalkReview`: the library. One talk per video:
-  a YouTube link is keyed by its video id (`youtube:<id>`), however it was pasted.
-- `TalkPlaylist`: name, topic (`categoryId`), and for a YouTube playlist `sourceUrl` / `sourceKey`.
+  a SafeStream link is keyed by its id there (`safestream:<id>`) and a YouTube link by its video id
+  (`youtube:<id>`), however it was pasted. A SafeStream video can be one part of a YouTube video, so
+  the two are never treated as the same talk.
+- `TalkPlaylist`: name, topic (`categoryId`), and `sourceUrl` / `sourceKey` when it came from a SafeStream series
+  or a YouTube playlist.
 - `TalkPlaylistItem`: a talk's `position` in a playlist. A talk can be in several.
 - `assigned_tasks.playlist_id`, `meal_slot_id`, `meal_date`: the series, the meal and the day a
   talk was given for. The unique index `assigned_tasks_one_talk_per_meal` allows one per meal per day.
@@ -20,8 +23,12 @@ playlists. Only the person who made a playlist, or an admin, changes it. Setting
 
 ## Backend
 - `/api/talk-playlists` (`talkPlaylistsService`): list, get, create, change (`talkIds` is the whole
-  new order), save one talk to the end, delete. `GET /youtube-preview`, `POST /youtube` and
-  `POST /:id/sync` read a YouTube playlist.
+  new order), save one talk to the end, delete. `GET /import-preview`, `POST /import` and
+  `POST /:id/sync` read a SafeStream series or a YouTube playlist from its link (`/youtube-preview` and
+  `/youtube` are the old names of the first two).
+- `GET /api/talks/safestream` and `GET /api/talk-playlists/safestream` search SafeStream and mark what
+  the library already has. `utils/safestream.js` reads its public catalogue: no key, no copy kept here.
+  `SAFESTREAM_API_URL` and `SAFESTREAM_WEB_URL` change where it looks.
 - `utils/youtubePlaylist.js` reads YouTube's public playlist page, up to 500 videos. No API key.
   It depends on YouTube's page shape; when it cannot read one it says so and nothing is saved.
 - `PUT /api/schedules/talk-meals` and `POST /api/schedules/talk-meals/status` (`mealTalksService`).
@@ -47,12 +54,17 @@ Later changes to the playlist do not change that task.
 
 ## Frontend
 - **Talks:** `components/shared/talks/` on `/admin/talks`, `/mentor/talks`, `/mentee/talks`.
+- **Assigning:** `components/shared/TalkPicker.tsx` searches the library and SafeStream together. A
+  video picked from SafeStream is added to the library first, under the topic with the same name.
+- **Playing:** `lib/utils/video.ts` shows a SafeStream talk in SafeStream's own player
+  (`/embed/<id>`), which keeps to the part that was reviewed. `NEXT_PUBLIC_SAFESTREAM_URL` must match
+  the server's `SAFESTREAM_WEB_URL`.
 - **Meals:** Schedule → Talks with meals (`components/mentor/MealTalksTab.tsx`).
 - **Mentee:** the day planner shows each talk in its block with Play and a tick box.
 
 ## Tests
-`server/tests/unit/{meal-talks,youtube-playlist}.test.js` (no database),
-`server/tests/mentor/{talks,talk-playlists}.test.js`, `server/tests/migrations/175-talk-playlists.test.js`.
+`server/tests/unit/{meal-talks,youtube-playlist,safestream}.test.js` (no database),
+`server/tests/mentor/{talks,talk-playlists,safestream-talks}.test.js`, `server/tests/migrations/175-talk-playlists.test.js`.
 
 ## Related
 [Scheduling & 1:1s](./scheduling.md) · [Roadmaps & Tasks](./roadmaps-and-tasks.md)

@@ -9,6 +9,7 @@ const { PERMISSIONS } = require('../config/permissions');
 router.get('/', authenticate, c.list);
 router.get('/categories', authenticate, c.listCategories);
 router.get('/resolve-url', authenticate, c.resolveUrl);
+router.get('/safestream', authenticate, requirePermissionAnyScope(PERMISSIONS.LIBRARY_MANAGE), c.searchSafestream);
 router.get('/:id', authenticate, c.getOne);
 
 // Reviews (mentees and all authenticated users can rate/review a talk)

@@ -18,6 +18,11 @@ const resolveUrl = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('Video URL resolved', result));
 });
 
+const searchSafestream = catchAsync(async (req, res) => {
+  const videos = await talksService.searchSafestream(req.query.search, req.user);
+  res.status(200).json(successResponse('SafeStream videos retrieved', { videos }));
+});
+
 const create = catchAsync(async (req, res) => {
   const talk = await talksService.create(req.body, req.user);
   res.status(201).json(successResponse('Talk added', { talk }, 201));
@@ -65,6 +70,7 @@ module.exports = {
   list,
   getOne,
   resolveUrl,
+  searchSafestream,
   create,
   update,
   remove,

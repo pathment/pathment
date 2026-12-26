@@ -4,6 +4,7 @@ const talksService = require('./talksService');
 const { NotFoundError, ValidationError, ConflictError, AuthorizationError } = require('../utils/errors/errorTypes');
 const { MAX_VIDEOS, extractPlaylistId, fetchPlaylist } = require('../utils/youtubePlaylist');
 const { extractYoutubeId, getYoutubeThumbnail } = require('../utils/videoMetadata');
+const safestream = require('../utils/safestream');
 const { isProgrammeClan } = require('../config/clanKinds');
 const logger = require('../utils/logger');
 
@@ -216,11 +217,43 @@ class TalkPlaylistsService {
     return { removed: true };
   }
 
-  // ── From YouTube ──────────────────────────────────────────────────────────
+  // ── From SafeStream or YouTube ────────────────────────────────────────────
+
+  /** Series on SafeStream, each with the playlist already made from it. */
+  async searchSafestream(search) {
+    const series = await safestream.searchSeries(search);
+    const existing = await models.TalkPlaylist.findAll({
+      where: { sourceKey: { [Op.in]: series.map((s) => s.key) } }, attributes: ['id', 'title', 'sourceKey'],
+    });
+    const byKey = new Map(existing.map((p) => [p.sourceKey, { id: p.id, title: p.title }]));
+    return series.map(({ key, ...s }) => ({ ...s, existingPlaylist: byKey.get(key) || null }));
+  }
+
+  /** The series or playlist a link points at: its name, its videos in order, and its key. */
+  async _read(rawUrl) {
+    const seriesId = safestream.extractSeriesId(rawUrl);
+    if (seriesId) {
+      const { videos, ...source } = await safestream.fetchSeries(seriesId);
+      if (!videos.length) throw new ValidationError('That series has no videos on SafeStream right now');
+      return { ...source, videos: videos.slice(0, MAX_VIDEOS), truncated: videos.length > MAX_VIDEOS };
+    }
+    const source = await this._readYoutube(rawUrl);
+    return {
+      ...source,
+      key: source.id,
+      url: `https://www.youtube.com/playlist?list=${source.id}`,
+      videos: source.videos.map((v) => ({
+        ...v,
+        key: `youtube:${v.videoId}`,
+        url: `https://www.youtube.com/watch?v=${v.videoId}`,
+        thumbnailUrl: getYoutubeThumbnail(v.videoId),
+      })),
+    };
+  }
 
   async _readYoutube(rawUrl) {
     const key = extractPlaylistId(rawUrl);
-    if (!key) throw new ValidationError('Paste a YouTube playlist link. It has "list=" in it');
+    if (!key) throw new ValidationError('Paste the link of a SafeStream series or a YouTube playlist');
     let source = null;
     try {
       source = await fetchPlaylist(key);
@@ -233,10 +266,10 @@ class TalkPlaylistsService {
     return source;
   }
 
-  /** What a YouTube playlist link would bring in, before anything is saved. */
+  /** What a playlist link would bring in, before anything is saved. */
   async preview(rawUrl) {
-    const source = await this._readYoutube(rawUrl);
-    const existing = await models.TalkPlaylist.findOne({ where: { sourceKey: source.id }, attributes: ['id', 'title'] });
+    const source = await this._read(rawUrl);
+    const existing = await models.TalkPlaylist.findOne({ where: { sourceKey: source.key }, attributes: ['id', 'title'] });
     return {
       title: source.title,
       description: source.description,
@@ -245,7 +278,7 @@ class TalkPlaylistsService {
       truncated: source.truncated,
       totalMins: source.videos.reduce((sum, v) => sum + (v.durationMins || 0), 0),
       talks: source.videos.slice(0, 5).map((v) => ({
-        title: v.title, durationMins: v.durationMins, thumbnailUrl: getYoutubeThumbnail(v.videoId),
+        title: v.title, durationMins: v.durationMins, thumbnailUrl: v.thumbnailUrl,
       })),
       existingPlaylist: existing ? { id: existing.id, title: existing.title } : null,
     };
@@ -255,49 +288,51 @@ class TalkPlaylistsService {
   async _talksForVideos(videos, categoryId, user, transaction) {
     const known = new Map();
     const library = await models.Talk.findAll({
-      where: { url: { [Op.iLike]: '%youtu%' } }, attributes: ['id', 'url'], transaction,
+      where: { [Op.or]: [{ urlKey: { [Op.in]: videos.map((v) => v.key) } }, { url: { [Op.iLike]: '%youtu%' } }] },
+      attributes: ['id', 'url', 'urlKey'],
+      transaction,
     });
     for (const talk of library) {
+      // A YouTube talk from before links were keyed by video id has its link as its key.
       const videoId = extractYoutubeId(talk.url);
-      if (videoId && !known.has(videoId)) known.set(videoId, talk.id);
+      for (const key of [talk.urlKey, videoId && `youtube:${videoId}`]) {
+        if (key && !known.has(key)) known.set(key, talk.id);
+      }
     }
-    const missing = videos.filter((v) => !known.has(v.videoId));
+    const missing = videos.filter((v) => !known.has(v.key));
     if (missing.length) {
-      const created = await models.Talk.bulkCreate(missing.map((v) => {
-        const url = `https://www.youtube.com/watch?v=${v.videoId}`;
-        return {
-          title: v.title.slice(0, 255),
-          speaker: v.channel ? v.channel.slice(0, 150) : null,
-          url,
-          urlKey: talksService.normalizeUrl(url).urlKey,
-          thumbnailUrl: getYoutubeThumbnail(v.videoId),
-          durationMins: v.durationMins,
-          uploadedBy: user.id,
-        };
-      }), { transaction });
+      const created = await models.Talk.bulkCreate(missing.map((v) => ({
+        title: v.title.slice(0, 255),
+        speaker: v.channel ? v.channel.slice(0, 150) : null,
+        url: v.url,
+        urlKey: v.key,
+        thumbnailUrl: v.thumbnailUrl,
+        durationMins: v.durationMins,
+        uploadedBy: user.id,
+      })), { transaction });
       await models.TalkCategoryLink.bulkCreate(created.map((t) => ({ talkId: t.id, categoryId })), { transaction });
-      created.forEach((talk, i) => known.set(missing[i].videoId, talk.id));
+      created.forEach((talk, i) => known.set(missing[i].key, talk.id));
     }
-    return { talkIds: videos.map((v) => known.get(v.videoId)), added: missing.length };
+    return { talkIds: videos.map((v) => known.get(v.key)), added: missing.length };
   }
 
-  async importYoutube(data, user) {
-    const source = await this._readYoutube(data.url);
+  async importPlaylist(data, user) {
+    const source = await this._read(data.url);
     const fields = await this._fields({
       title: data.title || source.title,
       description: data.description !== undefined ? data.description : source.description,
       categoryId: data.categoryId,
     });
-    const existing = await models.TalkPlaylist.findOne({ where: { sourceKey: source.id }, attributes: ['title'] });
-    if (existing) throw new ConflictError(`That YouTube playlist is already here as "${existing.title}"`);
+    const existing = await models.TalkPlaylist.findOne({ where: { sourceKey: source.key }, attributes: ['title'] });
+    if (existing) throw new ConflictError(`That playlist is already here as "${existing.title}"`);
     let id;
     try {
       id = await sequelize.transaction(async (transaction) => {
         const { talkIds } = await this._talksForVideos(source.videos, fields.categoryId, user, transaction);
         const playlist = await models.TalkPlaylist.create({
           ...fields,
-          sourceUrl: `https://www.youtube.com/playlist?list=${source.id}`,
-          sourceKey: source.id,
+          sourceUrl: source.url,
+          sourceKey: source.key,
           createdBy: user.id,
         }, { transaction });
         await this._writeItems(playlist.id, [...new Set(talkIds)], transaction);
@@ -313,13 +348,13 @@ class TalkPlaylistsService {
   }
 
   /**
-   * Bring in what YouTube has added since. New videos go on the end; nothing is
+   * Bring in what the source has added since. New videos go on the end; nothing is
    * removed or moved, because the order here may have been changed on purpose.
    */
-  async syncYoutube(id, user) {
+  async sync(id, user) {
     const playlist = await this._manageable(id, user);
-    if (!playlist.sourceUrl) throw new ValidationError('This playlist did not come from YouTube');
-    const source = await this._readYoutube(playlist.sourceUrl);
+    if (!playlist.sourceUrl) throw new ValidationError('This playlist was made here, so there is nothing to update it from');
+    const source = await this._read(playlist.sourceUrl);
     const categoryId = playlist.categoryId
       || (await models.TalkCategory.findOne({ order: [['name', 'ASC']], attributes: ['id'] }))?.id;
     if (!categoryId) throw new ValidationError('Pick a topic for this playlist first');

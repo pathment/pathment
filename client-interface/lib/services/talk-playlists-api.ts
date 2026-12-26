@@ -8,7 +8,7 @@ export interface TalkPlaylist {
   description: string | null;
   /** The topic: one of the library's categories. */
   category: { id: string; name: string } | null;
-  /** Set when it came from a YouTube playlist, so it can be updated from there. */
+  /** Set when it came from a SafeStream series or a YouTube playlist, so it can be updated from there. */
   sourceUrl: string | null;
   thumbnailUrl: string | null;
   talkCount: number;
@@ -31,12 +31,12 @@ export interface PlaylistInput {
   talkIds?: string[];
 }
 
-export interface YoutubePlaylistPreview {
+export interface PlaylistPreview {
   title: string;
   description: string | null;
   channel: string | null;
   talkCount: number;
-  /** YouTube has more videos than one playlist here can hold. */
+  /** The source has more videos than one playlist here can hold. */
   truncated: boolean;
   totalMins: number;
   talks: { title: string; durationMins: number | null; thumbnailUrl: string | null }[];
@@ -58,18 +58,18 @@ export const talkPlaylistsApi = {
       .then((res) => res.data.playlists);
   },
   get: (id: string) => apiClient.get<DetailResponse>(`/talk-playlists/${id}`).then(one),
-  previewYoutube: (url: string) =>
+  preview: (url: string) =>
     apiClient
-      .get<Envelope<{ preview: YoutubePlaylistPreview }>>(`/talk-playlists/youtube-preview?url=${encodeURIComponent(url)}`)
+      .get<Envelope<{ preview: PlaylistPreview }>>(`/talk-playlists/import-preview?url=${encodeURIComponent(url)}`)
       .then((res) => res.data.preview),
-  importYoutube: (data: { url: string; title?: string; categoryId: string }) =>
-    apiClient.post<DetailResponse>('/talk-playlists/youtube', data).then(one),
+  importFrom: (data: { url: string; title?: string; categoryId: string }) =>
+    apiClient.post<DetailResponse>('/talk-playlists/import', data).then(one),
   create: (data: PlaylistInput) => apiClient.post<DetailResponse>('/talk-playlists', data).then(one),
   update: (id: string, data: Partial<PlaylistInput>) =>
     apiClient.patch<DetailResponse>(`/talk-playlists/${id}`, data).then(one),
   addTalk: (id: string, talkId: string) =>
     apiClient.post<DetailResponse>(`/talk-playlists/${id}/talks`, { talkId }).then(one),
-  syncYoutube: (id: string) =>
+  sync: (id: string) =>
     apiClient
       .post<Envelope<{ playlist: TalkPlaylistDetail; added: number }>>(`/talk-playlists/${id}/sync`, {})
       .then((res) => res.data),

@@ -1,7 +1,7 @@
 module.exports = (sequelize, DataTypes) => {
   /**
    * TalkPlaylist - a series of library talks in a set order ("Seerah Series").
-   * Made by hand, or from a YouTube playlist (sourceUrl / sourceKey).
+   * Made by hand, or from a SafeStream series or a YouTube playlist (sourceUrl / sourceKey).
    */
   const TalkPlaylist = sequelize.define('TalkPlaylist', {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },

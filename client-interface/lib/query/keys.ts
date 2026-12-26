@@ -62,6 +62,7 @@ export const qk = {
     lists: ['talk-playlists', 'list'] as const,
     list: (search: string, categoryId: string) => ['talk-playlists', 'list', search, categoryId] as const,
     detail: (id: string) => ['talk-playlists', 'detail', id] as const,
+    safestream: (search: string) => ['talk-playlists', 'safestream', search] as const,
   },
   mentor: {
     all: ['mentor'] as const,
@@ -77,6 +78,8 @@ export const qk = {
     library: ['mentor', 'library'] as const,
     talksAll: ['mentor', 'talks'] as const,
     talks: (search?: string, categoryId?: string) => ['mentor', 'talks', search || '', categoryId || ''] as const,
+    /** Under `talksAll`: a new talk changes which videos are marked as added. */
+    safestreamVideos: (search: string) => ['mentor', 'talks', 'safestream', search] as const,
     mealTalksAll: ['mentor', 'meal-talks'] as const,
     mealTalks: (clanId: string, menteeIds: string) => ['mentor', 'meal-talks', clanId, menteeIds] as const,
     talkCategories: ['mentor', 'talk-categories'] as const,

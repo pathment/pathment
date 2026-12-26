@@ -26,6 +26,7 @@ import {
 import { useSearchParams } from 'next/navigation';
 import { useTalks, type TalkItem, type TalkCategory } from '@/lib/hooks/mentor/useTalks';
 import { talksApi } from '@/lib/services/talks-api';
+import type { SafestreamVideo } from '@/lib/services/safestream-api';
 import { Drawer } from '@/components/shared/Drawer';
 import { extractApiErrorMessage } from '@/lib/utils/api-error';
 import { useConfirm } from '@/lib/context/ConfirmContext';
@@ -37,6 +38,8 @@ import { TalkReviewsDrawer } from '@/components/shared/talks/TalkReviewsDrawer';
 import { PlaylistsGrid } from '@/components/shared/talks/PlaylistsGrid';
 import { NewPlaylistDrawer, PlaylistDrawer } from '@/components/shared/talks/PlaylistDrawer';
 import { SaveToPlaylistDrawer } from '@/components/shared/talks/SaveToPlaylistDrawer';
+import { SafestreamList } from '@/components/shared/talks/SafestreamList';
+import { matchingTopic, useSafestreamVideos } from '@/lib/hooks/useSafestream';
 import { useTalkPlaylists } from '@/lib/hooks/useTalkPlaylists';
 
 export default function TalksView() {
@@ -572,6 +575,7 @@ function TalkEditorDrawer({
   }, [url, resolveVideoUrl]);
 
   const toggleCategory = (id: string) => {
+    editedRef.current.categories = true;
     setSelectedCatIds((prev) =>
       prev.includes(id) ? prev.filter((catId) => catId !== id) : [...prev, id]
     );
@@ -650,6 +654,22 @@ function TalkEditorDrawer({
       }
     >
       <div className="space-y-4">
+        {!talk && (
+          <SafestreamFinder
+            onPick={(video) => {
+              setUrl(video.url);
+              setTitle(video.title);
+              setSpeaker(video.channel || '');
+              setDurationMins(video.durationMins ? String(video.durationMins) : '');
+              setThumbnailUrl(video.thumbnailUrl || '');
+              setDescription('');
+              // No topic by that name: leave it to be chosen, not filed under the first one.
+              const topic = matchingTopic(categories, video.topic);
+              if (!editedRef.current.categories) setSelectedCatIds(topic ? [topic] : []);
+            }}
+          />
+        )}
+
         <div>
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
             Talk Title <span className="text-rose-500">*</span>
@@ -701,7 +721,7 @@ function TalkEditorDrawer({
                 setConflictTalk(null);
               }}
               onBlur={() => resolveVideoUrl(url)}
-              placeholder="https://youtube.com/watch?v=..."
+              placeholder="https://…"
               className="w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 pr-9 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-card text-foreground"
             />
             {resolvingUrl && (
@@ -715,7 +735,7 @@ function TalkEditorDrawer({
                 <span className="text-brand-600">Reading the video for its title, speaker, description, duration and cover…</span>
               </>
             ) : (
-              'Paste a YouTube or video link to automatically fetch title, speaker, description, duration & cover.'
+              'Filled in when you pick a SafeStream video. Any other video link works too.'
             )}
           </p>
 
@@ -809,6 +829,46 @@ function TalkEditorDrawer({
         </div>
       </div>
     </Drawer>
+  );
+}
+
+/** Find a video on SafeStream; picking one fills in the form below it. */
+function SafestreamFinder({ onPick }: { onPick: (video: SafestreamVideo) => void }) {
+  const [search, setSearch] = useState('');
+  const [open, setOpen] = useState(true);
+  const { videos, loading, error } = useSafestreamVideos(useDebounce(search.trim(), 300));
+
+  return (
+    <div>
+      <label htmlFor="safestream-search" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+        Find on SafeStream
+      </label>
+      <input
+        id="safestream-search"
+        value={search}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => { setSearch(e.target.value); setOpen(true); }}
+        placeholder="Search by title, speaker or topic…"
+        className="w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-card text-foreground"
+      />
+      {open && (
+        <div className="mt-2 max-h-72 overflow-y-auto rounded-xl border border-border p-1.5">
+          <SafestreamList
+            rows={videos.map((v) => ({
+              url: v.url,
+              title: v.title,
+              detail: [v.channel, v.durationMins ? `${v.durationMins}m` : '', v.topic].filter(Boolean).join(' · '),
+              thumbnailUrl: v.thumbnailUrl,
+              note: v.talk ? 'In library' : undefined,
+            }))}
+            loading={loading}
+            error={error}
+            empty="No videos on SafeStream match."
+            onPick={(url) => { onPick(videos.find((v) => v.url === url)!); setOpen(false); }}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
