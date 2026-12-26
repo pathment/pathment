@@ -19,6 +19,27 @@ const { assessmentWindow, describeMoment } = require('../utils/assessmentWindow'
 
 const ACCESS_TOKEN_TTL_DAYS = 60;
 const CLOSED = ['removed', 'rejected', 'withdrawn'];
+// More than this and the emails wait in the queue: sent one by one while the
+// admin's page waits, a full intake outlasts the 30 seconds a request may take.
+const SEND_NOW_MAX = 5;
+const COPY_TO_MAX = 10;
+const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** "Qantara assessment", but not "Qantara Assessment assessment". */
+const named = (title) => (/\b(assessment|test|exam|quiz)$/i.test(String(title).trim()) ? title : `${title} assessment`);
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** The addresses to copy, tidied and checked before anything is sent. */
+function copyList(copyTo) {
+  if (copyTo == null) return [];
+  if (!Array.isArray(copyTo)) throw new ValidationError('Send the copy addresses as a list');
+  const list = [...new Set(copyTo.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))];
+  const bad = list.find((e) => !EMAIL_RE.test(e));
+  if (bad) throw new ValidationError(`"${bad}" is not a valid email address`);
+  if (list.length > COPY_TO_MAX) throw new ValidationError(`Copy at most ${COPY_TO_MAX} people`);
+  return list;
+}
 
 const STAGES = [
   { key: 'added', label: 'Added' },
@@ -77,8 +98,12 @@ class AssessmentPipelineService {
    * Send (or re-send) each applicant the assessment for their level, with a
    * fresh private link. Returns what happened to each, so a 300-row send can
    * be read: sent, or skipped with the reason.
+   *
+   * `copyTo` gets one summary of the whole send. Not a CC: each applicant's
+   * email holds the private link that opens, and can start, their assessment.
    */
-  async sendInvites(cohortId, applicationIds, actor) {
+  async sendInvites(cohortId, applicationIds, actor, { copyTo } = {}) {
+    const copies = copyList(copyTo);
     const cohort = await models.Cohort.findByPk(cohortId, {
       include: [{ model: models.Program, as: 'program', attributes: ['id', 'name'] }],
     });
@@ -91,11 +116,13 @@ class AssessmentPipelineService {
     const publicIntakeService = require('./publicIntakeService');
     const sent = [];
     const skipped = [];
+    const used = new Map(); // the assessments that went out, for the summary
+    const queue = ids.length > SEND_NOW_MAX;
     for (const id of ids) {
       // eslint-disable-next-line no-await-in-loop
       const app = await models.Application.findOne({ where: { id, cohortId } });
       if (!app) { skipped.push({ id, reason: 'Not in this intake' }); continue; }
-      const who = { id, email: app.email };
+      const who = { id, email: app.email, name: [app.firstName, app.lastName].filter(Boolean).join(' ') };
       if (CLOSED.includes(app.status)) { skipped.push({ ...who, reason: `Application is ${app.status}` }); continue; }
 
       // eslint-disable-next-line no-await-in-loop
@@ -132,7 +159,8 @@ class AssessmentPipelineService {
       const link = publicIntakeService.buildStatusUrl(rawToken);
       try {
         // eslint-disable-next-line no-await-in-loop
-        const delivery = await this._email(app, cohort, assessment, link, actor);
+        const delivery = await this._email(app, cohort, assessment, link, { queue });
+        used.set(assessment.id, assessment);
         // A suppressed (bounced) address or mail not configured: their link works,
         // but the email won't reach them — say so rather than report a plain success.
         const warning = delivery && delivery.dead ? `Email not delivered (${delivery.reason || 'undeliverable'})` : null;
@@ -141,11 +169,74 @@ class AssessmentPipelineService {
         skipped.push({ ...who, reason: `Email failed: ${error.message}` });
       }
     }
-    return { sent, skipped, total: ids.length };
+    const copied = sent.length ? await this._sendSummary(copies, { cohort, actor, sent, skipped, assessments: [...used.values()] }) : [];
+    return { sent, skipped, total: ids.length, copied };
   }
 
-  async _email(app, cohort, assessment, link) {
+  /**
+   * One record of a send for the people being copied: who, which assessment and
+   * when, and what the email said, never a private link. The applicants already
+   * have theirs, so a copy that fails is reported and undoes nothing.
+   */
+  async _sendSummary(copies, { cohort, actor, sent, skipped, assessments }) {
+    if (!copies.length) return [];
+    const programName = cohort.program?.name || 'the programme';
+    const by = [actor?.firstName, actor?.lastName].filter(Boolean).join(' ') || actor?.email || 'an admin';
+    const reached = sent.filter((p) => !p.warning);
+    const missed = [...sent.filter((p) => p.warning).map((p) => ({ ...p, reason: p.warning })), ...skipped];
+    const person = (p) => (p.name ? `${p.name} (${p.email})` : p.email || 'Unknown applicant');
+    const several = assessments.length > 1;
+    const groups = [
+      [`Sent to ${plural(reached.length, 'applicant')}`, reached.map((p) => `${person(p)}${several ? `: ${p.assessment}` : ''}`)],
+      [`Not sent to ${plural(missed.length, 'applicant')}`, missed.map((p) => `${person(p)}: ${p.reason}`)],
+    ].filter(([, rows]) => rows.length);
+    const wording = assessments.map((a) => [
+      several ? `What the email said (${a.title})` : 'What the email said',
+      this._compose({}, cohort, a, '[their private link]').text,
+    ]);
+    const intro = `${by} sent the ${assessments.map((a) => named(a.title)).join(', ')} for ${programName}${cohort.name ? ` (${cohort.name})` : ''} on ${describeMoment(new Date(), cohort.timezone)}.`;
+    const note = 'You are getting this because you were added to receive a copy. The applicants were not told, and their private links are left out.';
+
+    const text = [intro, ...groups.map(([title, rows]) => `${title}\n${rows.map((r) => `- ${r}`).join('\n')}`),
+      ...wording.map(([title, body]) => `${title}\n\n${body}`), note].join('\n\n');
+    const heading = (t) => `<h3 style="font-size:15px;margin:24px 0 8px">${escapeHtml(t)}</h3>`;
+    const html = `<div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1e293b;line-height:1.6">
+      <h2 style="color:#0052D6;margin:0 0 12px">Assessment sent</h2>
+      <p>${escapeHtml(intro)}</p>
+      ${groups.map(([title, rows]) => `${heading(title)}<ul style="margin:0;padding-left:20px">${rows.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul>`).join('')}
+      ${wording.map(([title, body]) => `${heading(title)}<div style="white-space:pre-line;border:1px solid #e2e8f0;border-radius:6px;padding:12px 16px">${escapeHtml(body)}</div>`).join('')}
+      <p style="color:#64748b;font-size:13px;margin-top:24px">${note}</p>
+    </div>`;
+
+    const copied = [];
+    for (const email of copies) {
+      try {
+        // One email each, so the people copied don't see one another's address.
+        // eslint-disable-next-line no-await-in-loop
+        const out = await this._deliver({ to: email, subject: `Copy: assessment sent to ${plural(reached.length, 'applicant')} for ${programName}`, html, text, emailType: 'intake_assessment_summary' }, true);
+        copied.push({ email, ...(out?.dead ? { warning: out.reason || 'undeliverable' } : {}) });
+      } catch (error) {
+        copied.push({ email, warning: error.message });
+      }
+    }
+    return copied;
+  }
+
+  /** Send now, or leave it to the email queue (which retries). Either way an address that can't get mail is reported. */
+  async _deliver(message, queue) {
     const emailService = require('./emailService');
+    if (!queue) return emailService.sendEmail(message);
+    if (!emailService.enabled) return { dead: true, reason: 'resend_not_configured' };
+    if (await emailService.isSuppressed(message.to)) return { dead: true, reason: 'suppressed' };
+    return emailService.enqueue({ ...message, priority: 1 });
+  }
+
+  async _email(app, cohort, assessment, link, { queue = false } = {}) {
+    return this._deliver({ to: app.email, ...this._compose(app, cohort, assessment, link), emailType: 'intake_assessment_invite' }, queue);
+  }
+
+  /** What an applicant's email says. */
+  _compose(app, cohort, assessment, link) {
     const programName = cohort.program?.name || 'the programme';
     const { opensAt, closesAt, notOpen } = assessmentWindow(cohort);
     const timed = Boolean(assessment.enforceTimeLimit && assessment.timeLimitMins);
@@ -169,7 +260,7 @@ class AssessmentPipelineService {
     const name = app.firstName ? ` ${app.firstName}` : '';
     const text = [
       `Hi${name},`,
-      `You're invited to take the ${assessment.title} assessment for ${programName}${cohort.name ? ` (${cohort.name})` : ''}.`,
+      `You're invited to take the ${named(assessment.title)} for ${programName}${cohort.name ? ` (${cohort.name})` : ''}.`,
       ...notes,
       `${notOpen ? 'Your assessment page' : 'Start here'}: ${link}`,
       'This link is personal to you, so please don\'t share it.',
@@ -177,18 +268,12 @@ class AssessmentPipelineService {
     const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;color:#1e293b;line-height:1.6">
       <h2 style="color:#0052D6;margin:0 0 12px">${notOpen ? 'Your assessment is scheduled' : 'Your assessment is ready'}</h2>
       <p>Hi${name},</p>
-      <p>You're invited to take the <strong>${assessment.title}</strong> assessment for <strong>${programName}</strong>${cohort.name ? ` (${cohort.name})` : ''}.</p>
+      <p>You're invited to take the <strong>${named(assessment.title)}</strong> for <strong>${programName}</strong>${cohort.name ? ` (${cohort.name})` : ''}.</p>
       ${notes.map((n) => `<p>${n}</p>`).join('')}
       <p style="margin:24px 0"><a href="${link}" style="background:#0066FF;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">${notOpen ? 'Open my assessment page' : 'Start my assessment'}</a></p>
       <p style="color:#64748b;font-size:13px">This link is personal to you, so please don't share it.</p>
     </div>`;
-    return emailService.sendEmail({
-      to: app.email,
-      subject: `Your assessment for ${programName}`,
-      html,
-      text,
-      emailType: 'intake_assessment_invite',
-    });
+    return { subject: `Your assessment for ${programName}`, html, text };
   }
 }
 

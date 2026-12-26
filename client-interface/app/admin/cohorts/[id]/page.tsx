@@ -11,7 +11,6 @@ import {
   Trash2, CalendarRange, Layers, RefreshCw, CheckSquare, Square, Search, Settings, ChevronDown, Columns3,
   FileText, Send, AlertTriangle, type LucideIcon,
 } from 'lucide-react';
-import { useConfirm } from '@/lib/context/ConfirmContext';
 import {
   useCohortApplications,
   type Application,
@@ -28,6 +27,7 @@ import { Drawer } from '@/components/shared/Drawer';
 import { tzList } from '@/components/shared/LocationPicker';
 import { DeleteWithPreview } from '@/components/admin/DeleteWithPreview';
 import { SelectMenu, type SelectOption } from '@/components/shared/SelectMenu';
+import { SendAssessmentButton } from '@/components/admin/SendAssessmentButton';
 import { SubmissionReview } from '@/components/admin/SubmissionReview';
 import { RemoveFromIntakePanel } from '@/components/admin/RemoveFromIntakePanel';
 import RichTextEditor from '@/components/shared/RichTextEditor';
@@ -294,7 +294,7 @@ function ApplicationDrawer({
               </div>
               <PipelineTimeline timeline={detail.timeline} />
               {app.assessmentInvitedAt && !submittedAlready && !closedForPipeline && (
-                <p className="mt-2 text-[11px] text-slate-400">Resending emails a new link; the previous one stops working.</p>
+                <p className="mt-2 text-[11px] text-slate-400">Resending emails them a new link. Their last few links keep working.</p>
               )}
             </div>
           )}
@@ -1062,51 +1062,6 @@ function LevelEvidencePanel({ app, levels, levelLabel, onApplied }: {
         </p>
       )}
     </div>
-  );
-}
-
-/**
- * Send the chosen applicants their assessment — each gets the one for their
- * level, by email, with a fresh private link. Says what happened to each.
- */
-function SendAssessmentButton({ cohortId, applicationIds, onDone }: { cohortId: string; applicationIds: string[]; onDone: () => void }) {
-  const confirm = useConfirm();
-  const [busy, setBusy] = useState(false);
-  if (!applicationIds.length) return null;
-  const send = async () => {
-    const n = applicationIds.length;
-    const ok = await confirm({
-      title: `Send the assessment to ${n} applicant${n === 1 ? '' : 's'}?`,
-      description: 'Each gets an email with the assessment for their level and a private link. Anyone already invited gets a new link (the old one stops working). Anyone who already submitted, or was removed, rejected or withdrew, is skipped.',
-      confirmLabel: `Send to ${n}`,
-    });
-    if (!ok) return;
-    setBusy(true);
-    try {
-      const res: { data?: { sent: { warning?: string }[]; skipped: { email?: string; reason: string }[] } } = await applicationApi.sendAssessment(cohortId, applicationIds);
-      const out = res?.data;
-      const sent = out?.sent.length ?? 0;
-      const skipped = out?.skipped ?? [];
-      const undelivered = (out?.sent ?? []).filter((s) => s.warning).length;
-      if (sent) toast.success(`Assessment sent to ${sent} applicant${sent === 1 ? '' : 's'}`);
-      // Their links work, but the email didn't reach them (a bounced address, or mail off).
-      if (undelivered) toast.message(`${undelivered} email${undelivered === 1 ? '' : 's'} weren't delivered. Check the address and resend.`);
-      if (skipped.length) {
-        const reasons = [...new Set(skipped.map((s) => s.reason))].slice(0, 3).join('; ');
-        toast.message(`${skipped.length} skipped: ${reasons}`);
-      }
-      onDone();
-    } catch (e) {
-      toast.error(extractApiErrorMessage(e, 'Could not send the assessment'));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <button onClick={send} disabled={busy}
-      className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50">
-      {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />} Send assessment ({applicationIds.length})
-    </button>
   );
 }
 

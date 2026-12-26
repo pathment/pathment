@@ -371,9 +371,9 @@ const rejectApplication = catchAsync(async (req, res) => {
   res.status(200).json(successResponse('Application rejected', { application }));
 });
 
-/** POST /cohorts/:id/applications/send-assessment  { applicationIds } — email each their level's assessment. */
+/** POST /cohorts/:id/applications/send-assessment  { applicationIds, copyTo? } — email each their level's assessment; `copyTo` gets one summary. */
 const sendAssessmentInvites = catchAsync(async (req, res) => {
-  const result = await require('../services/assessmentPipelineService').sendInvites(req.params.id, req.body?.applicationIds, req.user);
+  const result = await require('../services/assessmentPipelineService').sendInvites(req.params.id, req.body?.applicationIds, req.user, { copyTo: req.body?.copyTo });
   res.status(200).json(successResponse(`Assessment sent to ${result.sent.length}`, result));
 });
 
