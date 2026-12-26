@@ -65,8 +65,19 @@ function clanScopedWhere(base, clanId, membershipCount) {
   return { ...base, clanId };
 }
 
+/**
+ * Is this schedule the one for `clanId`? A schedule from before they were
+ * per clan has none, and belongs here only if its mentee is in no other clan.
+ */
+async function isScheduleOfClan(schedule, clanId) {
+  if (schedule.clanId) return schedule.clanId === clanId;
+  const clans = await listMenteeClans(schedule.menteeId);
+  return clans.length === 1 && clans[0].clanId === clanId;
+}
+
 module.exports = {
   listMenteeClans,
+  isScheduleOfClan,
   assertMenteeOfClan,
   resolveMenteeClanId,
   clanScopedWhere

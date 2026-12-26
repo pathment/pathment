@@ -4,7 +4,7 @@ const { NotFoundError, ValidationError } = require('../utils/errors/errorTypes')
 const { normalizeTaskSchedule } = require('../utils/taskSchedule');
 const { keepMeals } = require('../utils/mealTalks');
 const linearRoadmapService = require('./linearRoadmapService');
-const { resolveMenteeClanId, listMenteeClans, clanScopedWhere } = require('./menteeClanScope');
+const { resolveMenteeClanId, listMenteeClans, clanScopedWhere, isScheduleOfClan } = require('./menteeClanScope');
 const clanLifecycleService = require('./clanLifecycleService');
 
 /**
@@ -403,9 +403,13 @@ class ScheduleTemplateService {
    *
    * `force: true` is the deliberate override, for when the point really is to
    * reset everybody.
+   *
+   * `clanId` is the clan the mentor has open, and keeps this inside it. The same
+   * template in two clans gives both the same block ids, so without it one
+   * clan's work was given to the other's mentees.
    */
-  async applySlotToAll(mentorId, slotId, patch, menteeIds = null, { force = false } = {}) {
-    const where = Array.isArray(menteeIds) && menteeIds.length
+  async applySlotToAll(mentorId, slotId, patch, menteeIds = null, { force = false, clanId = null } = {}) {
+    const where = Array.isArray(menteeIds)
       ? { menteeId: menteeIds, assignedBy: mentorId }
       : { assignedBy: mentorId };
     const schedules = await models.MenteeSchedule.findAll({
@@ -422,6 +426,7 @@ class ScheduleTemplateService {
         if (num >= 0 && num < sched.length) idx = num;
       }
       if (idx === -1) continue;
+      if (clanId && !await isScheduleOfClan(ms, clanId)) continue;
 
       const slot = sched[idx];
       const theirs = slot.owner === 'mentee' || slot.editedByMentee === true;
@@ -445,9 +450,9 @@ class ScheduleTemplateService {
   /**
    * Immediately materialize tasks for a recurring slot across assigned/selected mentees.
    */
-  async activateSlot(mentorId, slotId, menteeIds = null) {
+  async activateSlot(mentorId, slotId, menteeIds = null, { clanId = null } = {}) {
     const recurringSlotMaterializer = require('./recurringSlotMaterializer');
-    return recurringSlotMaterializer.activateSlotForMentor(mentorId, slotId, menteeIds);
+    return recurringSlotMaterializer.activateSlotForMentor(mentorId, slotId, menteeIds, { clanId });
   }
 }
 

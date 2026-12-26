@@ -92,6 +92,8 @@ export interface MenteeProfile extends CohortMentee {
     id: string;
     title: string;
     type: string | null;
+    /** Who it came from, when that is not a mentor. */
+    source?: string | null;
     status: string;
     dueDate: string | null;
     isLate: boolean;

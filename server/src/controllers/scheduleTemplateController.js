@@ -52,7 +52,7 @@ const applySlotToAll = catchAsync(async (req, res) => {
   // `force` has to be asked for by name. The default protects whoever has
   // adapted this block to how they actually work.
   const force = req.body?.force === true;
-  const result = await svc.applySlotToAll(req.user.id, req.params.slotId, req.body, menteeIds, { force });
+  const result = await svc.applySlotToAll(req.user.id, req.params.slotId, req.body, menteeIds, { force, clanId: requestedClanId(req) });
   const message = result.skipped?.length
     ? `Applied to ${result.applied}. Left ${result.skipped.length} unchanged because they had made it their own.`
     : `Applied to ${result.applied} mentee${result.applied === 1 ? '' : 's'}`;
@@ -61,7 +61,7 @@ const applySlotToAll = catchAsync(async (req, res) => {
 
 const activateSlot = catchAsync(async (req, res) => {
   const menteeIds = req.body && Array.isArray(req.body.menteeIds) ? req.body.menteeIds : null;
-  const result = await svc.activateSlot(req.user.id, req.params.slotId, menteeIds);
+  const result = await svc.activateSlot(req.user.id, req.params.slotId, menteeIds, { clanId: requestedClanId(req) });
   res.status(200).json(successResponse('Recurring tasks activated for mentees', result));
 });
 

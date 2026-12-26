@@ -422,6 +422,12 @@ function FillTab() {
   const patchSlot = (slotId: string, p: Partial<ScheduleSlot>) =>
     setSlots((prev) => prev.map((s, i) => (s.id || `slot-${i}`) === slotId ? { ...s, ...p } : s));
 
+  /** Exactly the people the buttons count. "All" is everyone listed here, so say who. */
+  const targetMenteeIds = (): string[] => {
+    if (scope === 'single') return menteeId ? [menteeId] : [];
+    return scope === 'selected' ? [...selectedMenteeIds] : cohort.map((m) => m.id);
+  };
+
   // Save/Apply slot config across target mentees
   const saveSlotConfig = async (slot: ScheduleSlot, slotId: string) => {
     if (!slotId) return;
@@ -444,8 +450,8 @@ function FillTab() {
           toast.success('Slot saved for mentee');
         }
       } else {
-        const targetIds = scope === 'selected' ? [...selectedMenteeIds] : undefined;
-        if (scope === 'selected' && (!targetIds || targetIds.length === 0)) {
+        const targetIds = targetMenteeIds();
+        if (targetIds.length === 0) {
           toast.error('Select at least one mentee');
           return;
         }
@@ -479,14 +485,8 @@ function FillTab() {
     if (!slotId) return;
     try {
       setBusy(slotId + ':activate');
-      let targetIds: string[] | undefined = undefined;
-      if (scope === 'single') {
-        if (!menteeId) { toast.error('Pick a mentee first'); return; }
-        targetIds = [menteeId];
-      } else if (scope === 'selected') {
-        targetIds = [...selectedMenteeIds];
-        if (targetIds.length === 0) { toast.error('Select at least one mentee'); return; }
-      }
+      const targetIds = targetMenteeIds();
+      if (targetIds.length === 0) { toast.error(scope === 'single' ? 'Pick a mentee first' : 'Select at least one mentee'); return; }
       const r: any = await scheduleApi.activateSlot(slotId, targetIds);
       const created = r?.data?.createdTasks ?? 0;
       const updated = r?.data?.updatedTasks ?? 0;

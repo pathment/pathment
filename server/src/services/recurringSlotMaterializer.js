@@ -5,6 +5,7 @@ const { zonedWallClockToUtc } = require('../utils/timezone');
 const { nextOccurrences } = require('../utils/reviewRecurrence');
 const { VISIBLE_MEMBERSHIP_STATUSES, CLAN_ROLE_RANK } = require('../config/membership');
 const { isProgrammeClan } = require('../config/clanKinds');
+const { isScheduleOfClan } = require('./menteeClanScope');
 
 /**
  * How far ahead a repeat is allowed to materialise. Was 14 days, which for a
@@ -82,10 +83,11 @@ class RecurringSlotMaterializer {
   /**
    * Materialize occurrences for a specific slot across all mentees assigned by mentorId.
    * Driven by mentor's "Activate now" button or fire-and-forget after slot creation.
+   * With `clanId`, only that clan's schedules.
    */
-  async activateSlotForMentor(mentorId, slotId, menteeIds = null) {
+  async activateSlotForMentor(mentorId, slotId, menteeIds = null, { clanId = null } = {}) {
     const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'slot';
-    const where = Array.isArray(menteeIds) && menteeIds.length
+    const where = Array.isArray(menteeIds)
       ? { menteeId: menteeIds }
       : { assignedBy: mentorId };
     const menteeSchedules = await models.MenteeSchedule.findAll({ where });
@@ -102,6 +104,7 @@ class RecurringSlotMaterializer {
         if (num >= 0 && num < schedule.length) slot = schedule[num];
       }
       if (!slot || slot.kind !== 'recurring' || !slot.recurring || (slot.recurring.mentorId || ms.assignedBy) !== mentorId) continue;
+      if (clanId && !await isScheduleOfClan(ms, clanId)) continue;
 
       const rec = slot.recurring;
       if (!(rec.mentorId || mentorId) || !rec.title || !rec.startsOn || rec.dayOfWeek == null || !rec.timeLocal) continue;
